@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { AgentStatus, FeedEvent, JobInfo, ProjectSnapshot } from '@shared/types'
+import { api, fmtBytes } from '../lib'
+import Activity from '../components/Activity'
+import Approvals from '../components/Approvals'
+import Assets from '../components/Assets'
+import Delivery from '../components/Delivery'
+import Preview from '../components/Preview'
+import Shots from '../components/Shots'
+import StageBoard from '../components/StageBoard'
+import { agentLabel } from './Home'
+
+type Tab = 'activity' | 'approvals' | 'assets' | 'shots' | 'preview' | 'delivery' | 'inputs'
+
+export default function ProjectView({ id }: { id: string }) {
+  const [snap, setSnap] = useState<ProjectSnapshot | null>(null)
+  const [feed, setFeed] = useState<FeedEvent[]>([])
+  const [status, setStatus] = useState<AgentStatus>('stopped')
+  const [jobs, setJobs] = useState<JobInfo[]>([])
+  const [tab, setTab] = useState<Tab>('activity')
+  const refreshTimer = useRef<NodeJS.Timeout | null>(null)
+
+  const refresh = useCallback(() => {
+    api.project.snapshot(id).then((s) => { setSnap(s); setStatus(s.summary.agent); setJobs(s.jobs) })
+  }, [id])
+
+  useEffect(() => {
+    refresh()
+    api.project.history(id).then(setFeed)
+    const off = api.onPush((ev) => {
+      if (!('projectId' in ev) || ev.projectId !== id) return
+      if (ev.kind === 'feed') setFeed((f) => [...f.slice(-2500), ev.event])
+      else if (ev.kind === 'agent-status') setStatus(ev.status)
+      else if (ev.kind === 'job') {
+        setJobs((js) => [ev.job, ...js.filter((j) => j.id !== ev.job.id)].slice(0, 30))
+        if (ev.job.status !== 'running') refresh()
+      } else if (ev.kind === 'project-changed') {
+        if (refreshTimer.current) clearTimeout(refreshTimer.current)
+        refreshTimer.current = setTimeout(refresh, 250)
+      }
+    })
+    return off
+  }, [id, refresh])
+
+  const usage = useMemo(() => {
+    const m = new Map<string, number>()
+    snap?.plan?.shots.forEach((s) => { if (s.asset) m.set(s.asset, (m.get(s.asset) || 0) + 1) })
+    return m
+  }, [snap?.plan])
+
+  if (!snap) return <div className="page muted">Đang mở dự án…</div>
+  const open = snap.approvals.filter((a) => a.status === 'open').length
+  const runningJobs = jobs.filter((j) => j.status === 'running')
+  const pending = snap.assets.filter((a) => a.status === 'pending').length
+
+  const tabs: [Tab, string][] = [
+    ['activity', 'Hoạt động'],
+    ['approvals', `Duyệt${open ? ` (${open})` : ''}`],
+    ['assets', `Tư liệu (${snap.assets.length}${pending ? `, ${pending} chờ` : ''})`],
+    ['shots', `Cảnh${snap.plan ? ` (${snap.plan.shots.length})` : ''}`],
+    ['preview', 'Xem trước'],
+    ['delivery', 'Bàn giao'],
+    ['inputs', 'Đầu vào']
+  ]
+
+  return (
+    <div className="project">
+      <div className="project-head">
+        <div className="grow">
+          <h1 className="ellipsis">{snap.summary.name}</h1>
+          <div className="small muted ellipsis">{snap.summary.dir}</div>
+        </div>
+        <span className={`pill agent-${status}`}>{agentLabel(status)}</span>
+        <button className="ghost" onClick={() => api.openPath(id, '.')}>Mở thư mục</button>
+      </div>
+      <StageBoard state={snap.summary.state} />
+      {runningJobs.length > 0 && (
+        <div className="jobs">
+          {runningJobs.map((j) => (
+            <div key={j.id} className="job">
+              <span className="spin" /> <strong>{j.label}</strong> <span className="small muted ellipsis grow">{j.message}</span>
+              {j.progress != null && <div className="bar small"><i style={{ width: `${Math.round(j.progress * 100)}%` }} /></div>}
+            </div>
+          ))}
+          <button className="ghost small" onClick={() => api.cancelTools(id)}>Huỷ</button>
+        </div>
+      )}
+      {jobs.filter((j) => j.status === 'failed').slice(0, 1).map((j) => (
+        <div key={j.id} className="banner error small"><strong>{j.label} thất bại.</strong> <pre className="inline">{j.message}</pre></div>
+      ))}
+      <div className="tabs">
+        {tabs.map(([k, label]) => (
+          <button key={k} className={`${tab === k ? 'on' : ''} ${k === 'approvals' && open ? 'attn' : ''}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+      <div className="tab-body">
+        {tab === 'activity' && <Activity id={id} feed={feed} status={status} />}
+        {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
+        {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} />}
+        {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments} />}
+        {tab === 'preview' && <Preview snap={snap} />}
+        {tab === 'delivery' && <Delivery snap={{ ...snap, jobs }} />}
+        {tab === 'inputs' && (
+          <div className="page-inner">
+            <div className="row"><h3 className="grow">Đầu vào</h3>
+              <button onClick={async () => { const f = await api.pickFiles(); if (f.length) { await api.project.addInputs(id, f); refresh() } }}>+ Thêm file</button>
+              <button className="ghost" onClick={() => api.openPath(id, 'input')}>Mở thư mục</button></div>
+            {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
+            <h3>Yêu cầu ban đầu</h3>
+            <pre className="desc">{snap.summary.brief || '(trống)'}</pre>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

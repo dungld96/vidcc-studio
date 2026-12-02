@@ -1,0 +1,57 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  CheckResult, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot
+} from '@shared/types'
+
+const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
+
+const api = {
+  settings: {
+    get: () => inv<Settings>('settings:get'),
+    save: (p: Partial<Settings>) => inv<Settings>('settings:save', p)
+  },
+  checks: () => inv<CheckResult[]>('checks:run'),
+  setupToolkit: () => inv<{ ok: boolean; log: string }>('toolkit:setup'),
+  google: {
+    status: () => inv<{ configured: boolean; connected: boolean }>('google:status'),
+    connect: () => inv<void>('google:connect'),
+    disconnect: () => inv<void>('google:disconnect')
+  },
+  pickFolder: () => inv<string | null>('dialog:pickFolder'),
+  pickFiles: () => inv<string[]>('dialog:pickFiles'),
+  projects: {
+    list: () => inv<ProjectSummary[]>('projects:list'),
+    create: (i: NewProjectInput) => inv<string>('projects:create', i)
+  },
+  project: {
+    snapshot: (id: string) => inv<ProjectSnapshot>('project:snapshot', id),
+    history: (id: string) => inv<FeedEvent[]>('project:history', id),
+    addInputs: (id: string, files: string[]) => inv<void>('project:addInputs', id, files),
+    updateMeta: (id: string, p: Partial<ProjectMeta>) => inv<void>('project:updateMeta', id, p)
+  },
+  agent: {
+    start: (id: string) => inv<void>('agent:start', id),
+    send: (id: string, text: string) => inv<void>('agent:send', id, text),
+    interrupt: (id: string) => inv<void>('agent:interrupt', id),
+    stop: (id: string) => inv<void>('agent:stop', id)
+  },
+  answerApproval: (id: string, approvalId: string, answer: string, note: string) =>
+    inv<void>('approvals:answer', id, approvalId, answer, note),
+  setAssetStatus: (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
+    inv<void>('assets:setStatus', id, ids, status, reason),
+  savePlan: (id: string, edits: Partial<Shot>[]) => inv<void>('plan:save', id, edits),
+  runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still', arg?: number) => inv<unknown>('tools:run', id, what, arg),
+  cancelTools: (id: string) => inv<void>('tools:cancel', id),
+  upload: (id: string, files: string[]) => inv<string[]>('deliver:upload', id, files),
+  openPath: (id: string, rel: string) => inv<string>('shell:openPath', id, rel),
+  showItem: (id: string, rel: string) => inv<void>('shell:showItem', id, rel),
+  openExternal: (url: string) => inv<void>('shell:openExternal', url),
+  onPush: (cb: (ev: PushEvent) => void) => {
+    const fn = (_e: unknown, ev: PushEvent) => cb(ev)
+    ipcRenderer.on('vidcc:push', fn)
+    return () => { ipcRenderer.removeListener('vidcc:push', fn) }
+  }
+}
+
+export type VidccApi = typeof api
+contextBridge.exposeInMainWorld('vidcc', api)

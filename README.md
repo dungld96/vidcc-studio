@@ -1,0 +1,130 @@
+# VidCC Studio
+
+Ứng dụng desktop (Windows) sản xuất video tài liệu bằng AI. Bạn đưa đầu vào (kịch bản, audio thuyết minh, phụ đề .srt), mô tả yêu cầu như khi giao việc cho Claude, và **Claude Code chạy ngay trên máy bạn** (dùng gói Pro/Max đã đăng nhập) để tìm tư liệu, dựng video và bàn giao. App cho bạn theo dõi từng bước, duyệt tư liệu, sửa từng cảnh và chỉ render lại phần thay đổi.
+
+> Quy trình trong app đúc kết từ lần làm video *日露戦争の真実* (45 phút): đọc kịch bản → tìm ảnh/phim tư liệu phạm vi công cộng (Library of Congress, Wikimedia Commons) → tự tạo bản đồ cho đoạn thiếu → lên danh sách cảnh khớp phụ đề → dựng video (Ken Burns, thẻ chương, chú thích tên, phụ đề in hình) → ghép audio → thumbnail, mô tả YouTube → tải lên Drive.
+
+## Màn hình chính
+
+| Khu vực | Làm gì |
+|---|---|
+| **Dự án** | Danh sách dự án, tiến độ 8 công đoạn, việc đang chờ bạn |
+| **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent |
+| **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
+| **Tư liệu** | Lưới ảnh/clip: lọc theo chủ đề/trạng thái, loại/giữ hàng loạt, xem nguồn & giấy phép |
+| **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi** |
+| **Xem trước** | Phát bản hoàn chỉnh, nhảy theo chương, xem từng đoạn đã render |
+| **Bàn giao** | File đầu ra, ghép lại, tải lên Google Drive, copy mô tả YouTube |
+
+## Cài đặt trên Windows
+
+1. **Claude Code**: cài theo hướng dẫn chính thức, mở terminal chạy `claude` một lần để **đăng nhập bằng tài khoản Pro/Max**.
+2. **Git for Windows** (<https://git-scm.com>): Claude Code trên Windows cần Git Bash.
+3. **Python 3.11+** (<https://python.org>), nhớ tick *Add python.exe to PATH*.
+4. Cài **VidCC Studio**:
+   - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts), hoặc
+   - tự build (mục bên dưới).
+5. Mở app → **Cài đặt** → bấm **Kiểm tra lại** → **Cài bộ công cụ Python**. App tạo một môi trường Python riêng và cài numpy, pillow, opencv.
+6. (Tuỳ chọn) **Google Drive**: xem mục bên dưới.
+
+### Tự build
+
+```powershell
+git clone https://github.com/dungld96/vidcc-studio
+cd vidcc-studio
+npm install
+npm run dev        # chạy thử
+npm run dist:win   # tạo bộ cài trong release/<version>/
+```
+
+## Cách dùng
+
+1. **+ Dự án mới** → đặt tên → chọn **thư mục trên máy** hoặc dán **link thư mục Google Drive** (giống thư mục "Kịch bản" có `.txt`, `_full.mp3`, `_full.srt`).
+2. Viết **mô tả yêu cầu**, ví dụ: *"Đọc kịch bản, tìm ảnh/clip tư liệu phù hợp, đoạn nào thiếu thì tạo thêm, dựng video khớp kịch bản, ghép audio để đăng YouTube. Tham khảo kênh …"*.
+3. **Tạo & bắt đầu**: app nhập dữ liệu và khởi động agent. Theo dõi ở tab **Hoạt động**. Bạn có thể nhắn cho agent bất cứ lúc nào.
+4. Khi agent xin duyệt tư liệu (tab **Duyệt** sáng lên), vào **Tư liệu** loại các ảnh không ưng, rồi bấm **Approve**.
+5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
+6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
+
+### Đầu vào cần có
+
+- Audio thuyết minh (`.mp3/.wav/.m4a`) và **phụ đề `.srt` khớp audio** (bản MVP lấy thời gian từ SRT).
+- Kịch bản (`.txt/.md/.docx`) giúp agent hiểu nội dung và chia chương.
+
+## Google Drive (tuỳ chọn)
+
+App tự đăng nhập Google bằng OAuth trên máy bạn; **agent không bao giờ thấy token**. Upload dùng Drive API trực tiếp nên không giới hạn dung lượng.
+
+1. Vào <https://console.cloud.google.com> → tạo project → **APIs & Services → Library** → bật **Google Drive API**.
+2. **OAuth consent screen**: loại *External*, thêm email của bạn vào *Test users*.
+3. **Credentials → Create credentials → OAuth client ID** → loại **Desktop app**.
+4. Dán *Client ID* và *Client secret* vào **Cài đặt → Google Drive** → **Kết nối Google Drive**.
+
+Quyền xin: `drive.readonly` (đọc thư mục đầu vào được chia sẻ cho bạn) và `drive.file` (tạo file kết quả).
+
+## Kiến trúc
+
+```
+Electron app (src/)
+├── main/            Node: dự án, chạy Claude Code, chạy công cụ, Google Drive, giao thức vidcc://
+│   ├── agent.ts     claude -p --input-format stream-json --output-format stream-json (2 chiều, 1 tiến trình/dự án)
+│   ├── jobs.ts      chạy toolkit (render/plan/assemble) trực tiếp từ app, đọc tiến độ @@vidcc
+│   ├── projects.ts  đọc/ghi các file hợp đồng, theo dõi thay đổi (fs.watch)
+│   └── google.ts    OAuth loopback + PKCE, list/download/upload resumable
+├── preload/         API an toàn cho giao diện (contextIsolation)
+└── renderer/        React: Dự án, Hoạt động, Duyệt, Tư liệu, Cảnh, Xem trước, Bàn giao, Cài đặt
+toolkit/             Python: công cụ media mà agent và app cùng dùng
+playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Claude Code
+```
+
+**Claude Code** được gọi với `--append-system-prompt-file playbook/AGENT.md`, cwd là thư mục dự án, `--allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite`, `--permission-mode acceptEdits` (hoặc `auto`), `--permission-prompts none`. Phiên được lưu trong `.vidcc/session.json` để mở lại app vẫn tiếp tục (`--resume`). Không dùng `--bare` vì chế độ đó không dùng được đăng nhập Pro/Max.
+
+**Theo dõi và khôi phục dựa trên file**: mỗi công đoạn ghi kết quả ra file trong thư mục dự án; app đọc các file đó thay vì đoán từ nội dung chat.
+
+```
+<dự án>/
+  project.json                 tên, yêu cầu, nguồn
+  input/                       kịch bản, audio, srt
+  work/research/queries.json   kế hoạch tìm tư liệu (agent viết)
+  work/assets/manifest.json    thư viện tư liệu + trạng thái duyệt + nguồn/giấy phép
+  work/structure.json          tiêu đề, chương (cue SRT), chủ đề mặc định từng chương
+  work/keywords.json           cụm từ trong lời thoại → chủ đề tư liệu → chú thích tên
+  work/plan.json               danh sách cảnh (bạn sửa trong app; cảnh "locked" là của bạn)
+  work/segments/               đoạn video đã render + mã băm nội dung (chỉ render lại đoạn đổi)
+  output/                      final.mp4, final_light.mp4, thumbnail.jpg, description.txt, chapters.txt, report.md
+  .vidcc/state.json            bảng 8 công đoạn
+  .vidcc/approvals.json        việc chờ bạn duyệt
+  .vidcc/events.jsonl          nhật ký hoạt động
+```
+
+### Toolkit (chạy được độc lập)
+
+```bash
+python toolkit/fetch_assets.py <dự án>          # tải ảnh/phim theo work/research/queries.json (LoC, Commons)
+python toolkit/contact_sheet.py <dự án>         # bảng ảnh đánh số để duyệt nhanh
+python toolkit/assets.py <dự án> reject '#12' --reason "ảnh hiện đại"
+python toolkit/clips.py <dự án> contact <film_id>   # xem nhanh phim gốc
+python toolkit/clips.py <dự án> cut             # cắt clip theo work/clips/specs.json
+python toolkit/maps.py <dự án>                  # vẽ bản đồ theo work/gen/maps.json
+python toolkit/plan.py <dự án>                  # lập danh sách cảnh
+python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay đổi) / xuất khung hình
+python toolkit/assemble.py <dự án> --light-mb 380
+python toolkit/thumbnail.py <dự án>
+python toolkit/state.py <dự án> stage render running --progress 0.4
+```
+
+Font: app dùng Yu Mincho / Yu Gothic có sẵn trên Windows. Muốn đẹp hơn, đặt `NotoSerifJP-Bold.otf` và `NotoSansJP-Bold.otf` vào `toolkit/fonts/` (bản cài: `resources/toolkit/fonts/`).
+
+## Quyền hạn & an toàn
+
+- Agent chỉ làm việc trong thư mục dự án; được chạy lệnh, đọc/ghi file, tìm kiếm và tải trang web.
+- Agent **không** giữ thông tin đăng nhập; tải lên Drive do app làm và chỉ khi bạn bấm.
+- Playbook yêu cầu agent hỏi bạn trước khi dùng tư liệu có giấy phép không rõ, phát sinh chi phí, hoặc ghi đè sản phẩm đã duyệt.
+- Tư liệu ưu tiên phạm vi công cộng; trang nguồn và giấy phép được lưu cho từng ảnh/clip và ghi vào mô tả.
+
+## Giới hạn của bản MVP
+
+- Cần sẵn phụ đề `.srt` khớp audio (chưa tự nhận dạng giọng nói).
+- Chưa có timeline kéo-thả; tinh chỉnh ở mức cảnh.
+- Chưa đăng YouTube trực tiếp (tải lên Drive, mô tả và thumbnail đã sẵn).
+- Wikimedia giới hạn tốc độ khá chặt; agent ưu tiên Library of Congress.

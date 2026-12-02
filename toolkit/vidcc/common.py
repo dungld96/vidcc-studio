@@ -1,0 +1,228 @@
+"""Shared helpers: project paths, SRT parsing, fonts, state + progress reporting.
+
+Every toolkit script takes the project directory as its first argument and
+reads/writes only inside it. Machine-readable progress is printed to stdout as
+single-line JSON prefixed with "@@vidcc " so the desktop app can parse it.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+STAGES = ["ingest", "analyze", "research", "review_assets", "plan", "render", "qa", "deliver"]
+
+
+# --------------------------------------------------------------------------- paths
+@dataclass
+class Project:
+    root: Path
+
+    @property
+    def input(self) -> Path: return self.root / "input"
+    @property
+    def work(self) -> Path: return self.root / "work"
+    @property
+    def assets(self) -> Path: return self.work / "assets"
+    @property
+    def gen(self) -> Path: return self.work / "gen"
+    @property
+    def clips(self) -> Path: return self.work / "clips"
+    @property
+    def segments(self) -> Path: return self.work / "segments"
+    @property
+    def output(self) -> Path: return self.root / "output"
+    @property
+    def meta(self) -> Path: return self.root / ".vidcc"
+
+    def ensure(self) -> "Project":
+        for p in (self.input, self.work, self.assets, self.gen, self.clips, self.segments, self.output, self.meta):
+            p.mkdir(parents=True, exist_ok=True)
+        return self
+
+    def rel(self, p: Path | str) -> str:
+        return Path(p).resolve().relative_to(self.root.resolve()).as_posix()
+
+    def abs(self, rel: str) -> Path:
+        return self.root / rel
+
+    def find_input(self, *exts: str) -> Path | None:
+        for ext in exts:
+            hits = sorted(self.input.glob(f"*{ext}"))
+            if hits:
+                return hits[0]
+        return None
+
+
+def project_from_argv(argv: list[str] | None = None) -> Project:
+    argv = argv if argv is not None else sys.argv
+    if len(argv) < 2:
+        die("usage: <script> <project_dir> [...]")
+    return Project(Path(argv[1]).resolve()).ensure()
+
+
+def die(msg: str, code: int = 2):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+# --------------------------------------------------------------------------- json io
+def read_json(path: Path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------- progress / state
+def emit(kind: str, **data) -> None:
+    """Machine-readable line for the desktop app."""
+    print("@@vidcc " + json.dumps({"kind": kind, **data}, ensure_ascii=False), flush=True)
+
+
+def update_stage(project: Project, stage: str, status: str | None = None,
+                 progress: float | None = None, message: str | None = None) -> None:
+    """status: pending | running | waiting | done | failed | skipped"""
+    path = project.meta / "state.json"
+    st = read_json(path, {}) or {}
+    stages = st.setdefault("stages", {})
+    s = stages.setdefault(stage, {"status": "pending"})
+    if status is not None:
+        s["status"] = status
+        if status == "running" and "startedAt" not in s:
+            s["startedAt"] = time.time()
+        if status in ("done", "failed", "skipped"):
+            s["endedAt"] = time.time()
+    if progress is not None:
+        s["progress"] = max(0.0, min(1.0, float(progress)))
+    if message is not None:
+        s["message"] = message
+    s["updatedAt"] = time.time()
+    st["updatedAt"] = time.time()
+    write_json(path, st)
+    emit("stage", stage=stage, **{k: v for k, v in s.items() if k in ("status", "progress", "message")})
+
+
+# --------------------------------------------------------------------------- srt
+def _ts(s: str) -> float:
+    h, m, rest = s.strip().replace(".", ",").split(":")
+    sec, ms = (rest.split(",") + ["0"])[:2]
+    return int(h) * 3600 + int(m) * 60 + int(sec) + int(ms.ljust(3, "0")[:3]) / 1000
+
+
+def parse_srt(path: Path) -> list[dict]:
+    text = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    cues = []
+    for blk in re.split(r"\n\s*\n", text.strip()):
+        lines = [l for l in blk.strip().split("\n") if l.strip()]
+        ti = next((i for i, l in enumerate(lines) if "-->" in l), None)
+        if ti is None:
+            continue
+        a, b = lines[ti].split("-->")
+        cues.append({"i": len(cues), "s": round(_ts(a), 3), "e": round(_ts(b.split()[0]), 3),
+                     "t": " ".join(l.strip() for l in lines[ti + 1:]).strip()})
+    return cues
+
+
+# --------------------------------------------------------------------------- media tools
+def ffmpeg_bin() -> str:
+    return os.environ.get("VIDCC_FFMPEG") or "ffmpeg"
+
+
+def ffprobe_bin() -> str:
+    if os.environ.get("VIDCC_FFPROBE"):
+        return os.environ["VIDCC_FFPROBE"]
+    ff = ffmpeg_bin()
+    if ff != "ffmpeg":
+        cand = Path(ff).with_name(Path(ff).name.replace("ffmpeg", "ffprobe"))
+        if cand.exists():
+            return str(cand)
+    return "ffprobe"
+
+
+def media_duration(path: Path) -> float:
+    import subprocess
+    try:
+        out = subprocess.run([ffprobe_bin(), "-v", "error", "-show_entries", "format=duration",
+                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout
+        return float(out.strip())
+    except Exception:
+        # ffprobe missing: fall back to ffmpeg's banner
+        out = subprocess.run([ffmpeg_bin(), "-i", str(path)], capture_output=True, text=True).stderr
+        m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out)
+        if not m:
+            raise
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+
+
+# --------------------------------------------------------------------------- fonts
+_FONT_CANDIDATES = {
+    # role -> list of (path, preferred face-name substring)
+    "serif": [
+        (os.environ.get("VIDCC_FONT_SERIF", ""), None),
+        ("/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc", "JP"),
+        ("C:/Windows/Fonts/NotoSerifJP-Bold.otf", None),
+        ("C:/Windows/Fonts/yumindb.ttf", None),
+        ("C:/Windows/Fonts/YuMincho.ttc", None),
+        ("C:/Windows/Fonts/msmincho.ttc", None),
+        ("/System/Library/Fonts/ヒラギノ明朝 ProN.ttc", None),
+    ],
+    "sans": [
+        (os.environ.get("VIDCC_FONT_SANS", ""), None),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "JP"),
+        ("C:/Windows/Fonts/NotoSansJP-Bold.otf", None),
+        ("C:/Windows/Fonts/YuGothB.ttc", None),
+        ("C:/Windows/Fonts/meiryob.ttc", None),
+        ("C:/Windows/Fonts/msgothic.ttc", None),
+        ("/usr/share/fonts/truetype/fonts-japanese-gothic.ttf", None),
+        ("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", None),
+    ],
+}
+_font_cache: dict = {}
+
+
+def font(role: str, size: int):
+    """Return a PIL font for role 'serif' or 'sans'. Project-local fonts in
+    <toolkit>/fonts (NotoSerifJP-Bold.otf / NotoSansJP-Bold.otf) win if present."""
+    from PIL import ImageFont
+    key = (role, size)
+    if key in _font_cache:
+        return _font_cache[key]
+    local = Path(__file__).resolve().parent.parent / "fonts"
+    cands = [(str(p), None) for p in sorted(local.glob(f"*{'Serif' if role == 'serif' else 'Sans'}*"))]
+    cands += _FONT_CANDIDATES[role] + _FONT_CANDIDATES["sans" if role == "serif" else "serif"]
+    for path, face in cands:
+        if not path or not Path(path).exists():
+            continue
+        try:
+            if face and path.endswith(".ttc"):
+                for idx in range(16):
+                    f = ImageFont.truetype(path, size, index=idx)
+                    if face in f.getname()[0]:
+                        _font_cache[key] = f
+                        return f
+            f = ImageFont.truetype(path, size)
+            _font_cache[key] = f
+            return f
+        except Exception:
+            continue
+    f = ImageFont.load_default(size=size)
+    _font_cache[key] = f
+    return f
+
+
+def is_cjk(text: str) -> bool:
+    return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", text))

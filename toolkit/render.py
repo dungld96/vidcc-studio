@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+"""Render the shot list into video segments (Ken Burns, crossfades, title cards,
+name labels, burned-in subtitles). Only segments whose content changed are
+re-rendered, so editing a few shots costs seconds, not the whole video.
+
+  python render.py <project> [--jobs 4] [--force] [--only 3,4] [--still 12.5 300]
+
+Reads   work/plan.json, input/*.srt, optional work/render.json:
+        {"fps": 25, "crf": 23, "subtitles": true, "sub_size": 54, "grain": 2.5,
+         "crossfade": 0.7, "preset": "faster"}
+Writes  work/segments/seg_XXX.mp4 (+ .json with content hash), work/segments/list.txt
+        --still writes work/review/still_<t>.jpg for quick visual checks.
+"""
+from __future__ import annotations
+
+import argparse
+import bisect
+import hashlib
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vidcc.common import (Project, emit, ffmpeg_bin, font, is_cjk, parse_srt, project_from_argv,  # noqa: E402
+                          read_json, update_stage, write_json)
+
+W, H = 1920, 1080
+CW, CH = 2304, 1296          # working canvas (1.2x) so Ken Burns never upsamples past it
+SEG_TARGET = 75.0            # seconds per segment (parallelism + cheap partial re-render)
+
+G: dict = {}                 # per-process globals set by init()
+
+
+# --------------------------------------------------------------------------- setup
+def init(project_root: str):
+    import numpy as np
+    p = Project(Path(project_root))
+    cfg = {"fps": 25, "crf": 23, "subtitles": True, "sub_size": 54, "grain": 2.5, "crossfade": 0.7, "preset": "faster"}
+    cfg.update(read_json(p.work / "render.json", {}) or {})
+    plan = read_json(p.work / "plan.json")
+    srt = p.find_input(".srt")
+    G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=parse_srt(srt) if srt else [],
+             duration=float(plan["duration"]))
+    G["starts"] = [s["s"] for s in G["shots"]]
+    G["cstarts"] = [c["s"] for c in G["cues"]]
+    yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32)
+    r = ((xx - CW / 2) / (CW / 2)) ** 2 + ((yy - CH / 2) / (CH / 2)) ** 2
+    G["vig"] = np.clip(1 - 0.55 * r / 2, 0.3, 1)[..., None]
+    G["grain"] = np.random.default_rng(3).normal(0, cfg["grain"], (CH, CW, 1)).astype(np.float32)
+    G["canvas"], G["readers"], G["cache"] = {}, {}, {}
+    G["open_bg"] = next((s.get("file") for s in G["shots"] if s["kind"] in ("image", "chapter") and s.get("file")
+                         and not str(s.get("file")).endswith(".mp4")), None)
+
+
+def ease(x):
+    x = min(max(x, 0.0), 1.0)
+    return 0.5 - 0.5 * math.cos(math.pi * x)
+
+
+# --------------------------------------------------------------------------- image canvas
+def grade(im):
+    import numpy as np
+    a = np.asarray(im.convert("RGB")).astype(np.float32)
+    g = a.mean(axis=2, keepdims=True)
+    a = a * 0.7 + g * 0.3
+    a = (a - 128) * 1.06 + 128
+    return a * np.array([1.04, 1.0, 0.92], np.float32)
+
+
+def prep_canvas(rel: str):
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageFilter
+    p = G["p"]
+    im = Image.open(p.abs(rel)).convert("RGB")
+    w, h = im.size
+    ar = w / h
+    if rel.startswith("work/gen/"):
+        a = np.asarray(im.resize((CW, CH), Image.LANCZOS)).astype(np.float32)
+        return np.clip(a, 0, 255).astype(np.uint8), "cover"
+    if 1.45 <= ar <= 2.1:
+        s = max(CW / w, CH / h)
+        nw, nh = int(w * s + 1), int(h * s + 1)
+        r = im.resize((nw, nh), Image.LANCZOS)
+        l, t = (nw - CW) // 2, (nh - CH) // 2
+        a = grade(r.crop((l, t, l + CW, t + CH)))
+        mode = "cover"
+    else:
+        s = max(CW / w, CH / h)
+        bg = im.resize((int(w * s + 1), int(h * s + 1)), Image.BILINEAR)
+        l, t = (bg.width - CW) // 2, (bg.height - CH) // 2
+        bg = bg.crop((l, t, l + CW, t + CH)).resize((CW // 8, CH // 8)).filter(ImageFilter.GaussianBlur(6)).resize((CW, CH), Image.BILINEAR)
+        a = grade(bg) * 0.38
+        s2 = min(CW * 0.9 / w, CH * 0.9 / h)
+        fw, fh = int(w * s2), int(h * s2)
+        fg = grade(im.resize((fw, fh), Image.LANCZOS))
+        x0, y0 = (CW - fw) // 2, (CH - fh) // 2
+        sh = np.zeros((CH, CW), np.float32)
+        sh[y0 + 14:y0 + fh + 14, x0 + 14:x0 + fw + 14] = 1
+        sh = cv2.GaussianBlur(sh, (0, 0), 18)[..., None]
+        a = a * (1 - 0.6 * sh)
+        a[y0:y0 + fh, x0:x0 + fw] = fg
+        mode = "contain"
+    a = a * G["vig"] + G["grain"]
+    return np.clip(a, 0, 255).astype(np.uint8), mode
+
+
+def motion_for(seed: str, mode: str):
+    r = random.Random(seed)
+    m = r.choice(["in", "out"] if mode == "contain" else ["in", "out", "left", "right", "in", "up"])
+    return m, 1.0 + r.uniform(0.10, 0.17), r.uniform(-0.3, 0.3)
+
+
+def kb_frame(canvas, motion, t, dur):
+    import cv2
+    import numpy as np
+    m, zmax, j = motion
+    q = t / max(dur, 0.1)
+    pr = min(max(ease(q) * 0.85 + q * 0.15, 0), 1.15)
+    if m == "in":
+        z, fx, fy = 1.0 + (zmax - 1) * pr, 0.5 + j * 0.1 * pr, 0.5
+    elif m == "out":
+        z, fx, fy = zmax - (zmax - 1) * pr, 0.5 + j * 0.1 * (1 - pr), 0.5
+    elif m == "left":
+        z, fx, fy = zmax, 0.5 + 0.45 * (1 - 2 * pr), 0.5 + j * 0.3
+    elif m == "right":
+        z, fx, fy = zmax, 0.5 - 0.45 * (1 - 2 * pr), 0.5 + j * 0.3
+    else:
+        z, fx, fy = zmax, 0.5 + j * 0.3, 0.5 + 0.45 * (1 - 2 * pr)
+    z = max(z, 1.0)
+    hw, hh = CW / (2 * z), CH / (2 * z)
+    cx = hw + (CW - 2 * hw) * min(max(fx, 0), 1)
+    cy = hh + (CH - 2 * hh) * min(max(fy, 0), 1)
+    k = (W / CW) * z
+    M = np.array([[k, 0, W / 2 - k * cx], [0, k, H / 2 - k * cy]], np.float32)
+    return cv2.warpAffine(canvas, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+
+def get_canvas(i):
+    import cv2
+    import numpy as np
+    cache = G["canvas"]
+    if i in cache:
+        return cache[i]
+    sh = G["shots"][i]
+    f = sh.get("file")
+    if sh["kind"] == "image" and f:
+        c, mode = prep_canvas(f)
+    elif sh["kind"] in ("chapter", "opening"):
+        bgp = f if (f and not f.endswith(".mp4")) else G["open_bg"]
+        if bgp:
+            c, mode = prep_canvas(bgp)
+            c = (cv2.GaussianBlur(c, (0, 0), 3).astype(np.float32) * 0.28).astype(np.uint8)
+        else:
+            c, mode = np.zeros((CH, CW, 3), np.uint8), "cover"
+    else:
+        c, mode = np.zeros((CH, CW, 3), np.uint8), "cover"
+    for k in [k for k in cache if k < i - 1]:
+        del cache[k]
+    cache[i] = (c, mode, motion_for(sh["id"] + str(f), mode))
+    return cache[i]
+
+
+def clip_frame(i, t):
+    import cv2
+    import numpy as np
+    rd = G["readers"]
+    st = rd.get(i)
+    want = int(t * G["cfg"]["fps"])
+    if st is None or want < st["pos"]:
+        if st:
+            st["cap"].release()
+        st = {"cap": cv2.VideoCapture(str(G["p"].abs(G["shots"][i]["file"]))), "pos": 0,
+              "last": np.zeros((H, W, 3), np.uint8)}
+        rd[i] = st
+        for k in [k for k in rd if k < i - 1]:
+            rd[k]["cap"].release()
+            del rd[k]
+    while st["pos"] <= want:
+        ok, fr = st["cap"].read()
+        st["pos"] += 1
+        if not ok:
+            break
+        if fr.shape[1] != W or fr.shape[0] != H:
+            fr = cv2.resize(fr, (W, H))
+        st["last"] = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
+    return st["last"].copy()
+
+
+# --------------------------------------------------------------------------- text layers
+def wrap_text(text, fnt, max_w, max_lines=2):
+    """Break by measured width. CJK breaks between characters (preferring
+    punctuation), other scripts break at spaces."""
+    if fnt.getlength(text) <= max_w:
+        return [text]
+    cjk = is_cjk(text)
+    units = list(text) if cjk else text.split(" ")
+    joiner = "" if cjk else " "
+    total = fnt.getlength(text)
+    n = min(max_lines, max(2, math.ceil(total / max_w)))
+    target = total / n
+    lines, cur = [], []
+    for i, u in enumerate(units):
+        cur.append(u)
+        width = fnt.getlength(joiner.join(cur))
+        nxt = units[i + 1] if i + 1 < len(units) else ""
+        punct = cjk and u in "、。，,!?！？」）"
+        if len(lines) < n - 1 and (width >= target or (punct and width >= target * 0.7)):
+            if cjk and nxt and nxt in "、。」）ぁぃぅぇぉっゃゅょァィゥェォッャュョー":
+                continue
+            lines.append(joiner.join(cur))
+            cur = []
+    if cur:
+        lines.append(joiner.join(cur))
+    return lines
+
+
+def text_rgba(lines, fnt, fill, stroke, stroke_fill, spacing=12, width=W):
+    import numpy as np
+    from PIL import Image, ImageDraw
+    d0 = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    boxes = [d0.textbbox((0, 0), l, font=fnt, stroke_width=stroke) for l in lines]
+    lh = max(b[3] - b[1] for b in boxes)
+    th = lh * len(lines) + spacing * (len(lines) - 1)
+    img = Image.new("RGBA", (width, th + 40), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    y = 20
+    for l, b in zip(lines, boxes):
+        d.text(((width - (b[2] - b[0])) / 2 - b[0], y - b[1]), l, font=fnt, fill=fill, stroke_width=stroke, stroke_fill=stroke_fill)
+        y += lh + spacing
+    return np.asarray(img).astype(np.float32)
+
+
+def blend(frame, rgba, x, y, alpha=1.0):
+    import numpy as np
+    h, w = rgba.shape[:2]
+    y0, y1, x0, x1 = max(0, y), min(H, y + h), max(0, x), min(W, x + w)
+    if y1 <= y0 or x1 <= x0:
+        return
+    src = rgba[y0 - y:y1 - y, x0 - x:x1 - x]
+    a = src[..., 3:4] / 255.0 * alpha
+    frame[y0:y1, x0:x1] = (frame[y0:y1, x0:x1].astype(np.float32) * (1 - a) + src[..., :3] * a).astype(np.uint8)
+
+
+def sub_layer(ci):
+    key = ("sub", ci)
+    if key not in G["cache"]:
+        G["cache"] = {k: v for k, v in G["cache"].items() if k[0] != "sub"}
+        f = font("sans", int(G["cfg"]["sub_size"]))
+        G["cache"][key] = text_rgba(wrap_text(G["cues"][ci]["t"], f, W * 0.78), f, (255, 255, 255, 255), 6, (0, 0, 0, 255), 10)
+    return G["cache"][key]
+
+
+def label_layer(txt):
+    import numpy as np
+    from PIL import Image, ImageDraw
+    key = ("label", txt)
+    if key not in G["cache"]:
+        f = font("serif", 40)
+        b = ImageDraw.Draw(Image.new("RGBA", (8, 8))).textbbox((0, 0), txt, font=f)
+        img = Image.new("RGBA", (b[2] - b[0] + 70, b[3] - b[1] + 44), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 0, img.width, img.height], fill=(10, 8, 6, 170))
+        d.rectangle([0, 0, 8, img.height], fill=(196, 160, 90, 255))
+        d.text((36 - b[0], 22 - b[1]), txt, font=f, fill=(245, 235, 210, 255))
+        G["cache"][key] = np.asarray(img).astype(np.float32)
+    return G["cache"][key]
+
+
+def card_layers(sh):
+    import numpy as np
+    key = ("card", sh["id"])
+    if key in G["cache"]:
+        return G["cache"][key]
+    if sh["kind"] == "opening":
+        title, sub = sh.get("title") or G["plan"].get("title", ""), sh.get("subtitle") or G["plan"].get("subtitle", "")
+        f1 = font("serif", 150 if len(title) <= 10 else 110)
+        layers = [(text_rgba(wrap_text(title, f1, W * 0.86), f1, (245, 232, 200, 255), 4, (0, 0, 0, 255)), H // 2 - 200)]
+        if sub:
+            f2 = font("serif", 52)
+            layers.append((text_rgba(wrap_text(f"― {sub} ―", f2, W * 0.86), f2, (215, 180, 110, 255), 3, (0, 0, 0, 255)), H // 2 + 70))
+    else:
+        f1, f2 = font("serif", 62), font("serif", 100)
+        l1 = text_rgba([sh.get("num", "")], f1, (205, 160, 85, 255), 3, (0, 0, 0, 255)) if sh.get("num") else None
+        l2 = text_rgba(wrap_text(sh.get("title", ""), f2, W * 0.8), f2, (248, 240, 222, 255), 4, (0, 0, 0, 255), 20)
+        line = np.zeros((6, W, 4), np.float32)
+        line[:, W // 2 - 220:W // 2 + 220] = (205, 160, 85, 220)
+        layers = ([(l1, H // 2 - 150 - l1.shape[0] // 2)] if l1 is not None else []) + [(line, H // 2 - 70), (l2, H // 2 - 40)]
+    G["cache"][key] = layers
+    return layers
+
+
+# --------------------------------------------------------------------------- frames
+def shot_frame(i, t):
+    import numpy as np
+    sh = G["shots"][i]
+    dur = sh["e"] - sh["s"]
+    xf = G["cfg"]["crossfade"]
+    if sh["kind"] == "clip" and sh.get("file"):
+        f = clip_frame(i, max(t, 0))
+    elif sh["kind"] in ("chapter", "opening"):
+        c, _, _ = get_canvas(i)
+        f = kb_frame(c, ("in", 1.08, 0), t, dur)
+        a_txt = min(1, max(0, (t - 0.3) / 0.6))
+        for arr, y in card_layers(sh):
+            blend(f, arr, 0, y, a_txt)
+        fade = min(1, max(0, t / 0.5), max(0, (dur - t) / 0.5))
+        return (f.astype(np.float32) * fade).astype(np.uint8)
+    elif sh.get("file"):
+        c, _, mot = get_canvas(i)
+        f = kb_frame(c, mot, t, dur + xf)
+    else:
+        return np.zeros((H, W, 3), np.uint8)
+    if sh.get("label") and 0.4 < t < min(dur, 6.0):
+        blend(f, label_layer(sh["label"]), 60, 60, min(1, (t - 0.4) / 0.5, (min(dur, 6.0) - t) / 0.5))
+    return f
+
+
+def frame_at(T):
+    import cv2
+    import numpy as np
+    shots = G["shots"]
+    i = max(0, min(bisect.bisect_right(G["starts"], T) - 1, len(shots) - 1))
+    sh = shots[i]
+    t = T - sh["s"]
+    xf = G["cfg"]["crossfade"]
+    f = shot_frame(i, t)
+    if i > 0 and t < xf and sh["kind"] in ("image", "clip"):
+        prev = shot_frame(i - 1, T - shots[i - 1]["s"])
+        a = ease(t / xf)
+        f = cv2.addWeighted(f, a, prev, 1 - a, 0)
+    if G["cfg"]["subtitles"] and sh["kind"] in ("image", "clip"):
+        ci = bisect.bisect_right(G["cstarts"], T) - 1
+        if ci >= 0 and G["cues"][ci]["s"] <= T < G["cues"][ci]["e"] + 0.15 and not G["cues"][ci]["t"].startswith("――"):
+            arr = sub_layer(ci)
+            blend(f, arr, 0, H - arr.shape[0] - 48)
+    end = G["duration"]
+    if T > end - 2.0:
+        f = (f.astype(np.float32) * max(0, (end - T) / 2.0)).astype(np.uint8)
+    return f
+
+
+# --------------------------------------------------------------------------- segments
+def segments(plan, duration):
+    bounds = [0.0] + [s["s"] for s in plan["shots"] if s["kind"] == "chapter"][1:] + [duration]
+    bounds = sorted(set(round(b, 3) for b in bounds))
+    segs = []
+    for a, b in zip(bounds[:-1], bounds[1:]):
+        k = max(1, int((b - a) // SEG_TARGET))
+        cuts = [a + (b - a) * j / k for j in range(k + 1)]
+        segs += list(zip(cuts[:-1], cuts[1:]))
+    return segs
+
+
+_fp_cache: dict = {}
+
+
+def file_fingerprint(path: Path) -> str:
+    """Content-based (size + head/tail sha1) so copying or moving a project
+    does not invalidate rendered segments, while any edit to a file does."""
+    key = str(path)
+    if key in _fp_cache:
+        return _fp_cache[key]
+    size = path.stat().st_size
+    h = hashlib.sha1(str(size).encode())
+    with open(path, "rb") as f:
+        h.update(f.read(65536))
+        if size > 131072:
+            f.seek(-65536, os.SEEK_END)
+            h.update(f.read(65536))
+    _fp_cache[key] = h.hexdigest()
+    return _fp_cache[key]
+
+
+def seg_hash(p, plan, cues, cfg, a, b):
+    xf = cfg["crossfade"]
+    used = [s for s in plan["shots"] if s["e"] > a - xf - 0.01 and s["s"] < b + 0.01]
+    files = []
+    for s in used:
+        f = s.get("file")
+        if f and p.abs(f).exists():
+            files.append((f, file_fingerprint(p.abs(f))))
+    sub = [c for c in cues if c["e"] > a and c["s"] < b]
+    blob = json.dumps({"v": 4, "a": a, "b": b, "shots": used, "files": files, "cues": sub, "cfg": cfg,
+                       "title": [plan.get("title"), plan.get("subtitle")], "dur": plan["duration"]},
+                      sort_keys=True, ensure_ascii=False)
+    return hashlib.sha1(blob.encode()).hexdigest()
+
+
+def render_segment(job):
+    n, a, b, h = job
+    p, cfg = G["p"], G["cfg"]
+    out = p.segments / f"seg_{n:03d}.mp4"
+    tmp = p.segments / f"seg_{n:03d}.part.mp4"
+    fps = cfg["fps"]
+    f0, f1 = round(a * fps), round(b * fps)
+    proc = subprocess.Popen([ffmpeg_bin(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                             "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", cfg["preset"],
+                             "-crf", str(cfg["crf"]), "-pix_fmt", "yuv420p", "-g", str(fps * 2), "-threads", "2", str(tmp)],
+                            stdin=subprocess.PIPE)
+    for fr in range(f0, f1):
+        proc.stdin.write(frame_at(fr / fps).tobytes())
+    proc.stdin.close()
+    if proc.wait() != 0:
+        raise RuntimeError(f"ffmpeg failed on segment {n}")
+    os.replace(tmp, out)
+    write_json(out.with_suffix(".json"), {"hash": h, "a": a, "b": b, "frames": f1 - f0, "renderedAt": time.time()})
+    return n
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("project")
+    ap.add_argument("--jobs", type=int, default=max(1, min(6, (os.cpu_count() or 2) - 1)))
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--still", nargs="*", type=float)
+    a = ap.parse_args()
+    p = project_from_argv([sys.argv[0], a.project])
+    if not (p.work / "plan.json").exists():
+        sys.exit("run plan.py first")
+    init(str(p.root))
+    if a.still:
+        from PIL import Image
+        (p.work / "review").mkdir(exist_ok=True)
+        for T in a.still:
+            out = p.work / "review" / f"still_{T:.1f}.jpg"
+            Image.fromarray(frame_at(T)).save(out, quality=88)
+            print(p.rel(out))
+        return
+    plan, cfg = G["plan"], G["cfg"]
+    segs = segments(plan, G["duration"])
+    jobs, keep = [], 0
+    only = {int(x) for x in a.only.split(",") if x.strip()}
+    for n, (sa, sb) in enumerate(segs):
+        h = seg_hash(p, plan, G["cues"], cfg, sa, sb)
+        meta = read_json(p.segments / f"seg_{n:03d}.json", {}) or {}
+        fresh = (p.segments / f"seg_{n:03d}.mp4").exists() and meta.get("hash") == h
+        if (fresh and not a.force and n not in only) or (only and n not in only):
+            keep += 1
+            continue
+        jobs.append((n, sa, sb, h))
+    for stale in p.segments.glob("seg_*.mp4"):  # drop segments beyond the new count
+        try:
+            if int(stale.stem.split("_")[1].split(".")[0]) >= len(segs):
+                stale.unlink()
+                stale.with_suffix(".json").unlink(missing_ok=True)
+        except ValueError:
+            pass
+    with open(p.segments / "list.txt", "w", encoding="utf-8") as f:
+        for n in range(len(segs)):
+            f.write(f"file 'seg_{n:03d}.mp4'\n")
+    emit("render_plan", total=len(segs), todo=[j[0] for j in jobs], reused=keep)
+    print(f"{len(segs)} segments: {len(jobs)} to render, {keep} unchanged", flush=True)
+    if not jobs:
+        update_stage(p, "render", "done", 1.0, f"All {len(segs)} segments up to date")
+        return
+    update_stage(p, "render", "running", 0.0, f"Rendering {len(jobs)} of {len(segs)} segments")
+    done = 0
+    t0 = time.time()
+    with Pool(min(a.jobs, len(jobs)), initializer=init, initargs=(str(p.root),)) as pool:
+        for n in pool.imap_unordered(render_segment, jobs):
+            done += 1
+            eta = (time.time() - t0) / done * (len(jobs) - done)
+            emit("segment_done", n=n, done=done, total=len(jobs), eta=round(eta))
+            update_stage(p, "render", progress=done / len(jobs), message=f"{done}/{len(jobs)} segments, ~{int(eta // 60)} min left")
+            print(f"segment {n} done ({done}/{len(jobs)})", flush=True)
+    update_stage(p, "render", "done", 1.0, f"Rendered {len(jobs)} segment(s) in {int(time.time() - t0)} s")
+
+
+if __name__ == "__main__":
+    main()

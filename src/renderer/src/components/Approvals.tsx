@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import type { Approval } from '@shared/types'
+import { api, fileUrl } from '../lib'
+
+export default function Approvals(props: { id: string; items: Approval[]; goAssets: () => void }) {
+  const open = props.items.filter((a) => a.status === 'open')
+  const done = props.items.filter((a) => a.status !== 'open').reverse()
+  return (
+    <div className="page-inner">
+      {open.length === 0 && <p className="muted">Không có việc nào đang chờ bạn quyết định.</p>}
+      {open.map((a) => <ApprovalCard key={a.id} id={props.id} a={a} goAssets={props.goAssets} />)}
+      {done.length > 0 && <h3 className="muted">Đã trả lời</h3>}
+      {done.map((a) => (
+        <div key={a.id} className="card dim">
+          <strong>{a.title}</strong> → <b>{a.answer}</b>{a.note ? ` — ${a.note}` : ''}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ApprovalCard({ id, a, goAssets }: { id: string; a: Approval; goAssets: () => void }) {
+  const [note, setNote] = useState('')
+  const [sent, setSent] = useState(false)
+  return (
+    <div className="card approval">
+      <div className="row"><span className="pill waiting">Cần bạn quyết định</span><strong className="grow">{a.title}</strong></div>
+      {a.detail && <p className="pre">{a.detail}</p>}
+      {a.files.length > 0 && (
+        <div className="thumbs">
+          {a.files.map((f) => /\.(jpe?g|png)$/i.test(f)
+            ? <img key={f} src={fileUrl(id, f)} onClick={() => api.openPath(id, f)} />
+            : <button key={f} className="ghost small" onClick={() => api.openPath(id, f)}>{f}</button>)}
+        </div>
+      )}
+      {a.stage === 'review_assets' && <button className="ghost" onClick={goAssets}>Mở thư viện tư liệu để xem / loại ảnh →</button>}
+      <textarea rows={2} placeholder="Ghi chú cho agent (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="row">
+        {a.options.map((o, i) => (
+          <button key={o} className={i === 0 ? 'primary' : ''} disabled={sent} onClick={async () => { setSent(true); await api.answerApproval(id, a.id, o, note) }}>{o}</button>
+        ))}
+      </div>
+    </div>
+  )
+}

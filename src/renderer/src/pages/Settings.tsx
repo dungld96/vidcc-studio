@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react'
+import type { CheckResult, Settings } from '@shared/types'
+import { api, errMsg } from '../lib'
+
+export default function SettingsPage() {
+  const [s, setS] = useState<Settings | null>(null)
+  const [checks, setChecks] = useState<CheckResult[] | null>(null)
+  const [setupLog, setSetupLog] = useState('')
+  const [installing, setInstalling] = useState(false)
+  const [g, setG] = useState({ configured: false, connected: false })
+  const [msg, setMsg] = useState('')
+
+  const recheck = () => { setChecks(null); api.checks().then(setChecks); api.google.status().then(setG) }
+  useEffect(() => {
+    api.settings.get().then(setS)
+    recheck()
+    return api.onPush((ev) => { if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000)) })
+  }, [])
+
+  if (!s) return null
+  const set = (p: Partial<Settings>) => setS({ ...s, ...p })
+  const save = async () => { await api.settings.save(s); setMsg('Đã lưu'); recheck(); setTimeout(() => setMsg(''), 2000) }
+  const install = async () => {
+    setInstalling(true)
+    setSetupLog('')
+    await api.settings.save(s)
+    const r = await api.setupToolkit()
+    setSetupLog((l) => l + '\n' + (r.ok ? '✓ Hoàn tất' : '✗ Thất bại — xem log'))
+    setInstalling(false)
+    recheck()
+  }
+
+  return (
+    <div className="page narrow">
+      <h1>Cài đặt</h1>
+
+      <section className="card">
+        <div className="row"><h2 className="grow">Kiểm tra máy</h2><button onClick={recheck}>Kiểm tra lại</button></div>
+        {!checks && <p className="muted">Đang kiểm tra…</p>}
+        {checks?.map((c) => (
+          <div key={c.name} className="check-row">
+            <span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓' : '✗'}</span>
+            <strong>{c.name}</strong>
+            <span className="muted small grow ellipsis">{c.detail}</span>
+            {!c.ok && c.fix && <div className="small fix">{c.fix}</div>}
+          </div>
+        ))}
+        <div className="row">
+          <button className="primary" disabled={installing} onClick={install}>{installing ? 'Đang cài…' : 'Cài bộ công cụ Python'}</button>
+          <span className="small muted">Tạo môi trường Python riêng cho app và cài numpy, pillow, opencv (~150 MB).</span>
+        </div>
+        {setupLog && <pre className="log">{setupLog.trim()}</pre>}
+      </section>
+
+      <section className="card">
+        <h2>Claude Code</h2>
+        <p className="small muted">App chạy Claude Code đã cài trên máy, dùng tài khoản Pro/Max bạn đã đăng nhập (chạy <code>claude</code> một lần trong terminal để đăng nhập). Không cần API key.</p>
+        <label className="field"><span>Lệnh / đường dẫn claude</span><input value={s.claudePath} onChange={(e) => set({ claudePath: e.target.value })} /></label>
+        <label className="field"><span>Git Bash (bash.exe) — để trống để tự tìm</span><input value={s.gitBashPath} onChange={(e) => set({ gitBashPath: e.target.value })} placeholder="C:\Program Files\Git\bin\bash.exe" /></label>
+        <div className="grid2">
+          <label className="field"><span>Model (trống = mặc định của Claude Code)</span><input value={s.model} onChange={(e) => set({ model: e.target.value })} placeholder="opus / sonnet / fable" /></label>
+          <label className="field"><span>Effort</span>
+            <select value={s.effort} onChange={(e) => set({ effort: e.target.value as Settings['effort'] })}>
+              <option value="">Mặc định</option><option value="low">low</option><option value="medium">medium</option>
+              <option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option>
+            </select>
+          </label>
+        </div>
+        <label className="field"><span>Quyền của agent</span>
+          <select value={s.permissionMode} onChange={(e) => set({ permissionMode: e.target.value as Settings['permissionMode'] })}>
+            <option value="acceptEdits">Tự động trong thư mục dự án (khuyên dùng)</option>
+            <option value="auto">Auto mode của Claude Code (bộ phân loại an toàn duyệt từng lệnh)</option>
+          </select>
+        </label>
+        <p className="small muted">Agent được phép: đọc/ghi file, chạy lệnh (Bash), tìm kiếm và tải trang web. Không có thao tác nào chờ hỏi quyền; thao tác bị từ chối hiện trong nhật ký. Agent không bao giờ nhận mật khẩu hay token Google.</p>
+      </section>
+
+      <section className="card">
+        <h2>Python & dự án</h2>
+        <label className="field"><span>Python để tạo môi trường (py / python / đường dẫn python.exe)</span><input value={s.pythonPath} onChange={(e) => set({ pythonPath: e.target.value })} /></label>
+        <label className="field"><span>Thư mục chứa dự án</span>
+          <div className="row"><input className="grow" value={s.projectsRoot} onChange={(e) => set({ projectsRoot: e.target.value })} />
+            <button onClick={async () => { const p = await api.pickFolder(); if (p) set({ projectsRoot: p }) }}>Chọn…</button></div>
+        </label>
+        <label className="field inline"><span>Số tiến trình render (0 = tự động)</span><input type="number" min={0} max={16} value={s.renderJobs} onChange={(e) => set({ renderJobs: Number(e.target.value) })} /></label>
+      </section>
+
+      <section className="card">
+        <h2>Google Drive</h2>
+        <p className="small muted">
+          Tạo OAuth client loại <b>Desktop app</b> trong Google Cloud Console (APIs &amp; Services → Credentials), bật Google Drive API, rồi dán Client ID / Client secret vào đây. Token được mã hoá và chỉ app dùng.
+        </p>
+        <div className="grid2">
+          <label className="field"><span>Client ID</span><input value={s.googleClientId} onChange={(e) => set({ googleClientId: e.target.value })} /></label>
+          <label className="field"><span>Client secret</span><input type="password" value={s.googleClientSecret} onChange={(e) => set({ googleClientSecret: e.target.value })} /></label>
+        </div>
+        <div className="row">
+          {g.connected ? (
+            <><span className="ok">✓ Đã kết nối</span><button onClick={async () => { await api.google.disconnect(); recheck() }}>Ngắt kết nối</button></>
+          ) : (
+            <button disabled={!s.googleClientId} onClick={async () => {
+              try { await api.settings.save(s); await api.google.connect(); recheck() } catch (e) { setMsg(errMsg(e)) }
+            }}>Kết nối Google Drive</button>
+          )}
+        </div>
+      </section>
+
+      <div className="row sticky-save">
+        <button className="primary" onClick={save}>Lưu cài đặt</button>
+        {msg && <span className="small">{msg}</span>}
+      </div>
+    </div>
+  )
+}

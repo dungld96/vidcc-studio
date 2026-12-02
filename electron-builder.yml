@@ -1,0 +1,23 @@
+appId: app.vidcc.studio
+productName: VidCC Studio
+directories:
+  buildResources: resources
+  output: release/${version}
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/ffmpeg-static/**
+extraResources:
+  - from: toolkit
+    to: toolkit
+    filter: ["**/*", "!**/__pycache__/**"]
+  - from: playbook
+    to: playbook
+win:
+  target: [nsis]
+  artifactName: VidCC-Studio-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true

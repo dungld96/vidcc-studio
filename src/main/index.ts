@@ -1,0 +1,220 @@
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { Readable } from 'node:stream'
+import type { NewProjectInput, ProjectMeta, Settings, Shot } from '@shared/types'
+import * as agent from './agent'
+import { runChecks, setupToolkit } from './env'
+import * as google from './google'
+import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
+import {
+  answerApproval, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
+  setAssetStatus, snapshot, unwatchAll, watchProject, writeJson, importExtraInput
+} from './projects'
+import { push } from './bus'
+import { getSettings, saveSettings } from './settings'
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'vidcc', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }
+])
+
+const MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.json': 'application/json', '.srt': 'text/plain; charset=utf-8'
+}
+
+/** vidcc://p/<projectId>/<relative path>  — serves project files with Range support. */
+function handleProtocol(req: Request): Response {
+  const u = new URL(req.url)
+  const [, projectId, ...rest] = decodeURIComponent(u.pathname).split('/')
+  let file: string
+  try {
+    if (u.hostname !== 'p' || !projectId) throw new Error('bad url')
+    file = safeJoin(projectDir(projectId), rest.join('/'))
+  } catch {
+    return new Response('forbidden', { status: 403 })
+  }
+  if (!existsSync(file)) return new Response('not found', { status: 404 })
+  const size = statSync(file).size
+  const type = MIME[extname(file).toLowerCase()] || 'application/octet-stream'
+  const range = req.headers.get('range')
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range)
+    let start = m && m[1] ? Number(m[1]) : 0
+    let end = m && m[2] ? Number(m[2]) : size - 1
+    if (!m?.[1] && m?.[2]) { start = size - Number(m[2]); end = size - 1 }
+    end = Math.min(end, size - 1)
+    const body = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream
+    return new Response(body, {
+      status: 206,
+      headers: { 'content-type': type, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes' }
+    })
+  }
+  const body = Readable.toWeb(createReadStream(file)) as ReadableStream
+  return new Response(body, { headers: { 'content-type': type, 'content-length': String(size), 'accept-ranges': 'bytes', 'cache-control': 'no-cache' } })
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1480, height: 940, minWidth: 1100, minHeight: 700, title: 'VidCC Studio', backgroundColor: '#14161a',
+    autoHideMenuBar: true,
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+// ------------------------------------------------------------------ project creation
+async function createProject(input: NewProjectInput): Promise<string> {
+  const { id, dir } = createProjectDir(input.name)
+  let source: ProjectMeta['source']
+  let deliverTo: ProjectMeta['deliverTo'] = null
+  if (input.source.kind === 'local') {
+    source = { kind: 'local', path: input.source.path }
+  } else {
+    const folderId = google.parseFolderId(input.source.url)
+    if (!folderId) throw new Error('Link thư mục Google Drive không hợp lệ')
+    source = { kind: 'drive', folderId, url: input.source.url }
+    if (input.deliverToSourceFolder) deliverTo = { kind: 'drive', folderId }
+  }
+  const meta: ProjectMeta = { id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, lightMb: input.lightMb || 380 }
+  writeJson(join(dir, 'project.json'), meta)
+  push({ kind: 'projects-changed' })
+
+  const job = startJob(id, input.source.kind === 'local' ? 'setup' : 'download', 'Nhập dữ liệu đầu vào')
+  try {
+    if (input.source.kind === 'local') {
+      const names = copyLocalInputs(input.source.path, dir)
+      agent.record(id, { type: 'app', text: `Đã sao chép ${names.length} file đầu vào: ${names.join(', ')}` })
+    } else {
+      const files = (await google.listFolder((source as { folderId: string }).folderId)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
+      let i = 0
+      for (const f of files) {
+        updateJob(id, job, { progress: i / files.length, message: `Tải ${f.name}` })
+        await google.downloadFile(f, join(dir, 'input'), (n) => updateJob(id, job, { message: `Tải ${f.name} · ${(n / 1e6).toFixed(1)} MB` }))
+        i++
+      }
+      agent.record(id, { type: 'app', text: `Đã tải ${files.length} file từ Google Drive: ${files.map((f) => f.name).join(', ')}` })
+    }
+    updateJob(id, job, { status: 'done', progress: 1 })
+  } catch (e) {
+    updateJob(id, job, { status: 'failed', message: (e as Error).message })
+    agent.record(id, { type: 'error', text: `Nhập đầu vào thất bại: ${(e as Error).message}` })
+    return id
+  }
+  watchProject(id)
+  if (input.autoStart) agent.sendMessage(id, agent.kickoffPrompt(id))
+  return id
+}
+
+// ------------------------------------------------------------------ IPC
+function registerIpc() {
+  const h = <A extends unknown[], R>(ch: string, fn: (...a: A) => R | Promise<R>) =>
+    ipcMain.handle(ch, async (_e, ...a) => fn(...(a as A)))
+
+  h('settings:get', () => getSettings())
+  h('settings:save', (p: Partial<Settings>) => saveSettings(p))
+  h('checks:run', () => runChecks())
+  h('toolkit:setup', async () => {
+    const log: string[] = []
+    const ok = await setupToolkit((l) => { log.push(l); push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: 'running', message: l, startedAt: Date.now() } }) })
+    push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: ok ? 'done' : 'failed', message: log.slice(-3).join('\n'), startedAt: Date.now() } })
+    return { ok, log: log.slice(-40).join('\n') }
+  })
+  h('google:status', () => ({ configured: !!getSettings().googleClientId, connected: google.isConnected() }))
+  h('google:connect', () => google.connect())
+  h('google:disconnect', () => google.disconnect())
+
+  h('dialog:pickFolder', async () => (await dialog.showOpenDialog({ properties: ['openDirectory'] })).filePaths[0] || null)
+  h('dialog:pickFiles', async () => (await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] })).filePaths)
+
+  h('projects:list', () => listProjects())
+  h('projects:create', (input: NewProjectInput) => createProject(input))
+  h('project:snapshot', (id: string) => { watchProject(id); return snapshot(id) })
+  h('project:history', (id: string) => agent.history(id))
+  h('project:addInputs', (id: string, files: string[]) => importExtraInput(id, files))
+  h('project:updateMeta', (id: string, patch: Partial<ProjectMeta>) => {
+    const dir = projectDir(id)
+    writeJson(join(dir, 'project.json'), { ...readMeta(dir), ...patch })
+    push({ kind: 'projects-changed' })
+  })
+
+  h('agent:start', (id: string) => {
+    const started = existsSync(join(projectDir(id), '.vidcc', 'session.json'))
+    agent.sendMessage(id, started ? 'Tiếp tục công việc từ chỗ đã dừng. Kiểm tra .vidcc/state.json và các file trong work/ trước.' : agent.kickoffPrompt(id))
+  })
+  h('agent:send', (id: string, text: string) => agent.sendMessage(id, text))
+  h('agent:interrupt', (id: string) => agent.interrupt(id))
+  h('agent:stop', (id: string) => agent.stop(id))
+
+  h('approvals:answer', (id: string, approvalId: string, answer: string, note: string) => {
+    const a = answerApproval(id, approvalId, answer, note)
+    if (a) agent.sendMessage(id, `[APPROVAL ${approvalId}] ${answer}${note ? ' — ' + note : ''}`)
+  })
+  h('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
+    setAssetStatus(id, ids, status, reason))
+  h('plan:save', (id: string, edits: Partial<Shot>[]) => savePlanEdits(id, edits))
+
+  h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still', arg?: number) => {
+    if (busy(id) && what !== 'still') throw new Error('Đang có tác vụ khác chạy cho dự án này')
+    const dir = projectDir(id)
+    const meta = readMeta(dir)!
+    if (what === 'render') {
+      const ok = await runToolkit(id, dir, 'render.py', [], 'render', 'Render phần thay đổi')
+      agent.notifyAgent(id, ok ? 'Người dùng đã sửa shot và render lại các đoạn thay đổi từ app.' : 'Render từ app bị lỗi; xem work/segments.')
+      return ok
+    }
+    if (what === 'plan') return runToolkit(id, dir, 'plan.py', [], 'plan', 'Lập lại danh sách cảnh')
+    if (what === 'assemble') {
+      const ok = await runToolkit(id, dir, 'assemble.py', ['--light-mb', String(meta.lightMb || 380)], 'assemble', 'Ghép video hoàn chỉnh')
+      if (ok) agent.notifyAgent(id, 'Người dùng đã ghép lại output/final.mp4 từ app.')
+      return ok
+    }
+    if (what === 'still') {
+      const t = Number(arg || 0)
+      await runToolkit(id, dir, 'render.py', ['--still', String(t)], 'still', `Xem khung hình ${t.toFixed(1)} s`)
+      return `work/review/still_${t.toFixed(1)}.jpg`
+    }
+    return false
+  })
+  h('tools:cancel', (id: string) => cancelJobs(id))
+
+  h('deliver:upload', async (id: string, files: string[]) => {
+    const dir = projectDir(id)
+    const meta = readMeta(dir)!
+    const parent = meta.deliverTo?.folderId ?? null
+    const links: string[] = []
+    for (const rel of files) {
+      const job = startJob(id, 'upload', `Tải lên Drive: ${rel}`)
+      try {
+        const r = await google.uploadFile(safeJoin(dir, rel), `${meta.name}_${rel.split('/').pop()}`, parent,
+          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }))
+        updateJob(id, job, { status: 'done', progress: 1, message: r.webViewLink })
+        if (r.webViewLink) links.push(r.webViewLink)
+        agent.record(id, { type: 'app', text: `Đã tải ${rel} lên Google Drive${r.webViewLink ? ': ' + r.webViewLink : ''}` })
+      } catch (e) {
+        updateJob(id, job, { status: 'failed', message: (e as Error).message })
+        throw e
+      }
+    }
+    return links
+  })
+
+  h('shell:openPath', (id: string, rel: string) => shell.openPath(safeJoin(projectDir(id), rel || '.')))
+  h('shell:showItem', (id: string, rel: string) => shell.showItemInFolder(safeJoin(projectDir(id), rel)))
+  h('shell:openExternal', (url: string) => { if (/^https?:\/\//.test(url)) shell.openExternal(url) })
+}
+
+app.whenReady().then(() => {
+  protocol.handle('vidcc', handleProtocol)
+  registerIpc()
+  createWindow()
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
+})
+
+app.on('before-quit', () => {
+  agent.stopAll()
+  unwatchAll()
+})
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

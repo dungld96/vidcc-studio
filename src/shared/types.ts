@@ -1,0 +1,182 @@
+// Shared between main, preload and renderer. Mirrors the file contracts written
+// by the Python toolkit (toolkit/*.py) and described in playbook/AGENT.md.
+
+export const STAGES = ['ingest', 'analyze', 'research', 'review_assets', 'plan', 'render', 'qa', 'deliver'] as const
+export type StageName = (typeof STAGES)[number]
+export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped'
+
+export interface StageState {
+  status: StageStatus
+  progress?: number
+  message?: string
+  startedAt?: number
+  endedAt?: number
+  updatedAt?: number
+}
+
+export interface ProjectState {
+  stages: Partial<Record<StageName, StageState>>
+  updatedAt?: number
+}
+
+export interface ProjectMeta {
+  id: string
+  name: string
+  brief: string
+  createdAt: number
+  source: { kind: 'local'; path: string } | { kind: 'drive'; folderId: string; url: string }
+  deliverTo?: { kind: 'drive'; folderId: string } | null
+  lightMb?: number
+  model?: string
+}
+
+export interface ProjectSummary extends ProjectMeta {
+  dir: string
+  state: ProjectState
+  agent: AgentStatus
+  openApprovals: number
+  hasOutput: boolean
+}
+
+export interface Asset {
+  id: string
+  uid: string
+  keys: string[]
+  source: string
+  title: string
+  kind: 'image' | 'clip' | 'film'
+  file?: string
+  video_url?: string
+  page?: string
+  date?: string
+  license?: string
+  status: 'pending' | 'approved' | 'rejected'
+  reason?: string
+  w?: number
+  h?: number
+  generated?: boolean
+}
+
+export interface Shot {
+  id: string
+  kind: 'opening' | 'chapter' | 'image' | 'clip'
+  s: number
+  e: number
+  asset?: string | null
+  file?: string | null
+  label?: string | null
+  text?: string
+  title?: string
+  subtitle?: string
+  num?: string
+  locked?: boolean
+}
+
+export interface Plan {
+  title: string
+  subtitle: string
+  duration: number
+  chapters: { num: string; title: string; s: number }[]
+  shots: Shot[]
+}
+
+export interface Approval {
+  id: string
+  title: string
+  detail: string
+  options: string[]
+  files: string[]
+  stage?: StageName
+  status: 'open' | 'answered'
+  answer?: string
+  note?: string
+  createdAt: number
+  answeredAt?: number
+}
+
+export type AgentStatus = 'stopped' | 'starting' | 'working' | 'idle' | 'error'
+
+// Normalised event shown in the activity feed (persisted to .vidcc/events.jsonl).
+export interface FeedEvent {
+  t: number
+  type:
+    | 'user'          // message the human sent
+    | 'assistant'     // agent prose
+    | 'tool_use'      // agent tool call
+    | 'tool_result'   // tool output (truncated)
+    | 'system'        // session init, retries, notices
+    | 'result'        // end of a turn (cost, duration)
+    | 'app'           // something the app did (render job, upload...)
+    | 'error'
+  text: string
+  tool?: string
+  toolId?: string
+  isError?: boolean
+  data?: Record<string, unknown>
+}
+
+export interface JobInfo {
+  id: string
+  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup'
+  label: string
+  status: 'running' | 'done' | 'failed'
+  progress?: number
+  message?: string
+  startedAt: number
+  endedAt?: number
+}
+
+export interface Settings {
+  claudePath: string
+  pythonPath: string
+  gitBashPath: string
+  projectsRoot: string
+  model: string
+  effort: '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  permissionMode: 'acceptEdits' | 'auto'
+  googleClientId: string
+  googleClientSecret: string
+  renderJobs: number
+  language: string
+}
+
+export interface CheckResult {
+  name: string
+  ok: boolean
+  detail: string
+  fix?: string
+}
+
+export interface DriveFile {
+  id: string
+  name: string
+  mimeType: string
+  size?: string
+}
+
+export interface NewProjectInput {
+  name: string
+  brief: string
+  source: { kind: 'local'; path: string } | { kind: 'drive'; url: string }
+  deliverToSourceFolder: boolean
+  lightMb: number
+  autoStart: boolean
+}
+
+export interface ProjectSnapshot {
+  summary: ProjectSummary
+  assets: Asset[]
+  plan: Plan | null
+  approvals: Approval[]
+  outputs: { name: string; size: number; mtime: number }[]
+  inputs: { name: string; size: number }[]
+  jobs: JobInfo[]
+  segments: { n: number; rendered: boolean; a?: number; b?: number }[]
+}
+
+export type PushEvent =
+  | { kind: 'feed'; projectId: string; event: FeedEvent }
+  | { kind: 'agent-status'; projectId: string; status: AgentStatus }
+  | { kind: 'project-changed'; projectId: string; what: string[] }
+  | { kind: 'job'; projectId: string; job: JobInfo }
+  | { kind: 'projects-changed' }
