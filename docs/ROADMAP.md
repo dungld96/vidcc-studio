@@ -1,0 +1,120 @@
+# Roadmap sau MVP
+
+Trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong. Mỗi mục có **Xong khi** để biết lúc nào dừng.
+Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật checklist ở đây trong cùng PR.
+
+## Phase 0: Chạy ổn trên Windows (ưu tiên ngay)
+
+**Mục tiêu:** làm trọn 3 video 45 phút liên tiếp trong app, mỗi video người dùng can thiệp ≤ 3 lần.
+
+### 0.1 Sửa lỗi chạy thật trên Windows `[ ]`
+- [ ] Gọi `claude` qua `.cmd` / `.exe`, trích dẫn đối số khi đường dẫn có dấu cách hoặc tiếng Việt
+- [ ] Git Bash: tự phát hiện, báo rõ khi thiếu
+- [ ] Font Nhật trên Windows (Yu Mincho/Yu Gothic), cân nhắc tự tải Noto JP khi cài bộ công cụ
+- [ ] Render multiprocessing (spawn) trên Windows
+- **Xong khi:** tạo dự án → video hoàn chỉnh trên máy Windows sạch, theo đúng README.
+
+### 0.2 Khôi phục sau sự cố `[ ]`
+- [ ] Mở lại app sau crash: agent `--resume`, công đoạn đang `running` được đánh dấu lại đúng
+- [ ] Render dở dang tiếp tục từ đoạn chưa xong (đã có cache theo đoạn; cần dọn `.part.mp4`)
+- [ ] Tải tư liệu dở dang tiếp tục (đã có `done_queries`; kiểm tra file hỏng)
+- **Xong khi:** tắt app giữa mỗi công đoạn rồi mở lại, việc tiếp tục mà không làm lại phần đã xong.
+
+### 0.3 Hạn mức và chi phí `[ ]`
+- [ ] Hiện tổng số lượt/token/thời gian theo dự án (từ các `result` event)
+- [ ] Bắt `rate_limit_event` / `api_retry`: hiện trạng thái "đang chờ hạn mức", không coi là lỗi
+- **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
+
+### 0.4 Hoàn thiện đóng gói `[ ]`
+- [ ] Icon app, tên hiển thị
+- [ ] Nút "Gói lỗi" (log + state + events) để gửi khi gặp sự cố
+- [ ] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
+- **Xong khi:** cài đặt / cập nhật không cần thao tác kỹ thuật.
+
+## Phase 1: Video đẹp hơn, ít phải sửa
+
+### 1.1 Không cần `.srt` (Whisper trên máy) `[ ]`
+- [ ] `toolkit/transcribe.py`: faster-whisper, tạo SRT; căn câu theo kịch bản nếu có
+- [ ] Ingest: thiếu SRT thì tự chạy, báo tiến độ
+- **Xong khi:** chỉ cần kịch bản + audio, thẻ chương vẫn khớp ±0.3 s.
+
+### 1.2 Agent tự kiểm tra hình `[ ]`
+- [ ] `toolkit/review_shots.py`: bảng ảnh theo cảnh kèm lời thoại để agent Read và chấm
+- [ ] Playbook: bước QA chấm từng cảnh (khớp nội dung, hiện đại/sai thời kỳ, trùng lặp) và tự thay
+- [ ] Ghi kết quả vào `work/qa.json`; UI hiện cảnh bị gắn cờ
+- **Xong khi:** số cảnh người dùng phải đổi giảm rõ so với MVP (đo trên 3 video).
+
+### 1.3 Thêm nguồn tư liệu + bộ nhớ đệm chung `[ ]`
+- [ ] Nguồn: NDL Digital (Nhật), Internet Archive (phim), Europeana
+- [ ] Cache dùng chung giữa các dự án (`<userData>/asset-cache`), không tải lại
+- **Xong khi:** đề tài lịch sử Nhật có ≥ 30% ảnh từ nguồn Nhật.
+
+### 1.4 Mẫu phong cách theo kênh `[ ]`
+- [ ] `work/render.json` mở rộng thành preset: font, màu, thẻ chương, phụ đề, grade, chuyển cảnh
+- [ ] Thư viện preset trong app; chọn khi tạo dự án
+- [ ] "Giống kênh X": agent phân tích vài khung hình mẫu do người dùng cung cấp rồi đề xuất preset
+- **Xong khi:** hai video cùng preset nhìn nhất quán mà không phải chỉnh tay.
+
+### 1.5 Âm thanh `[ ]`
+- [ ] Nhạc nền (thư mục nhạc của người dùng), tự giảm khi có lời đọc (sidechain)
+- [ ] Chuẩn hoá loudness −14 LUFS
+- **Xong khi:** bật/tắt nhạc nền theo dự án, âm lượng đều.
+
+### 1.6 Đồ hoạ tạo thêm `[ ]`
+- [ ] Dòng thời gian, thẻ số liệu, bản đồ động (đường di chuyển, vùng lan rộng)
+- **Xong khi:** agent dùng được ít nhất 3 loại đồ hoạ mới thay cho ảnh trùng lặp.
+
+## Phase 2: Tinh chỉnh sâu hơn
+
+### 2.1 Timeline `[ ]`
+- [ ] Kéo ranh giới cảnh, tách/gộp cảnh, chỉnh hướng zoom/lia và thời lượng chuyển cảnh
+- [ ] Ghi vào `plan.json` (cảnh bị sửa tự khoá)
+- **Xong khi:** mọi chỉnh sửa trên timeline được render lại đúng, chỉ ở đoạn bị ảnh hưởng.
+
+### 2.2 Xem trước nhanh `[ ]`
+- [ ] Bản nháp 540p trong nền khi sửa; phát ngay đoạn vừa đổi
+- **Xong khi:** sửa một cảnh → xem lại trong < 15 s.
+
+### 2.3 Phiên bản `[ ]`
+- [ ] Mỗi lần ghép lưu một phiên bản (plan + output); so sánh, quay lại
+- **Xong khi:** khôi phục bản trước bằng một nút.
+
+### 2.4 Sửa bằng lời theo cảnh / theo thời điểm `[ ]`
+- [ ] Bấm cảnh → ô yêu cầu → agent nhận đúng `shot_id` và chỉ sửa cảnh đó
+- [ ] Ghi chú tại thời điểm trên trình phát → gửi hàng loạt cho agent
+- **Xong khi:** agent sửa đúng cảnh được chỉ, không đụng cảnh khác.
+
+## Phase 3: Nhiều video và xuất bản
+
+### 3.1 Hàng đợi sản xuất `[ ]`
+- [ ] Thả nhiều thư mục / link Drive; chạy lần lượt; chỉ báo khi cần duyệt
+- **Xong khi:** để qua đêm 3 video, sáng ra chỉ còn bước duyệt.
+
+### 3.2 Đăng YouTube `[ ]`
+- [ ] OAuth YouTube trong app (giống Drive); upload resumable, thumbnail, mô tả, chương, phụ đề CC
+- [ ] Mặc định **Riêng tư**; công khai/lên lịch chỉ khi người dùng bấm
+- **Xong khi:** một nút đưa video lên kênh ở chế độ Riêng tư với đủ metadata.
+
+### 3.3 Thumbnail A/B và đa ngôn ngữ `[ ]`
+- [ ] 3–4 phương án thumbnail để chọn
+- [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
+- **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
+
+### 3.4 Theo dõi sau đăng `[ ]`
+- [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
+- **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
+
+## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
+
+- [ ] Chế độ API key qua Claude Agent SDK (bắt buộc nếu phân phối cho người khác; không dùng đăng nhập Pro/Max của họ)
+- [ ] macOS
+- [ ] Làm việc nhóm: người duyệt / người sản xuất, thư viện tư liệu chung
+- [ ] Plugin nguồn tư liệu và công cụ media
+
+## Đã có trong MVP
+
+- [x] Tạo dự án từ thư mục máy / Google Drive, agent chạy bằng Claude Code của người dùng
+- [x] Nhật ký hoạt động trực tiếp + chat, dừng lượt, tiếp tục phiên
+- [x] 8 công đoạn, phê duyệt, thư viện tư liệu (duyệt/loại), sửa cảnh + render phần thay đổi
+- [x] Toolkit: LoC/Commons/phim LoC, bản đồ, clip, kế hoạch cảnh, render, ghép, thumbnail
+- [x] Upload Drive trực tiếp, bộ cài Windows qua GitHub Actions
