@@ -26,7 +26,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
 
 ### 0.4 Hoàn thiện đóng gói `[ ]`
-- [ ] Icon app, tên hiển thị
+- [x] Icon app, tên hiển thị
 - [ ] Nút "Gói lỗi" (log + state + events) để gửi khi gặp sự cố
 - [ ] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
 - **Xong khi:** cài đặt / cập nhật không cần thao tác kỹ thuật.

@@ -15,9 +15,12 @@ extraResources:
   - from: playbook
     to: playbook
 win:
+  icon: resources/icon.ico
   target: [nsis]
   artifactName: VidCC-Studio-Setup-${version}.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico

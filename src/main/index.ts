@@ -58,6 +58,8 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1480, height: 940, minWidth: 1100, minHeight: 700, title: 'VidCC Studio', backgroundColor: '#14161a',
     autoHideMenuBar: true,
+    // Packaged builds take the window icon from the .exe (electron-builder win.icon).
+    ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'resources', 'icon.png') }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
   })
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })

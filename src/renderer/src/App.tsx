@@ -4,6 +4,7 @@ import NewProject from './pages/NewProject'
 import ProjectView from './pages/Project'
 import SettingsPage from './pages/Settings'
 import { api } from './lib'
+import logo from './assets/logo.png'
 
 export type View = { name: 'home' } | { name: 'new' } | { name: 'settings' } | { name: 'project'; id: string }
 
@@ -19,7 +20,7 @@ export default function App() {
     <div className="app">
       <nav className="topbar">
         <button className="brand" onClick={() => setView({ name: 'home' })}>
-          <span className="logo">▶</span> VidCC Studio
+          <img className="logo" src={logo} alt="" /> VidCC Studio
         </button>
         <div className="grow" />
         <button className="ghost" onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
