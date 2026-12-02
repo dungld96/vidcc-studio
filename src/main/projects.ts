@@ -204,6 +204,7 @@ const timers = new Map<string, NodeJS.Timeout>()
 function classify(rel: string): string | null {
   const r = rel.split(sep).join('/')
   if (r.startsWith('.vidcc/events')) return null
+  if (r === 'project.json') return 'meta'
   if (r.startsWith('.vidcc/state')) return 'state'
   if (r.startsWith('.vidcc/approvals')) return 'approvals'
   if (r.startsWith('work/assets/manifest')) return 'assets'

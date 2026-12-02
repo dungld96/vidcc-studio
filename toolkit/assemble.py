@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Join rendered segments, mix narration + background music, and write delivery files.
 
-  python assemble.py <project> [--name final] [--light-mb 380] [--raw-audio]
+  python assemble.py <project> [--name final] [--light | --no-light] [--raw-audio]
 
 Audio goes through music.py (if generated music is enabled and missing) and mix.py
 (ducking + loudness normalisation, see work/audio.json) unless --raw-audio is given.
 
 Writes output/<name>.mp4 (stream copy of the segments + AAC audio, faststart),
-optionally output/<name>_light.mp4 re-encoded to fit under --light-mb megabytes,
+optionally output/<name>_light.mp4 (smallest watchable preview: 720p, constant quality;
+turned on by --light or "light": true in project.json, skipped if not smaller than the original),
 and output/chapters.txt (YouTube chapter list from the plan).
 """
 import argparse
@@ -28,7 +29,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
     ap.add_argument("--name", default="final")
-    ap.add_argument("--light-mb", type=float, default=0)
+    ap.add_argument("--light", dest="light", action="store_true", default=None, help="also write a small preview copy")
+    ap.add_argument("--no-light", dest="light", action="store_false")
+    ap.add_argument("--light-mb", type=float, default=0, help=argparse.SUPPRESS)  # legacy: treated as --light
     ap.add_argument("--raw-audio", action="store_true", help="skip music/loudness mixing, use the narration as is")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
@@ -68,15 +71,26 @@ def main():
             lines.append(f"{fmt(c['s'])} {(c['num'] + '　' if c['num'] else '')}{c['title']}")
         (p.output / "chapters.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         res["chapters"] = "output/chapters.txt"
-    if a.light_mb:
-        update_stage(p, "deliver", progress=0.5, message=f"Encoding a copy under {a.light_mb:.0f} MB")
-        total_kbps = a.light_mb * 8 * 1024 * 0.97 / dur
-        vk = max(400, int(total_kbps - 128))
-        light = p.output / f"{a.name}_light.mp4"
-        subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-i", str(out), "-c:v", "libx264", "-preset", "medium",
-                        "-b:v", f"{vk}k", "-maxrate", f"{vk * 2}k", "-bufsize", f"{vk * 4}k", "-pix_fmt", "yuv420p",
-                        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(light)], check=True)
-        res["light"] = p.rel(light)
+    meta = read_json(p.root / "project.json", {}) or {}
+    want_light = a.light if a.light is not None else bool(a.light_mb or meta.get("light"))
+    light = p.output / f"{a.name}_light.mp4"
+    if want_light:
+        # Smallest watchable preview: 720p at constant quality (size follows the content),
+        # mono-ish low-bitrate audio. Kept only if it really is smaller than the original.
+        update_stage(p, "deliver", progress=0.9, message="Encoding a light preview copy (720p)")
+        tmp_l = p.output / f"{a.name}_light.part.mp4"
+        subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-i", str(out), "-vf", "scale=-2:720:flags=lanczos",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "30", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(tmp_l)], check=True)
+        if tmp_l.stat().st_size < out.stat().st_size:
+            tmp_l.replace(light)
+            res["light"] = p.rel(light)
+        else:
+            tmp_l.unlink()
+            light.unlink(missing_ok=True)
+            print("light copy would not be smaller than the original; skipped")
+    else:
+        light.unlink(missing_ok=True)  # don't leave a stale preview of an older cut
     write_json(p.output / "delivery.json", res)
     update_stage(p, "deliver", "done", 1.0, f"{out.name}: {dur / 60:.1f} min, {out.stat().st_size / 1e6:.0f} MB")
     print(res)

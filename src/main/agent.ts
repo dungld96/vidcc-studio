@@ -178,7 +178,7 @@ export function kickoffPrompt(id: string): string {
     'Yêu cầu của tôi:',
     meta.brief || '(không có mô tả thêm — hãy làm video tài liệu khớp với kịch bản và audio)',
     '',
-    `Bàn giao: output/final.mp4 khớp audio, bản nhẹ dưới ${meta.lightMb || 380} MB, thumbnail, mô tả YouTube, báo cáo.`,
+    `Bàn giao: output/final.mp4 khớp audio${meta.light ? ', kèm bản nhẹ 720p để xem trước' : ''}, thumbnail, mô tả YouTube, báo cáo.`,
     'Làm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi.'
   ].join('\n')
 }

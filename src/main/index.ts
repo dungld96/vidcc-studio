@@ -81,7 +81,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
     source = { kind: 'drive', folderId, url: input.source.url }
     if (input.deliverToSourceFolder) deliverTo = { kind: 'drive', folderId }
   }
-  const meta: ProjectMeta = { id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, lightMb: input.lightMb || 380 }
+  const meta: ProjectMeta = { id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light }
   writeJson(join(dir, 'project.json'), meta)
   push({ kind: 'projects-changed' })
 
@@ -180,7 +180,7 @@ function registerIpc() {
     }
     if (what === 'plan') return runToolkit(id, dir, 'plan.py', [], 'plan', 'Lập lại danh sách cảnh')
     if (what === 'assemble') {
-      const ok = await runToolkit(id, dir, 'assemble.py', ['--light-mb', String(meta.lightMb || 380)], 'assemble', 'Ghép video hoàn chỉnh')
+      const ok = await runToolkit(id, dir, 'assemble.py', [], 'assemble', 'Ghép video hoàn chỉnh')
       if (ok) agent.notifyAgent(id, 'Người dùng đã ghép lại output/final.mp4 từ app.')
       return ok
     }

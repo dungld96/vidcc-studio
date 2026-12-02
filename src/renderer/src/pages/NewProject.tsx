@@ -10,7 +10,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
   const [url, setUrl] = useState('')
   const [brief, setBrief] = useState('')
   const [deliver, setDeliver] = useState(true)
-  const [lightMb, setLightMb] = useState(380)
+  const [light, setLight] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [drive, setDrive] = useState({ configured: false, connected: false })
@@ -33,7 +33,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
     setBusy(true)
     try {
       const id = await api.projects.create({
-        name: name.trim(), brief, lightMb, autoStart: true, deliverToSourceFolder: kind === 'drive' && deliver,
+        name: name.trim(), brief, light, autoStart: true, deliverToSourceFolder: kind === 'drive' && deliver,
         source: kind === 'local' ? { kind: 'local', path } : { kind: 'drive', url }
       })
       props.onCreated(id)
@@ -77,10 +77,9 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
         <textarea rows={8} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={BRIEF_HINT} />
       </label>
 
-      <label className="field inline">
-        <span>Bản nhẹ (MB)</span>
-        <input type="number" value={lightMb} min={50} max={4000} onChange={(e) => setLightMb(Number(e.target.value))} />
-        <span className="small muted">bản nén thêm để gửi/chia sẻ dễ hơn; bản gốc luôn được giữ</span>
+      <label className="check" style={{ marginBottom: 16 }}>
+        <input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} />
+        Tạo thêm bản nhẹ để xem trước <span className="small muted">(720p, nén tối đa — tiện gửi duyệt hoặc xem trên điện thoại)</span>
       </label>
 
       {err && <div className="banner error">{err}</div>}

@@ -26,7 +26,7 @@ export interface ProjectMeta {
   createdAt: number
   source: { kind: 'local'; path: string } | { kind: 'drive'; folderId: string; url: string }
   deliverTo?: { kind: 'drive'; folderId: string } | null
-  lightMb?: number
+  light?: boolean       // also export output/final_light.mp4 (720p preview)
   model?: string
 }
 
@@ -176,7 +176,7 @@ export interface NewProjectInput {
   brief: string
   source: { kind: 'local'; path: string } | { kind: 'drive'; url: string }
   deliverToSourceFolder: boolean
-  lightMb: number
+  light: boolean
   autoStart: boolean
 }
 

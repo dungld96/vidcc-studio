@@ -45,7 +45,7 @@ npm run dist:win   # tạo bộ cài trong release/<version>/
 3. **Tạo & bắt đầu**: app nhập dữ liệu và khởi động agent. Theo dõi ở tab **Hoạt động**. Bạn có thể nhắn cho agent bất cứ lúc nào.
 4. Khi agent xin duyệt tư liệu (tab **Duyệt** sáng lên), vào **Tư liệu** loại các ảnh không ưng, rồi bấm **Approve**.
 5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
-6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
+6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
 
 ### Đầu vào cần có
 
@@ -111,7 +111,7 @@ python toolkit/plan.py <dự án>                  # lập danh sách cảnh
 python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay đổi) / xuất khung hình
 python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc theo chương (work/audio.json)
 python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ khi có lời) + chuẩn hoá -14 LUFS
-python toolkit/assemble.py <dự án> --light-mb 380   # ghép video, tự gọi music.py/mix.py
+python toolkit/assemble.py <dự án> [--light]       # ghép video, tự gọi music.py/mix.py; --light thêm bản xem trước 720p
 python toolkit/thumbnail.py <dự án>
 python toolkit/state.py <dự án> stage render running --progress 0.4
 ```

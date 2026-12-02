@@ -35,7 +35,7 @@ work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
 work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
 work/segments/               rendered segments (hash-checked; only changed ones re-render)
-output/                      final.mp4, final_light.mp4, thumbnail.jpg, description.txt, chapters.txt, report.md
+output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
 .vidcc/approvals.json        open questions for the human (state.py approval)
 ```
@@ -103,8 +103,8 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    already changed `work/audio.json` in the app, keep their choices. `assemble.py` composes
    the score (`music.py`), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
    Check with `mix.py . --preview <start> 60` if unsure. Then
-   `assemble.py . --light-mb 380` (the light copy fits chat/file
-   limits). Write `work/thumbnail.json` and run `thumbnail.py .`. Write
+   `assemble.py .` (it also writes a 720p preview copy when `project.json` has
+   `"light": true`; don't add one otherwise). Write `work/thumbnail.json` and run `thumbnail.py .`. Write
    `output/description.txt` (title, hook, chapters from `output/chapters.txt`,
    sources/credits listing archives and films used, hashtags) in the narration's
    language. Write `output/report.md`: sources, rejected material, known issues.
