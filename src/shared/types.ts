@@ -117,7 +117,7 @@ export interface FeedEvent {
 
 export interface JobInfo {
   id: string
-  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup'
+  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup' | 'music' | 'mix'
   label: string
   status: 'running' | 'done' | 'failed'
   progress?: number
@@ -138,6 +138,23 @@ export interface Settings {
   googleClientSecret: string
   renderJobs: number
   language: string
+}
+
+// work/audio.json — mirrors AUDIO_DEFAULTS in toolkit/vidcc/common.py
+export type MusicMood = 'somber' | 'tense' | 'hopeful' | 'calm'
+export interface AudioConfig {
+  music: boolean
+  source: 'generated' | 'file'
+  file: string | null
+  mood: MusicMood
+  level_db: number
+  duck_db: number
+  chapter_accents: boolean
+  target_lufs: number
+}
+export const AUDIO_DEFAULTS: AudioConfig = {
+  music: true, source: 'generated', file: null, mood: 'somber', level_db: -10, duck_db: 8,
+  chapter_accents: true, target_lufs: -14
 }
 
 export interface CheckResult {

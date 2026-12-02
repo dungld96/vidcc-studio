@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Join rendered segments, mux the narration audio, and write delivery files.
+"""Join rendered segments, mix narration + background music, and write delivery files.
 
-  python assemble.py <project> [--name final] [--light-mb 380]
+  python assemble.py <project> [--name final] [--light-mb 380] [--raw-audio]
+
+Audio goes through music.py (if generated music is enabled and missing) and mix.py
+(ducking + loudness normalisation, see work/audio.json) unless --raw-audio is given.
 
 Writes output/<name>.mp4 (stream copy of the segments + AAC audio, faststart),
 optionally output/<name>_light.mp4 re-encoded to fit under --light-mb megabytes,
@@ -13,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import ffmpeg_bin, media_duration, project_from_argv, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import audio_config, ffmpeg_bin, media_duration, project_from_argv, read_json, update_stage, write_json  # noqa: E402
 
 
 def fmt(t):
@@ -26,6 +29,7 @@ def main():
     ap.add_argument("project")
     ap.add_argument("--name", default="final")
     ap.add_argument("--light-mb", type=float, default=0)
+    ap.add_argument("--raw-audio", action="store_true", help="skip music/loudness mixing, use the narration as is")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
     plan = read_json(p.work / "plan.json")
@@ -36,11 +40,21 @@ def main():
     if missing:
         sys.exit(f"missing segments: {missing[:5]} — run render.py")
     update_stage(p, "deliver", "running", 0.1, "Assembling final video")
+    audio_codec = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+    if not a.raw_audio:
+        # Background music + loudness normalisation (cached when nothing changed).
+        cfg = audio_config(p)
+        if cfg["music"] and cfg["source"] == "generated" and not (p.work / "audio" / "music.wav").exists():
+            subprocess.run([sys.executable, str(Path(__file__).with_name("music.py")), str(p.root)], check=True)
+        subprocess.run([sys.executable, str(Path(__file__).with_name("mix.py")), str(p.root)], check=True)
+        audio = p.work / "audio" / "mix.m4a"
+        audio_codec = ["-c:a", "copy"]
+        update_stage(p, "deliver", "running", 0.85, "Muxing video and audio")
     out = p.output / f"{a.name}.mp4"
     tmp = p.output / f"{a.name}.part.mp4"
     title = plan.get("title") or a.name
     subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(audio),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", *audio_codec,
                     "-movflags", "+faststart", "-metadata", f"title={title}", str(tmp)], check=True)
     tmp.replace(out)
     dur = media_duration(out)

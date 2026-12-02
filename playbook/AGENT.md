@@ -32,6 +32,8 @@ work/structure.json          title, subtitle, chapters (cue index), per-chapter 
 work/keywords.json           narration phrase → asset keys (+ optional name label)
 work/plan.json               shot list (the human edits this in the app; "locked" shots are theirs)
 work/render.json             optional render settings
+work/audio.json              background music + loudness settings (the human may change them in the app)
+work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
 work/segments/               rendered segments (hash-checked; only changed ones re-render)
 output/                      final.mp4, final_light.mp4, thumbnail.jpg, description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
@@ -94,7 +96,14 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    and a few random points; verify `assemble.py` output duration equals the audio
    duration (±0.1 s). Fix by editing keywords/plan and re-rendering — only changed
    segments re-render.
-8. **deliver** — `assemble.py . --light-mb 380` (the light copy fits chat/file
+8. **deliver** — Background music: pick the mood that fits the narration (`somber` for
+   war/loss, `tense` for conflict, `hopeful` for progress, `calm` for reflective or
+   sleep/work-listening content) and write `work/audio.json`, e.g.
+   `{"music": true, "source": "generated", "mood": "somber", "level_db": -10}`. If the human
+   already changed `work/audio.json` in the app, keep their choices. `assemble.py` composes
+   the score (`music.py`), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
+   Check with `mix.py . --preview <start> 60` if unsure. Then
+   `assemble.py . --light-mb 380` (the light copy fits chat/file
    limits). Write `work/thumbnail.json` and run `thumbnail.py .`. Write
    `output/description.txt` (title, hook, chapters from `output/chapters.txt`,
    sources/credits listing archives and films used, hashtags) in the narration's

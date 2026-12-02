@@ -13,6 +13,7 @@
 | **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
 | **Tư liệu** | Lưới ảnh/clip: lọc theo chủ đề/trạng thái, loại/giữ hàng loạt, xem nguồn & giấy phép |
 | **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi** |
+| **Âm thanh** | Nhạc nền tự soạn theo tâm trạng (trầm buồn / căng thẳng / hy vọng / êm dịu) hoặc bài nhạc của bạn, chỉnh độ to, nghe thử, ghép lại |
 | **Xem trước** | Phát bản hoàn chỉnh, nhảy theo chương, xem từng đoạn đã render |
 | **Bàn giao** | File đầu ra, ghép lại, tải lên Google Drive, copy mô tả YouTube |
 
@@ -108,7 +109,9 @@ python toolkit/clips.py <dự án> cut             # cắt clip theo work/clips/
 python toolkit/maps.py <dự án>                  # vẽ bản đồ theo work/gen/maps.json
 python toolkit/plan.py <dự án>                  # lập danh sách cảnh
 python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay đổi) / xuất khung hình
-python toolkit/assemble.py <dự án> --light-mb 380
+python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc theo chương (work/audio.json)
+python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ khi có lời) + chuẩn hoá -14 LUFS
+python toolkit/assemble.py <dự án> --light-mb 380   # ghép video, tự gọi music.py/mix.py
 python toolkit/thumbnail.py <dự án>
 python toolkit/state.py <dự án> stage render running --progress 0.4
 ```

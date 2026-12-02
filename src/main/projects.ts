@@ -4,8 +4,9 @@ import {
   copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync
 } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { AUDIO_DEFAULTS } from '@shared/types'
 import type {
-  Approval, Asset, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Shot, Plan
+  Approval, Asset, AudioConfig, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Shot, Plan
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
@@ -168,6 +169,24 @@ export function answerApproval(id: string, approvalId: string, answer: string, n
   return a
 }
 
+export function readAudioConfig(id: string): AudioConfig {
+  return { ...AUDIO_DEFAULTS, ...readJson<Partial<AudioConfig>>(join(projectDir(id), 'work', 'audio.json'), {}) }
+}
+
+export function saveAudioConfig(id: string, patch: Partial<AudioConfig>): AudioConfig {
+  const cfg = { ...readAudioConfig(id), ...patch }
+  writeJson(join(projectDir(id), 'work', 'audio.json'), cfg)
+  return cfg
+}
+
+/** Copy a music track into input/music/ and return its project-relative path. */
+export function importMusicTrack(id: string, file: string): string {
+  const dir = join(projectDir(id), 'input', 'music')
+  mkdirSync(dir, { recursive: true })
+  copyFileSync(file, join(dir, basename(file)))
+  return `input/music/${basename(file)}`
+}
+
 export function importExtraInput(id: string, files: string[]): void {
   const dir = projectDir(id)
   for (const f of files) copyFileSync(f, join(dir, 'input', basename(f)))
@@ -190,6 +209,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
   if (r.startsWith('work/segments')) return 'segments'
+  if (r.startsWith('work/audio')) return 'audio'
   if (r.startsWith('output/')) return 'outputs'
   if (r.startsWith('input/')) return 'inputs'
   return null

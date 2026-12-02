@@ -226,3 +226,33 @@ def font(role: str, size: int):
 
 def is_cjk(text: str) -> bool:
     return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", text))
+
+
+# --------------------------------------------------------------------------- audio
+AUDIO_DEFAULTS = {
+    "music": True,             # background music on/off
+    "source": "generated",     # "generated" (music.py) or "file"
+    "file": None,              # project-relative path of the user's track when source == "file"
+    "mood": "somber",          # somber | tense | hopeful | calm
+    "level_db": -10.0,         # music loudness relative to the narration, before ducking
+    "duck_db": 8.0,            # extra reduction while someone is speaking
+    "chapter_accents": True,   # low hit + swell at chapter cards (generated music only)
+    "target_lufs": -14.0,      # final loudness (YouTube normalises to about -14)
+}
+
+
+def audio_config(project: "Project") -> dict:
+    cfg = dict(AUDIO_DEFAULTS)
+    cfg.update(read_json(project.work / "audio.json", {}) or {})
+    return cfg
+
+
+def loudness(path: Path) -> float:
+    """Integrated loudness (LUFS) measured with ffmpeg's ebur128 filter."""
+    import subprocess
+    out = subprocess.run([ffmpeg_bin(), "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    vals = re.findall(r"^\s+I:\s+(-?[\d.]+) LUFS", out, re.M)
+    if not vals:
+        raise RuntimeError(f"could not measure loudness of {path}")
+    return float(vals[-1])

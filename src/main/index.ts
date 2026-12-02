@@ -2,14 +2,15 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { NewProjectInput, ProjectMeta, Settings, Shot } from '@shared/types'
+import type { AudioConfig, NewProjectInput, ProjectMeta, Settings, Shot } from '@shared/types'
 import * as agent from './agent'
 import { runChecks, setupToolkit } from './env'
 import * as google from './google'
 import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
 import {
   answerApproval, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
-  setAssetStatus, snapshot, unwatchAll, watchProject, writeJson, importExtraInput
+  setAssetStatus, snapshot, unwatchAll, watchProject, writeJson, importExtraInput,
+  readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
 import { getSettings, saveSettings } from './settings'
@@ -158,7 +159,17 @@ function registerIpc() {
     setAssetStatus(id, ids, status, reason))
   h('plan:save', (id: string, edits: Partial<Shot>[]) => savePlanEdits(id, edits))
 
-  h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still', arg?: number) => {
+  h('audio:get', (id: string) => readAudioConfig(id))
+  h('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))
+  h('audio:pickTrack', async (id: string) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }] })
+    if (!r.filePaths[0]) return null
+    const rel = importMusicTrack(id, r.filePaths[0])
+    saveAudioConfig(id, { source: 'file', file: rel, music: true })
+    return rel
+  })
+
+  h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview', arg?: number) => {
     if (busy(id) && what !== 'still') throw new Error('Đang có tác vụ khác chạy cho dự án này')
     const dir = projectDir(id)
     const meta = readMeta(dir)!
@@ -172,6 +183,20 @@ function registerIpc() {
       const ok = await runToolkit(id, dir, 'assemble.py', ['--light-mb', String(meta.lightMb || 380)], 'assemble', 'Ghép video hoàn chỉnh')
       if (ok) agent.notifyAgent(id, 'Người dùng đã ghép lại output/final.mp4 từ app.')
       return ok
+    }
+    if (what === 'music') {
+      const ok = await runToolkit(id, dir, 'music.py', [], 'music', 'Soạn nhạc nền')
+      if (ok) agent.notifyAgent(id, 'Người dùng đã tạo lại nhạc nền từ app (work/audio/music.wav).')
+      return ok
+    }
+    if (what === 'preview') {
+      const cfg = readAudioConfig(id)
+      if (cfg.music && cfg.source === 'generated' && !existsSync(join(dir, 'work', 'audio', 'music.wav'))) {
+        if (!(await runToolkit(id, dir, 'music.py', [], 'music', 'Soạn nhạc nền'))) return null
+      }
+      const start = Number(arg || 0)
+      const ok = await runToolkit(id, dir, 'mix.py', ['--preview', String(start), '75'], 'mix', 'Trộn đoạn nghe thử')
+      return ok ? 'work/audio/preview.m4a' : null
     }
     if (what === 'still') {
       const t = Number(arg || 0)

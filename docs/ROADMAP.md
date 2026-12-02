@@ -55,9 +55,10 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] "Giống kênh X": agent phân tích vài khung hình mẫu do người dùng cung cấp rồi đề xuất preset
 - **Xong khi:** hai video cùng preset nhìn nhất quán mà không phải chỉnh tay.
 
-### 1.5 Âm thanh `[ ]`
-- [ ] Nhạc nền (thư mục nhạc của người dùng), tự giảm khi có lời đọc (sidechain)
-- [ ] Chuẩn hoá loudness −14 LUFS
+### 1.5 Âm thanh `[x]`
+- [x] Nhạc nền: tự soạn theo tâm trạng (4 mood, nhấn theo chương) hoặc bài nhạc của người dùng, tự giảm khi có lời đọc (sidechain)
+- [x] Chuẩn hoá loudness −14 LUFS (2 lượt)
+- [x] Tab Âm thanh trong app: chọn, chỉnh độ to, nghe thử, ghép lại
 - **Xong khi:** bật/tắt nhạc nền theo dự án, âm lượng đều.
 
 ### 1.6 Đồ hoạ tạo thêm `[ ]`

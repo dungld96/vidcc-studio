@@ -4,13 +4,14 @@ import { api, fmtBytes } from '../lib'
 import Activity from '../components/Activity'
 import Approvals from '../components/Approvals'
 import Assets from '../components/Assets'
+import AudioPanel from '../components/AudioPanel'
 import Delivery from '../components/Delivery'
 import Preview from '../components/Preview'
 import Shots from '../components/Shots'
 import StageBoard from '../components/StageBoard'
 import { agentLabel } from './Home'
 
-type Tab = 'activity' | 'approvals' | 'assets' | 'shots' | 'preview' | 'delivery' | 'inputs'
+type Tab = 'activity' | 'approvals' | 'assets' | 'shots' | 'audio' | 'preview' | 'delivery' | 'inputs'
 
 export default function ProjectView({ id }: { id: string }) {
   const [snap, setSnap] = useState<ProjectSnapshot | null>(null)
@@ -58,6 +59,7 @@ export default function ProjectView({ id }: { id: string }) {
     ['approvals', `Duyệt${open ? ` (${open})` : ''}`],
     ['assets', `Tư liệu (${snap.assets.length}${pending ? `, ${pending} chờ` : ''})`],
     ['shots', `Cảnh${snap.plan ? ` (${snap.plan.shots.length})` : ''}`],
+    ['audio', 'Âm thanh'],
     ['preview', 'Xem trước'],
     ['delivery', 'Bàn giao'],
     ['inputs', 'Đầu vào']
@@ -98,6 +100,7 @@ export default function ProjectView({ id }: { id: string }) {
         {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
         {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} />}
         {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments} />}
+        {tab === 'audio' && <AudioPanel snap={snap} jobs={jobs} />}
         {tab === 'preview' && <Preview snap={snap} />}
         {tab === 'delivery' && <Delivery snap={{ ...snap, jobs }} />}
         {tab === 'inputs' && (

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  CheckResult, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot
+  AudioConfig, CheckResult, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -40,7 +40,12 @@ const api = {
   setAssetStatus: (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     inv<void>('assets:setStatus', id, ids, status, reason),
   savePlan: (id: string, edits: Partial<Shot>[]) => inv<void>('plan:save', id, edits),
-  runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still', arg?: number) => inv<unknown>('tools:run', id, what, arg),
+  runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview', arg?: number) => inv<unknown>('tools:run', id, what, arg),
+  audio: {
+    get: (id: string) => inv<AudioConfig>('audio:get', id),
+    save: (id: string, p: Partial<AudioConfig>) => inv<AudioConfig>('audio:save', id, p),
+    pickTrack: (id: string) => inv<string | null>('audio:pickTrack', id)
+  },
   cancelTools: (id: string) => inv<void>('tools:cancel', id),
   upload: (id: string, files: string[]) => inv<string[]>('deliver:upload', id, files),
   openPath: (id: string, rel: string) => inv<string>('shell:openPath', id, rel),
