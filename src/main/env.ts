@@ -1,6 +1,6 @@
 // Locates the external tools VidCC needs and prepares the Python toolkit venv.
 import { app } from 'electron'
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -71,8 +71,39 @@ export function toolEnv(): NodeJS.ProcessEnv {
   return env
 }
 
+/**
+ * Resolve a command name to a real executable so it can be spawned without a
+ * shell. Going through cmd.exe splits unquoted arguments on spaces, which broke
+ * paths like "C:\Users\X\AppData\Roaming\VidCC Studio\pyenv".
+ * Returns { cmd, shell }: shell is true only for .cmd/.bat shims.
+ */
+export function resolveExe(name: string): { cmd: string; shell: boolean } {
+  if (!isWin) return { cmd: name, shell: false }
+  if (/[\\/]/.test(name) || /\.(exe|com)$/i.test(name)) return { cmd: name, shell: /\.(cmd|bat)$/i.test(name) }
+  try {
+    const hits = execFileSync('where', [name], { encoding: 'utf-8', windowsHide: true }).split(/\r?\n/).map((h) => h.trim()).filter(Boolean)
+    const exe = hits.find((h) => /\.(exe|com)$/i.test(h))
+    if (exe) return { cmd: exe, shell: false }
+    const shim = hits.find((h) => /\.(cmd|bat)$/i.test(h))
+    if (shim) return { cmd: shim, shell: true }
+  } catch {
+    /* not on PATH */
+  }
+  return { cmd: name, shell: false }
+}
+
+/** Split the Python setting ("py", "py -3.13", "python", "C:\\...\\python.exe") into command + launcher args. */
+export function pythonCommand(setting: string): [string, string[]] {
+  const m = /^(py)(\s+-[\d.]+)?$/i.exec(setting.trim())
+  return m ? [m[1], [m[2]?.trim() || '-3']] : [setting.trim(), []]
+}
+
+/** Quote one argument for cmd.exe (only used for .cmd/.bat shims). */
+export const quoteArg = (a: string) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a)
+
 async function run(cmd: string, args: string[], timeout = 20000) {
-  return pexec(cmd, args, { timeout, windowsHide: true, shell: isWin && !cmd.endsWith('.exe') })
+  const r = resolveExe(cmd)
+  return pexec(r.cmd, r.shell ? args.map(quoteArg) : args, { timeout, windowsHide: true, shell: r.shell })
 }
 
 export async function runChecks(): Promise<CheckResult[]> {
@@ -94,7 +125,8 @@ export async function runChecks(): Promise<CheckResult[]> {
       : { name: 'Git Bash', ok: false, detail: 'Không tìm thấy bash.exe', fix: 'Claude Code trên Windows cần Git for Windows (git-scm.com). Cài xong hoặc chỉ đường dẫn bash.exe trong Cài đặt.' })
   }
   try {
-    const { stdout, stderr } = await run(s.pythonPath, ['--version'])
+    const [py, pre] = pythonCommand(s.pythonPath)
+    const { stdout, stderr } = await run(py, [...pre, '--version'])
     out.push({ name: 'Python', ok: true, detail: (stdout || stderr).trim() })
   } catch (e) {
     out.push({ name: 'Python', ok: false, detail: String((e as Error).message).slice(0, 200), fix: 'Cài Python 3.11+ từ python.org (tick "Add to PATH"), hoặc chỉ đường dẫn python.exe trong Cài đặt.' })
@@ -127,20 +159,31 @@ export function setupToolkit(onLine: (l: string) => void): Promise<boolean> {
   const s = getSettings()
   const steps: [string, string[]][] = []
   if (!existsSync(venvPython())) {
-    const base = s.pythonPath
-    steps.push([base, [...(base === 'py' ? ['-3'] : []), '-m', 'venv', venvDir()]])
+    // pythonPath may be "py", "py -3.13", "python" or a full path to python.exe
+    const [base, pre] = pythonCommand(s.pythonPath)
+    steps.push([base, [...pre, '-m', 'venv', venvDir()]])
   }
   steps.push([venvPython(), ['-m', 'pip', 'install', '--upgrade', 'pip']])
   steps.push([venvPython(), ['-m', 'pip', 'install', '-r', join(toolkitDir(), 'requirements.txt')]])
-  return steps.reduce<Promise<boolean>>(async (prev, [cmd, args]) => {
+  return steps.reduce<Promise<boolean>>(async (prev, [cmd, args], i) => {
     if (!(await prev)) return false
-    onLine(`$ ${cmd} ${args.join(' ')}`)
+    if (i > 0 && !existsSync(venvPython())) {
+      onLine(`Không tìm thấy ${venvPython()} sau khi tạo môi trường. Kiểm tra đường dẫn Python trong Cài đặt.`)
+      return false
+    }
+    const r = resolveExe(cmd)
+    onLine(`$ ${r.cmd} ${args.map(quoteArg).join(' ')}`)
     return new Promise((resolve) => {
-      const p = spawn(cmd, args, { windowsHide: true, shell: isWin && !cmd.endsWith('.exe') })
+      const p = spawn(r.cmd, r.shell ? args.map(quoteArg) : args, { windowsHide: true, shell: r.shell })
       p.stdout.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach(onLine))
       p.stderr.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach(onLine))
       p.on('error', (e) => { onLine(String(e)); resolve(false) })
-      p.on('close', (code) => resolve(code === 0))
+      p.on('close', (code) => {
+        if (code !== 0 && args.includes('-r')) {
+          onLine('Cài thư viện thất bại. Nếu log báo thiếu bản dựng sẵn (wheel) cho phiên bản Python này, hãy cài Python 3.12 hoặc 3.13 và chọn nó trong Cài đặt (ví dụ: py -3.13).')
+        }
+        resolve(code === 0)
+      })
     })
   }, Promise.resolve(true))
 }

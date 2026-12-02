@@ -8,7 +8,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 **Mục tiêu:** làm trọn 3 video 45 phút liên tiếp trong app, mỗi video người dùng can thiệp ≤ 3 lần.
 
 ### 0.1 Sửa lỗi chạy thật trên Windows `[ ]`
-- [ ] Gọi `claude` qua `.cmd` / `.exe`, trích dẫn đối số khi đường dẫn có dấu cách hoặc tiếng Việt
+- [x] Gọi `claude` / `py` / `python` qua `.exe` thật (không qua shell), trích dẫn đối số khi đường dẫn có dấu cách hoặc tiếng Việt
 - [ ] Git Bash: tự phát hiện, báo rõ khi thiếu
 - [ ] Font Nhật trên Windows (Yu Mincho/Yu Gothic), cân nhắc tự tải Noto JP khi cài bộ công cụ
 - [ ] Render multiprocessing (spawn) trên Windows

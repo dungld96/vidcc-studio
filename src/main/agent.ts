@@ -1,17 +1,16 @@
 // Drives the locally installed Claude Code CLI (the user's Pro/Max login) in
 // bidirectional stream-json mode: one long-lived process per project, user
 // messages written to stdin, every event parsed into the activity feed.
-import { ChildProcess, execFileSync, spawn } from 'node:child_process'
+import { ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentStatus, FeedEvent } from '@shared/types'
 import { push } from './bus'
-import { playbookFile, posix, toolEnv, toolkitDir } from './env'
+import { playbookFile, posix, quoteArg, resolveExe, toolEnv, toolkitDir } from './env'
 import { getSettings } from './settings'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
 
-const isWin = process.platform === 'win32'
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite']
 
 interface Session {
@@ -55,22 +54,8 @@ export function history(id: string, limit = 1500): FeedEvent[] {
 
 // ------------------------------------------------------------------ process
 function resolveClaude(): { cmd: string; shell: boolean } {
-  const p = getSettings().claudePath || 'claude'
-  if (!isWin) return { cmd: p, shell: false }
-  if (/\.(exe)$/i.test(p)) return { cmd: p, shell: false }
-  try {
-    const hits = execFileSync('where', [p], { encoding: 'utf-8', windowsHide: true }).split(/\r?\n/).filter(Boolean)
-    const exe = hits.find((h) => /\.exe$/i.test(h))
-    if (exe) return { cmd: exe, shell: false }
-    const cmd = hits.find((h) => /\.(cmd|bat)$/i.test(h))
-    if (cmd) return { cmd, shell: true }
-  } catch {
-    /* fall through */
-  }
-  return { cmd: p, shell: true }
+  return resolveExe(getSettings().claudePath || 'claude')
 }
-
-const quote = (a: string) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)
 
 function buildArgs(id: string, s: Session, resume: boolean): string[] {
   const st = getSettings()
@@ -103,7 +88,7 @@ function ensureProcess(id: string): Session {
   const { cmd, shell } = resolveClaude()
   const args = buildArgs(id, s, resume)
   setStatus(id, s, 'starting')
-  const proc = spawn(cmd, shell ? args.map(quote) : args, {
+  const proc = spawn(cmd, shell ? args.map(quoteArg) : args, {
     cwd: dir, env: toolEnv(), windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
   })
   s.proc = proc
