@@ -66,6 +66,12 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [x] Mỗi dự án chọn hoặc không dùng; popup cảnh báo khi tạo dự án / ghép video mà chưa chọn
 - [x] Chuẩn hoá clip theo định dạng render, nối bằng stream copy, dời mốc chương theo độ dài intro
 
+### 1.8 Làm nét ảnh tư liệu mờ `[x]`
+- [x] `enhance.py`: đo độ mờ theo kích thước hiển thị trên khung 1080p (`work/assets/quality.json`)
+- [x] Ưu tiên bản gốc độ phân giải cao (LoC master/TIFF, Commons original), tự căn đúng vùng cắt (kể cả nửa ảnh stereo)
+- [x] Phần còn thiếu: Real-ESRGAN (realesr-general-x4v3, ONNX qua OpenCV, không thêm thư viện); chỉ làm nét, không tô màu, không mô hình khuôn mặt
+- [x] Giữ ảnh gốc; render dùng bản làm nét qua trường `enhanced`; app: nhãn mờ/✨, nút làm nét, so sánh trước/sau, dùng lại ảnh gốc
+
 ### 1.6 Đồ hoạ tạo thêm `[ ]`
 - [ ] Dòng thời gian, thẻ số liệu, bản đồ động (đường di chuyển, vùng lan rộng)
 - **Xong khi:** agent dùng được ít nhất 3 loại đồ hoạ mới thay cho ảnh trùng lặp.

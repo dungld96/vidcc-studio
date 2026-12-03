@@ -5,7 +5,8 @@ re-rendered, so editing a few shots costs seconds, not the whole video.
 
   python render.py <project> [--jobs 4] [--force] [--only 3,4] [--still 12.5 300]
 
-Reads   work/plan.json, input/*.srt, optional work/render.json:
+Reads   work/plan.json, input/*.srt, work/assets/manifest.json (an asset's "enhanced" file,
+        written by enhance.py, replaces its "file"), optional work/render.json:
         {"fps": 25, "crf": 23, "subtitles": true, "sub_size": 54, "grain": 2.5,
          "crossfade": 0.7, "preset": "faster"}
 Writes  work/segments/seg_XXX.mp4 (+ .json with content hash), work/segments/list.txt
@@ -47,6 +48,7 @@ def init(project_root: str):
     srt = p.find_input(".srt")
     G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=parse_srt(srt) if srt else [],
              duration=float(plan["duration"]))
+    G["swap"] = enhanced_files(p)
     G["starts"] = [s["s"] for s in G["shots"]]
     G["cstarts"] = [c["s"] for c in G["cues"]]
     yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32)
@@ -56,6 +58,13 @@ def init(project_root: str):
     G["canvas"], G["readers"], G["cache"] = {}, {}, {}
     G["open_bg"] = next((s.get("file") for s in G["shots"] if s["kind"] in ("image", "chapter") and s.get("file")
                          and not str(s.get("file")).endswith(".mp4")), None)
+
+
+def enhanced_files(p) -> dict:
+    """asset file -> sharpened copy from enhance.py (originals are never modified)."""
+    man = read_json(p.assets / "manifest.json", {}) or {}
+    return {a["file"]: a["enhanced"] for a in man.get("assets", [])
+            if a.get("file") and a.get("enhanced") and p.abs(a["enhanced"]).exists()}
 
 
 def ease(x):
@@ -78,7 +87,7 @@ def prep_canvas(rel: str):
     import numpy as np
     from PIL import Image, ImageFilter
     p = G["p"]
-    im = Image.open(p.abs(rel)).convert("RGB")
+    im = Image.open(p.abs(G["swap"].get(rel, rel))).convert("RGB")
     w, h = im.size
     ar = w / h
     if rel.startswith("work/gen/"):
@@ -378,12 +387,12 @@ def file_fingerprint(path: Path) -> str:
     return _fp_cache[key]
 
 
-def seg_hash(p, plan, cues, cfg, a, b):
+def seg_hash(p, plan, cues, cfg, a, b, swap):
     xf = cfg["crossfade"]
     used = [s for s in plan["shots"] if s["e"] > a - xf - 0.01 and s["s"] < b + 0.01]
     files = []
     for s in used:
-        f = s.get("file")
+        f = swap.get(s.get("file"), s.get("file"))
         if f and p.abs(f).exists():
             files.append((f, file_fingerprint(p.abs(f))))
     sub = [c for c in cues if c["e"] > a and c["s"] < b]
@@ -439,7 +448,7 @@ def main():
     jobs, keep = [], 0
     only = {int(x) for x in a.only.split(",") if x.strip()}
     for n, (sa, sb) in enumerate(segs):
-        h = seg_hash(p, plan, G["cues"], cfg, sa, sb)
+        h = seg_hash(p, plan, G["cues"], cfg, sa, sb, G["swap"])
         meta = read_json(p.segments / f"seg_{n:03d}.json", {}) or {}
         fresh = (p.segments / f"seg_{n:03d}.mp4").exists() and meta.get("hash") == h
         if (fresh and not a.force and n not in only) or (only and n not in only):

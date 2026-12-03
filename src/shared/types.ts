@@ -74,6 +74,9 @@ export interface Asset {
   w?: number
   h?: number
   generated?: boolean
+  quality?: 'ok' | 'soft' | 'blurry'   // toolkit/enhance.py: how it will look on the 1080p canvas
+  enhanced?: string                    // sharpened copy used by render.py instead of `file`
+  enhance?: { methods: ('source' | 'ai')[]; from: [number, number]; to: [number, number]; source_url?: string }
 }
 
 export interface Shot {
@@ -136,7 +139,7 @@ export interface FeedEvent {
 
 export interface JobInfo {
   id: string
-  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup' | 'music' | 'mix'
+  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup' | 'music' | 'mix' | 'enhance'
   label: string
   status: 'running' | 'done' | 'failed'
   progress?: number

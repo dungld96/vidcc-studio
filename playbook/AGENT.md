@@ -26,6 +26,7 @@ your tool calls and the stage board, so don't narrate every command.
 input/                 script (.txt/.docx/.md), narration audio, subtitles (.srt), references
 work/research/queries.json   your search plan (see fetch_assets.py)
 work/assets/manifest.json    asset library: id, keys, file, source, title, page, license, status
+work/assets/enhanced/        sharpened copies (manifest "enhanced"; render uses them), quality.json
 work/gen/maps.json           map specs → work/gen/<id>.jpg
 work/clips/specs.json        film clip specs → work/clips/<id>.mp4
 work/structure.json          title, subtitle, chapters (cue index), per-chapter default keys
@@ -85,6 +86,12 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    Then approve the rest (`assets.py . approve-pending`) and ask the human to
    review the library: `state.py . approval assets --stage review_assets --title "..."
    --detail "<counts, what you rejected and why, anything doubtful>"`. End your turn.
+   After the human approves, sharpen what would look soft on a 1080p canvas:
+   `enhance.py . run` (fetches the archive's full-resolution file where it can,
+   otherwise AI-sharpens; black-and-white stays black-and-white, nothing is
+   colourised; originals are kept and render.py uses the `enhanced` copy).
+   Spot-check two or three results (Read `work/assets/enhanced/<id>.jpg`); if one
+   looks artificial (waxy faces, invented texture), `enhance.py . revert <id>`.
 5. **plan** — Write `work/keywords.json` (most specific phrases first; labels only
    for people/events worth a name tag) and run `plan.py .`. Check the summary
    (distinct assets, max reuse ≤ 4). Spot-check with `render.py . --still <t> ...`

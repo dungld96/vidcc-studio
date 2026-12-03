@@ -52,6 +52,7 @@ export function runToolkit(projectId: string, dir: string, script: string, args:
           try {
             const ev = JSON.parse(line.slice(8))
             if (ev.kind === 'segment_done') updateJob(projectId, job, { progress: ev.done / ev.total, message: `${ev.done}/${ev.total} đoạn · còn ~${Math.ceil((ev.eta || 0) / 60)} phút` })
+            else if (ev.kind === 'enhance_done') updateJob(projectId, job, { progress: ev.done / ev.total, message: `${ev.done}/${ev.total} ảnh · còn ~${Math.ceil((ev.eta || 0) / 60)} phút` })
             else if (ev.kind === 'render_plan') updateJob(projectId, job, { message: `${ev.todo.length} đoạn cần render, ${ev.reused} đoạn giữ nguyên` })
             else if (ev.kind === 'stage' && typeof ev.progress === 'number') updateJob(projectId, job, { progress: ev.progress, message: ev.message })
           } catch {

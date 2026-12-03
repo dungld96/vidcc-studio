@@ -39,8 +39,9 @@ const api = {
     inv<void>('approvals:answer', id, approvalId, answer, note),
   setAssetStatus: (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     inv<void>('assets:setStatus', id, ids, status, reason),
+  revertEnhance: (id: string, ids: string[]) => inv<void>('assets:revertEnhance', id, ids),
   savePlan: (id: string, edits: Partial<Shot>[]) => inv<void>('plan:save', id, edits),
-  runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview', arg?: number) => inv<unknown>('tools:run', id, what, arg),
+  runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),
   stock: {
     list: () => inv<StockClip[]>('stock:list'),
     add: (kind: StockKind) => inv<StockClip | null>('stock:add', kind),

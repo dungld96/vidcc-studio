@@ -109,6 +109,7 @@ python toolkit/assets.py <dự án> reject '#12' --reason "ảnh hiện đại"
 python toolkit/clips.py <dự án> contact <film_id>   # xem nhanh phim gốc
 python toolkit/clips.py <dự án> cut             # cắt clip theo work/clips/specs.json
 python toolkit/maps.py <dự án>                  # vẽ bản đồ theo work/gen/maps.json
+python toolkit/enhance.py <dự án> scan|run       # tìm ảnh sẽ bị mờ, lấy bản gốc độ phân giải cao / AI làm nét (giữ ảnh gốc)
 python toolkit/plan.py <dự án>                  # lập danh sách cảnh
 python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay đổi) / xuất khung hình
 python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc theo chương (work/audio.json)
@@ -116,6 +117,8 @@ python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ kh
 python toolkit/assemble.py <dự án> [--light]       # ghép video, tự gọi music.py/mix.py; --light thêm bản xem trước 720p
 python toolkit/state.py <dự án> stage render running --progress 0.4
 ```
+
+Làm nét ảnh dùng mô hình Real-ESRGAN `realesr-general-x4v3` (BSD-3, xem `toolkit/models/LICENSE-Real-ESRGAN.txt`) đã chuyển sang ONNX bằng `scripts/convert_realesrgan.py`; chạy bằng OpenCV nên không cần PyTorch hay GPU. Chỉ làm nét, không tô màu, không dựng lại khuôn mặt.
 
 Font: app dùng Yu Mincho / Yu Gothic có sẵn trên Windows. Muốn đẹp hơn, đặt `NotoSerifJP-Bold.otf` và `NotoSansJP-Bold.otf` vào `toolkit/fonts/` (bản cài: `resources/toolkit/fonts/`).
 

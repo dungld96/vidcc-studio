@@ -10,7 +10,7 @@ import * as google from './google'
 import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
 import {
   answerApproval, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
-  setAssetStatus, snapshot, unwatchAll, watchProject, writeJson, importExtraInput,
+  setAssetStatus, revertEnhanced, snapshot, unwatchAll, watchProject, writeJson, importExtraInput,
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
@@ -176,6 +176,7 @@ function registerIpc() {
   })
   h('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     setAssetStatus(id, ids, status, reason))
+  h('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
   h('plan:save', (id: string, edits: Partial<Shot>[]) => savePlanEdits(id, edits))
 
   h('stock:list', () => listStock())
@@ -201,13 +202,18 @@ function registerIpc() {
     return rel
   })
 
-  h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview', arg?: number) => {
+  h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => {
     if (busy(id) && what !== 'still') throw new Error('Đang có tác vụ khác chạy cho dự án này')
     const dir = projectDir(id)
     const meta = readMeta(dir)!
     if (what === 'render') {
       const ok = await runToolkit(id, dir, 'render.py', [], 'render', 'Render phần thay đổi')
       agent.notifyAgent(id, ok ? 'Người dùng đã sửa shot và render lại các đoạn thay đổi từ app.' : 'Render từ app bị lỗi; xem work/segments.')
+      return ok
+    }
+    if (what === 'enhance') {
+      const ok = await runToolkit(id, dir, 'enhance.py', ['run'], 'enhance', 'Làm nét ảnh mờ')
+      if (ok) agent.notifyAgent(id, 'Người dùng đã làm nét các ảnh mờ từ app (work/assets/enhanced, trường "enhanced" trong manifest). Render lại để áp dụng.')
       return ok
     }
     if (what === 'plan') return runToolkit(id, dir, 'plan.py', [], 'plan', 'Lập lại danh sách cảnh')

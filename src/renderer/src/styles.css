@@ -50,6 +50,8 @@ pre.inline { display: inline; }
 .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
 .pill.waiting { background: #3a2f12; border-color: #7a6020; color: #ffd98a; }
 .pill.lock { background: #1f2b3d; border-color: #2f4a70; }
+.pill.blur { background: #3a1f1f; border-color: #7a3030; color: #ffb3a8; }
+.pill.sharp { background: #1d3326; border-color: #2f6b45; }
 .agent-working, .agent-starting { color: var(--blue); } .agent-idle { color: var(--ok); } .agent-error { color: var(--bad); } .agent-stopped { color: var(--muted); }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }

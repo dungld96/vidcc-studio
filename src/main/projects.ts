@@ -1,7 +1,7 @@
 // Project folders on disk: creation, listing, snapshots and file watching.
 import { randomUUID } from 'node:crypto'
 import {
-  copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync
+  copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync
 } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS } from '@shared/types'
@@ -152,6 +152,21 @@ export function setAssetStatus(id: string, assetIds: string[], status: Asset['st
       a.status = status
       if (reason) a.reason = reason
     }
+  }
+  writeJson(file, man)
+}
+
+/** Drop the sharpened copy of some assets so render.py uses the original files again. */
+export function revertEnhanced(id: string, assetIds: string[]): void {
+  const dir = projectDir(id)
+  const file = join(dir, 'work', 'assets', 'manifest.json')
+  const man = readJson<{ assets: Asset[] }>(file, { assets: [] })
+  const set = new Set(assetIds)
+  for (const a of man.assets) {
+    if (!set.has(a.id) || !a.enhanced) continue
+    rmSync(safeJoin(dir, a.enhanced), { force: true })
+    delete a.enhanced
+    delete a.enhance
   }
   writeJson(file, man)
 }
