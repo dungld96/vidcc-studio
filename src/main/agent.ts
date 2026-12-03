@@ -3,11 +3,11 @@
 // messages written to stdin, every event parsed into the activity feed.
 import { ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentStatus, FeedEvent } from '@shared/types'
 import { push } from './bus'
-import { playbookFile, posix, quoteArg, resolveExe, toolEnv, toolkitDir } from './env'
+import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir } from './env'
 import { getSettings } from './settings'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
 
@@ -75,6 +75,15 @@ function buildArgs(id: string, s: Session, resume: boolean): string[] {
   return args
 }
 
+/** Copy the bundled skills into <project>/.claude/skills so Claude Code discovers them
+ * (refreshed on every start, so app updates reach existing projects). */
+function installSkills(dir: string): void {
+  if (!existsSync(skillsDir())) return
+  const dest = join(dir, '.claude', 'skills')
+  mkdirSync(dest, { recursive: true })
+  cpSync(skillsDir(), dest, { recursive: true, force: true })
+}
+
 function ensureProcess(id: string): Session {
   let s = sessions.get(id)
   if (s?.proc) return s
@@ -85,6 +94,7 @@ function ensureProcess(id: string): Session {
     sessions.set(id, s)
   }
   const resume = !!saved.started
+  try { installSkills(dir) } catch (e) { record(id, { type: 'system', text: `Không chép được skills: ${(e as Error).message}` }) }
   const { cmd, shell } = resolveClaude()
   const args = buildArgs(id, s, resume)
   setStatus(id, s, 'starting')

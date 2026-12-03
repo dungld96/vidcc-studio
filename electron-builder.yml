@@ -14,6 +14,9 @@ extraResources:
     filter: ["**/*", "!**/__pycache__/**"]
   - from: playbook
     to: playbook
+  - from: skills
+    to: skills
+    filter: ["**/*", "!**/__pycache__/**"]
 win:
   icon: resources/icon.ico
   target: [nsis]

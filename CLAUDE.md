@@ -27,6 +27,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes.
+- Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its
+  `style.json`, and every thumbnail must pass its `check.py`.
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
 - Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing.

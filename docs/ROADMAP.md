@@ -102,7 +102,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - **Xong khi:** một nút đưa video lên kênh ở chế độ Riêng tư với đủ metadata.
 
 ### 3.3 Thumbnail A/B và đa ngôn ngữ `[ ]`
-- [ ] 3–4 phương án thumbnail để chọn
+- [x] 2–3 phương án thumbnail để chọn / Test & Compare (skill `yt-thumbnail`: phong cách kênh cố định trong `style.json`, tự kiểm tra chuẩn YouTube)
 - [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
 - **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
 

@@ -16,6 +16,8 @@ export function resourcesDir(): string {
 }
 export const toolkitDir = () => join(resourcesDir(), 'toolkit')
 export const playbookFile = () => join(resourcesDir(), 'playbook', 'AGENT.md')
+/** Claude Code skills shipped with the app (copied into each project's .claude/skills). */
+export const skillsDir = () => join(resourcesDir(), 'skills')
 export const venvDir = () => join(app.getPath('userData'), 'pyenv')
 
 export function venvPython(): string {

@@ -1,0 +1,51 @@
+{
+  "_comment": "Brand style for the channel. Change this file (not the code) to restyle every future thumbnail.",
+  "channel": "時代の断面",
+  "canvas": [1280, 720],
+  "max_bytes": 2000000,
+  "colors": {
+    "hook": "#FFFFFF",
+    "hook_accent": "#FFD600",
+    "title": "#FFFFFF",
+    "title_stroke": "#780000",
+    "title_accent": "#D72018",
+    "title_accent_stroke": "#FFFFFF",
+    "brand": "#D6A24E",
+    "band_bg": "#000000",
+    "band_text": "#DCBE78",
+    "cut_line": "#D6A24E"
+  },
+  "fonts": {
+    "hook": "sans",
+    "title": "serif",
+    "brand": "serif",
+    "band": "serif"
+  },
+  "sizes": {
+    "hook": 64,
+    "title_max": 190,
+    "title_min": 120,
+    "title_accent_ratio": 0.78,
+    "brand": 30,
+    "band": 38,
+    "band_height": 64
+  },
+  "image": {
+    "saturation": 0.75,
+    "brightness": 0.82,
+    "text_side_shade": 0.12,
+    "shade_end": 0.62
+  },
+  "rules": {
+    "hook_max_lines": 2,
+    "hook_max_chars_per_line": 12,
+    "title_max_chars": 6,
+    "title_accent_max_chars": 4,
+    "total_max_chars": 32,
+    "min_title_height_ratio": 0.17,
+    "min_hook_height_ratio": 0.07,
+    "safe_margin_ratio": 0.035,
+    "timestamp_zone": [0.80, 0.84, 1.0, 1.0],
+    "min_contrast": 4.5
+  }
+}

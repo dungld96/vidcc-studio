@@ -104,7 +104,7 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    the score (`music.py`), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
    Check with `mix.py . --preview <start> 60` if unsure. Then
    `assemble.py .` (it also writes a 720p preview copy when `project.json` has
-   `"light": true`; don't add one otherwise). Write `work/thumbnail.json` and run `thumbnail.py .`. Write
+   `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write
    `output/description.txt` (title, hook, chapters from `output/chapters.txt`,
    sources/credits listing archives and films used, hashtags) in the narration's
    language. Write `output/report.md`: sources, rejected material, known issues.

@@ -114,11 +114,21 @@ python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay 
 python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc theo chương (work/audio.json)
 python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ khi có lời) + chuẩn hoá -14 LUFS
 python toolkit/assemble.py <dự án> [--light]       # ghép video, tự gọi music.py/mix.py; --light thêm bản xem trước 720p
-python toolkit/thumbnail.py <dự án>
 python toolkit/state.py <dự án> stage render running --progress 0.4
 ```
 
 Font: app dùng Yu Mincho / Yu Gothic có sẵn trên Windows. Muốn đẹp hơn, đặt `NotoSerifJP-Bold.otf` và `NotoSansJP-Bold.otf` vào `toolkit/fonts/` (bản cài: `resources/toolkit/fonts/`).
+
+## Skill thumbnail (`skills/yt-thumbnail`)
+
+Thumbnail của kênh được làm bằng một **skill của Claude Code** để mọi video cùng một phong cách:
+
+- `style.json`: bộ nhận diện 時代の断面 (màu, font, cỡ chữ, quy tắc). Đổi phong cách kênh = sửa file này.
+- `scripts/make.py <spec.json> --out thumbnail.jpg`: dựng 1280×720 từ một spec ngắn (ảnh chính, hook, tiêu đề; bố cục chữ trái / phải / giữa).
+- `scripts/check.py thumbnail.jpg`: kiểm tra chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) và quy tắc kênh (không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, không chồng chữ), xuất ảnh xem trước ở các cỡ YouTube hiển thị.
+- `SKILL.md`: quy trình (chọn ảnh, viết hook, 2–3 phương án cho *Test & Compare*) và quy định nội dung của YouTube.
+
+Trong app, skill được chép vào `.claude/skills/` của mỗi dự án nên agent tự dùng ở bước bàn giao. Muốn dùng với Claude Code bình thường: chép thư mục `skills/yt-thumbnail` vào `~/.claude/skills/`.
 
 ## Quyền hạn & an toàn
 
