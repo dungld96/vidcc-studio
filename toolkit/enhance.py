@@ -10,8 +10,9 @@ Two steps, in this order:
      master/largest derivative, Wikimedia Commons original), find the asset's exact
      crop inside it (SIFT + RANSAC, so stereo-card halves and manual crops survive)
      and match its tone to the original.
-  2. AI sharpening, only if the image is still too small for the canvas (a large but
-     degraded scan is left flagged: the model would paint it, so replace it instead):
+  2. AI restoration where the image's *real* detail (measured from edge width, so a
+     large but soft scan counts as small) falls short of the canvas, up to ~3x; worse
+     than that stays flagged for replacement, since the model would paint it:
      Real-ESRGAN realesr-general-x4v3 (BSD-3, toolkit/models) run tiled through
      OpenCV DNN. Black-and-white stays black-and-white; there is no colourisation
      and no face model, so nothing is invented beyond sharper detail.
@@ -35,7 +36,9 @@ from vidcc.common import emit, project_from_argv, read_json, write_json  # noqa:
 MODEL = Path(__file__).resolve().parent / "models" / "realesr-general-x4v3.onnx"
 OUT_W, CANVAS_W, CANVAS_H = 1920, 2304, 1296   # must match render.py (W, CW, CH)
 KB_ZOOM = 1.1                                   # typical Ken Burns zoom on top of the canvas
-SOFT_NEED, BLUR_NEED, SOFT_SHARP = 1.4, 2.0, 20.0   # sharp: Laplacian var at 1024 px
+SOFT_NEED, BLUR_NEED = 1.4, 2.0   # on-screen enlargement of the image's *real* detail
+AI_MAX = 3.2                      # beyond this the model paints rather than restores
+SHARP_EDGE = 2.0                  # 10-90% edge width (px) of a crisp image
 MAX_SIDE = 2600
 
 
@@ -55,24 +58,66 @@ def target_size(w: int, h: int) -> tuple[int, int]:
     return int(round(tw * k)), int(round(th * k))
 
 
-def sharpness(gray) -> float:
-    """Variance of the Laplacian at a fixed working size (so big files aren't favoured)."""
+def edge_width(img, max_side: int = 2000) -> float:
+    """Median 10-90% transition width (px, at the image's own scale) across its
+    strongest edges. A crisp image is ~2 px; an old scan can be large in pixels yet
+    have 5-10 px edges. Unlike Laplacian energy this isn't fooled by film grain,
+    JPEG noise or plain backgrounds."""
     import cv2
-    h, w = gray.shape[:2]
-    k = 1024 / max(w, h)
-    g = cv2.resize(gray, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
-    return float(cv2.Laplacian(g, cv2.CV_64F).var())
+    import numpy as np
+    g = gray_of(img).astype(np.float32)
+    h, w = g.shape
+    r = min(1.0, max_side / max(h, w))
+    if r < 1:
+        g = cv2.resize(g, (int(w * r), int(h * r)), interpolation=cv2.INTER_AREA)
+        h, w = g.shape
+    g = cv2.GaussianBlur(g, (0, 0), 0.6)
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
+    mag = np.hypot(gx, gy)
+    ys, xs = np.nonzero(mag >= np.percentile(mag, 99.0))
+    if len(ys) > 4000:
+        sel = np.random.default_rng(0).choice(len(ys), 4000, replace=False)
+        ys, xs = ys[sel], xs[sel]
+    if len(ys) < 30:
+        return SHARP_EDGE / r
+    ux, uy = gx[ys, xs] / mag[ys, xs], gy[ys, xs] / mag[ys, xs]
+    t = np.arange(-12, 12.5, 0.5, dtype=np.float32)
+    mx = (xs[:, None] + ux[:, None] * t).astype(np.float32)
+    my = (ys[:, None] + uy[:, None] * t).astype(np.float32)
+    prof = cv2.remap(g, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    c = len(t) // 2
+    widths = []
+    for p in prof:                     # walk out from the centre while monotonic
+        i = c
+        while i > 0 and p[i - 1] <= p[i]:
+            i -= 1
+        j = c
+        while j < len(p) - 1 and p[j + 1] >= p[j]:
+            j += 1
+        seg = p[i:j + 1]
+        a, b = seg[0], seg[-1]
+        if b - a < 25:
+            continue
+        widths.append((np.argmax(seg >= a + 0.9 * (b - a)) - np.argmax(seg >= a + 0.1 * (b - a))) * 0.5)
+    if len(widths) < 30:
+        return SHARP_EDGE / r
+    return max(SHARP_EDGE, float(np.median(widths))) / r
+
+
+def effective_width(img) -> int:
+    """Width at which the image would be crisp: the real detail it holds."""
+    w = img.shape[1]
+    return int(min(w, w * SHARP_EDGE / edge_width(img)))
 
 
 def measure(path: Path) -> dict:
     img = imread(path)
     h, w = img.shape[:2]
-    need = display_scale(w, h) * OUT_W / CANVAS_W * KB_ZOOM
-    sharp = sharpness(gray_of(img))
-    level = "blurry" if need >= BLUR_NEED or sharp < SOFT_SHARP / 2 else \
-        "soft" if need >= SOFT_NEED or sharp < SOFT_SHARP else "ok"
-    return {"w": w, "h": h, "need": round(need, 2), "sharp": round(sharp, 1), "level": level,
-            "gray": is_gray(img)}
+    eff = effective_width(img)
+    need = display_scale(w, h) * (w / eff) * OUT_W / CANVAS_W * KB_ZOOM
+    level = "blurry" if need >= BLUR_NEED else "soft" if need >= SOFT_NEED else "ok"
+    return {"w": w, "h": h, "eff_w": eff, "need": round(need, 2), "level": level, "gray": is_gray(img)}
 
 
 # --------------------------------------------------------------------------- image io
@@ -305,14 +350,16 @@ def upscale4(img, tile: int = 160, pad: int = 10):
     return np.clip(out[..., ::-1] * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
-def ai_sharpen(img, target: tuple[int, int], strength: float = 0.8, gray: bool = False):
-    """Upscale/sharpen to `target` (canvas pixels); inputs wider than half the target
-    are reduced first so the x4 model never works on more pixels than it needs."""
+def ai_sharpen(img, target: tuple[int, int], strength: float = 0.8, gray: bool = False,
+               eff_w: int | None = None):
+    """Restore to `target` (canvas pixels). A soft scan is first reduced to its real
+    detail (`eff_w`), where it is clean and crisp, so the model rebuilds edges from
+    real information instead of sharpening blur; never below a quarter of the target."""
     import cv2
     import numpy as np
     h, w = img.shape[:2]
     tw, th = target
-    k = min(1.0, (tw / 2) / w)
+    k = min(1.0, (tw / 2) / w, max((eff_w or w) / w, (tw / 4) / w))
     src = cv2.resize(img, (max(8, int(w * k)), max(8, int(h * k))), interpolation=cv2.INTER_AREA) if k < 1 else img
     up = upscale4(src)
     up = cv2.resize(up, (tw, th), interpolation=cv2.INTER_AREA if up.shape[1] >= tw else cv2.INTER_CUBIC)
@@ -339,13 +386,19 @@ def enhance_image(orig, asset: dict | None = None, use_source: bool = True, use_
             info["methods"].append("source")
     ih, iw = img.shape[:2]
     target = target_size(iw, ih)
-    need = target[0] / iw
-    # AI only where the image must be enlarged. On a large but degraded scan it paints
-    # waxy faces and invented texture; those stay flagged so a better photo can replace them.
-    if use_ai and need > 1.25:
-        img = ai_sharpen(img, target, strength, gray=is_gray(orig))
+    eff = effective_width(img)          # re-measured: a big master scan can still be soft
+    need = target[0] / eff
+    info["eff_w"], info["need"] = eff, round(need, 2)
+    # AI restores up to ~3x of the image's real detail. Beyond that it paints (waxy faces,
+    # invented texture); such images stay flagged so a better photo can replace them.
+    if use_ai and 1.25 < need <= AI_MAX:
+        soft_scan = eff < 0.85 * iw     # large but blurry: lighter touch keeps it natural
+        img = ai_sharpen(img, target, min(strength, 0.6) if soft_scan else strength,
+                         gray=is_gray(orig), eff_w=eff)
         info["methods"].append("ai")
-    elif iw > target[0]:
+    elif need > AI_MAX:
+        info["too_degraded"] = True
+    if "ai" not in info["methods"] and iw > target[0]:
         img = cv2.resize(img, target, interpolation=cv2.INTER_AREA)
     if not info["methods"]:
         return None, info
@@ -398,7 +451,7 @@ def main():
     if a.cmd == "scan":
         for x in sorted(flagged, key=lambda x: -quality[x["id"]]["need"]):
             q = quality[x["id"]]
-            print(f"{q['level']:7s} need x{q['need']:<5} sharp {q['sharp']:<7} {'used' if q['used'] else '    '} {x['id']} {x['file']}")
+            print(f"{q['level']:7s} need x{q['need']:<5} detail {q['eff_w']:>5}/{q['w']:<5} {'used' if q['used'] else '    '} {x['id']} {x['file']}")
         print(f"{len(flagged)} of {len(images)} images would look soft "
               f"({sum(1 for x in flagged if quality[x['id']]['used'])} used in the plan)")
         return
@@ -416,7 +469,7 @@ def main():
                 print(f"later   {x['id']} (archive rate-limited us; run again later)", flush=True)
             else:
                 x["enhance_tried"] = time.time()   # no better scan, too big for AI: replace if prominent
-                print(f"skip    {x['id']} (no better source; not enlarged, so no AI)", flush=True)
+                print(f"skip    {x['id']} ({'too degraded for AI: replace it' if info.get('too_degraded') else 'nothing to improve'})", flush=True)
         else:
             dest = p.assets / "enhanced" / f"{x['id']}.jpg"
             imwrite(dest, img)

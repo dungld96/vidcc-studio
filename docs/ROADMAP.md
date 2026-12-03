@@ -67,9 +67,9 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [x] Chuẩn hoá clip theo định dạng render, nối bằng stream copy, dời mốc chương theo độ dài intro
 
 ### 1.8 Làm nét ảnh tư liệu mờ `[x]`
-- [x] `enhance.py`: đo độ mờ theo kích thước hiển thị trên khung 1080p (`work/assets/quality.json`)
+- [x] `enhance.py`: đo độ phân giải *thực* (độ rộng mép, không bị hạt nhiễu/nền trơn đánh lừa) so với kích thước hiển thị trên khung 1080p, nên bản scan to mà mờ cũng bị phát hiện (`work/assets/quality.json`)
 - [x] Ưu tiên bản gốc độ phân giải cao (LoC master/TIFF, Commons original), tự căn đúng vùng cắt (kể cả nửa ảnh stereo)
-- [x] Phần còn thiếu: Real-ESRGAN (realesr-general-x4v3, ONNX qua OpenCV, không thêm thư viện); chỉ làm nét, không tô màu, không mô hình khuôn mặt
+- [x] Phần còn thiếu: Real-ESRGAN (realesr-general-x4v3, ONNX qua OpenCV, không thêm thư viện); ảnh scan mờ được thu về độ phân giải thực trước rồi mới phóng (trộn nhẹ 60%); quá 3,2× thì không dùng AI mà gắn cờ thay ảnh; chỉ làm nét, không tô màu, không mô hình khuôn mặt
 - [x] Giữ ảnh gốc; render dùng bản làm nét qua trường `enhanced`; app: nhãn mờ/✨, nút làm nét, so sánh trước/sau, dùng lại ảnh gốc
 
 ### 1.6 Đồ hoạ tạo thêm `[ ]`

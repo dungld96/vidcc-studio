@@ -118,7 +118,7 @@ python toolkit/assemble.py <dự án> [--light]       # ghép video, tự gọi 
 python toolkit/state.py <dự án> stage render running --progress 0.4
 ```
 
-Làm nét ảnh dùng mô hình Real-ESRGAN `realesr-general-x4v3` (BSD-3, xem `toolkit/models/LICENSE-Real-ESRGAN.txt`) đã chuyển sang ONNX bằng `scripts/convert_realesrgan.py`; chạy bằng OpenCV nên không cần PyTorch hay GPU. Chỉ làm nét, không tô màu, không dựng lại khuôn mặt.
+Làm nét ảnh dùng mô hình Real-ESRGAN `realesr-general-x4v3` (BSD-3, xem `toolkit/models/LICENSE-Real-ESRGAN.txt`) đã chuyển sang ONNX bằng `scripts/convert_realesrgan.py`; chạy bằng OpenCV nên không cần PyTorch hay GPU. Độ mờ được đo theo chi tiết thật trong ảnh (độ rộng mép) chứ không theo số pixel, nên bản scan to mà mờ cũng được xử lý. Chỉ làm nét, không tô màu, không dựng lại khuôn mặt.
 
 Font: app dùng Yu Mincho / Yu Gothic có sẵn trên Windows. Muốn đẹp hơn, đặt `NotoSerifJP-Bold.otf` và `NotoSansJP-Bold.otf` vào `toolkit/fonts/` (bản cài: `resources/toolkit/fonts/`).
 

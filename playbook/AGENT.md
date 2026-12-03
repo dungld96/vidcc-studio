@@ -93,8 +93,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    Spot-check two or three results (Read `work/assets/enhanced/<id>.jpg`); if one
    looks artificial (waxy faces, invented texture, warped lettering on documents
    and printed text: always check those), `enhance.py . revert <id>`.
-   Images still rated soft/blurry afterwards (`quality` in the manifest, no
-   `enhanced`) are degraded scans with no better copy: in prominent shots, prefer
+   Softness is judged from real detail (edge width), not pixel count: a large
+   but blurry scan counts as low-res and is restored too. Images still rated
+   soft/blurry afterwards (`quality` in the manifest, no `enhanced`) hold too little
+   real detail even for AI and have no better copy: in prominent shots, prefer
    another photo of the same subject.
 5. **plan** — Write `work/keywords.json` (most specific phrases first; labels only
    for people/events worth a name tag) and run `plan.py .`. Check the summary

@@ -83,7 +83,7 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
               {preview.enhanced && preview.enhance && <div className="small">
                 ✨ Đã làm nét: {preview.enhance.from.join('×')} → {preview.enhance.to.join('×')} ({preview.enhance.methods.map((m) => METHOD[m]).join(' + ')})
               </div>}
-              {!preview.enhanced && preview.quality && preview.quality !== 'ok' && <div className="small warn-text">Ảnh này sẽ trông {preview.quality === 'blurry' ? 'mờ' : 'hơi mờ'} trên video 1080p.{preview.enhance_tried ? ' Không tìm được bản quét tốt hơn và ảnh đủ lớn nên không dùng AI (AI sẽ vẽ bịa chi tiết) — nên thay bằng ảnh khác nếu là cảnh quan trọng.' : ''}</div>}
+              {!preview.enhanced && preview.quality && preview.quality !== 'ok' && <div className="small warn-text">Ảnh này sẽ trông {preview.quality === 'blurry' ? 'mờ' : 'hơi mờ'} trên video 1080p.{preview.enhance_tried ? ' Chi tiết thật trong ảnh quá ít (bản quét hỏng hoặc quá mờ) và không tìm được bản tốt hơn; AI ở mức này sẽ vẽ bịa chi tiết nên không dùng — nên thay bằng ảnh khác nếu là cảnh quan trọng.' : ''}</div>}
               {preview.reason && <div className="small warn-text">Lý do loại: {preview.reason}</div>}
               <div className="row">
                 {preview.enhanced && <button className="ghost" onClick={() => setOriginal(!original)}>{original ? 'Xem bản làm nét' : 'Xem ảnh gốc'}</button>}
