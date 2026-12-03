@@ -90,9 +90,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    `enhance.py . run` (fetches the archive's full-resolution file where it can,
    otherwise AI-sharpens; black-and-white stays black-and-white, nothing is
    colourised; originals are kept and render.py uses the `enhanced` copy).
-   Spot-check two or three results (Read `work/assets/enhanced/<id>.jpg`); if one
+   Read every before|after sheet it prints (`work/review/enhance_NN.jpg`); if one
    looks artificial (waxy faces, invented texture, warped lettering on documents
-   and printed text: always check those), `enhance.py . revert <id>`.
+   and printed text, halftone prints turned into cartoons), `enhance.py . revert <id>`.
    Softness is judged from real detail (edge width), not pixel count: a large
    but blurry scan counts as low-res and is restored too. Images still rated
    soft/blurry afterwards (`quality` in the manifest, no `enhanced`) hold too little

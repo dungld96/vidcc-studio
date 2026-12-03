@@ -5,6 +5,10 @@
   python enhance.py <project> run [--ids a,b] [--all] [--no-source] [--no-ai] [--strength 0.8]
   python enhance.py <project> revert <id> [...]          # go back to the original file
 
+After a run, AI-restored images are shown before|after in work/review/enhance_NN.jpg.
+Halftone prints and heavily compressed scans can come out "painted"; no metric catches
+that reliably, so look at the sheets and revert those.
+
 Two steps, in this order:
   1. Better source: fetch the archive's full-resolution file (Library of Congress
      master/largest derivative, Wikimedia Commons original), find the asset's exact
@@ -406,6 +410,40 @@ def enhance_image(orig, asset: dict | None = None, use_source: bool = True, use_
     return img, info
 
 
+def review_sheets(p, items: list[dict]) -> list[str]:
+    """Before | after crops (centre, at on-screen scale) of every AI-restored image, 4 per
+    sheet, numbered by asset id, so a human or the agent can spot painted results."""
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from vidcc.common import font
+    rows = []
+    for x in items:
+        after = imread(p.abs(x["enhanced"]))
+        h, w = after.shape[:2]
+        before = cv2.resize(imread(p.abs(x["file"])), (w, h), interpolation=cv2.INTER_LANCZOS4)
+        cw, ch = min(w, 560), min(h, 360)
+        x0, y0 = (w - cw) // 2, max(0, min(h - ch, int(h * 0.4) - ch // 2))
+        row = np.full((ch + 34, 2 * cw + 10, 3), 24, np.uint8)
+        row[34:, :cw] = before[y0:y0 + ch, x0:x0 + cw]
+        row[34:, cw + 10:] = after[y0:y0 + ch, x0:x0 + cw]
+        im = Image.fromarray(row[..., ::-1])
+        ImageDraw.Draw(im).text((8, 6), f"{x['id']}  before | after", fill=(230, 230, 230), font=font("sans", 20))
+        rows.append(np.asarray(im)[..., ::-1])
+    out = []
+    (p.work / "review").mkdir(parents=True, exist_ok=True)
+    for old in (p.work / "review").glob("enhance_*.jpg"):
+        old.unlink()
+    for i in range(0, len(rows), 4):
+        chunk = rows[i:i + 4]
+        W = max(r.shape[1] for r in chunk)
+        sheet = np.vstack([np.pad(r, ((0, 6), (0, W - r.shape[1]), (0, 0))) for r in chunk])
+        dest = p.work / "review" / f"enhance_{i // 4 + 1:02d}.jpg"
+        imwrite(dest, sheet)
+        out.append(p.rel(dest))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
@@ -482,6 +520,10 @@ def main():
         emit("enhance_done", id=x["id"], done=i + 1, total=len(todo), methods=(info.get("methods") or []),
              eta=round((time.time() - t0) / (i + 1) * (len(todo) - i - 1)))
     print(f"enhanced {sum(1 for x in todo if x.get('enhanced'))} of {len(todo)} image(s) in {int(time.time() - t0)} s")
+    ai = [x for x in todo if x.get("enhanced") and "ai" in (x.get("enhance") or {}).get("methods", [])]
+    if ai:
+        sheets = review_sheets(p, ai)
+        print("review AI results (revert any that look painted):", " ".join(sheets))
 
 
 if __name__ == "__main__":
