@@ -112,7 +112,7 @@ python toolkit/maps.py <dự án>                  # vẽ bản đồ theo work/
 python toolkit/enhance.py <dự án> scan|run       # tìm ảnh sẽ bị mờ, lấy bản gốc độ phân giải cao / AI làm nét (giữ ảnh gốc)
 python toolkit/plan.py <dự án>                  # lập danh sách cảnh
 python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay đổi) / xuất khung hình
-python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc theo chương (work/audio.json)
+python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc (piano + dàn dây) theo chương (work/audio.json)
 python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ khi có lời) + chuẩn hoá -14 LUFS
 python toolkit/assemble.py <dự án> [--light]       # ghép video, tự gọi music.py/mix.py; --light thêm bản xem trước 720p
 python toolkit/state.py <dự án> stage render running --progress 0.4

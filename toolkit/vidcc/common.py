@@ -236,7 +236,7 @@ AUDIO_DEFAULTS = {
     "mood": "somber",          # somber | tense | hopeful | calm
     "level_db": -10.0,         # music loudness relative to the narration, before ducking
     "duck_db": 8.0,            # extra reduction while someone is speaking
-    "chapter_accents": True,   # low hit + swell at chapter cards (generated music only)
+    "chapter_accents": True,   # piano motif + gentle string swell at chapter cards (generated music only)
     "target_lufs": -14.0,      # final loudness (YouTube normalises to about -14)
 }
 

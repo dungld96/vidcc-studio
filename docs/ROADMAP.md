@@ -58,6 +58,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 ### 1.5 Âm thanh `[x]`
 - [x] Nhạc nền: tự soạn theo tâm trạng (4 mood, nhấn theo chương) hoặc bài nhạc của người dùng, tự giảm khi có lời đọc (sidechain)
 - [x] Chuẩn hoá loudness −14 LUFS (2 lượt)
+- [x] Nhạc nền v2 dễ nghe khi xem lâu: piano mộc + dàn dây, không có trầm ù < 70 Hz, không rung/chorus, không chuông ngẫu nhiên; hạ nhạc theo đường âm lượng tính từ lời đọc (bỏ qua chỗ ngắt < 1,2 s) thay cho nén sidechain gây "thở"
 - [x] Tab Âm thanh trong app: chọn, chỉnh độ to, nghe thử, ghép lại
 - **Xong khi:** bật/tắt nhạc nền theo dự án, âm lượng đều.
 

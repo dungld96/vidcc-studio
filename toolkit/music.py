@@ -7,14 +7,17 @@ so there is nothing to license and nothing for Content ID to match).
 Reads   work/plan.json (duration, chapter times), work/audio.json (mood, accents)
 Writes  work/audio/music.wav (48 kHz stereo, reverb applied)
 
-The score follows the video: a soft low hit and a swell at every chapter card,
-a slow fade-in, and for "somber" a closing major chord under the last chapter.
-Memory use is constant: the score is rendered in 30-second windows.
+Sound: a soft felt piano and a warm string pad in the middle register, built to sit
+under a voice for 45 minutes without fatigue: nothing below ~70 Hz (no drone, no
+booms), no vibrato or chorus wobble, a top end rolled off well below the voice's
+presence range, and no random pings. A sparse piano phrase recurs every few chords;
+at each chapter card the progression restarts with a short piano motif and a gentle
+string swell. "somber" ends on a major chord under the last chapter.
+Memory use is constant: events are rendered into a rolling buffer.
 """
 from __future__ import annotations
 
 import argparse
-import math
 import subprocess
 import sys
 import wave
@@ -25,120 +28,177 @@ from vidcc.common import audio_config, ffmpeg_bin, project_from_argv, read_json,
 
 SR = 32000
 WINDOW = 30.0
+TAIL = 12.0          # longest event (chord + release), seconds
 
-# Chord voicings as MIDI notes; root first (also used for the sub drone).
+# Chords are mid-register triads (MIDI); "bass" is a soft octave note, never below MIDI 38 (73 Hz).
+# Phrases: (beat offset in seconds, MIDI note, velocity).
 MOODS = {
-    "somber": {   # D minor, slow, sparse pentatonic bells
-        "prog": [[50, 57, 62, 65], [46, 53, 58, 62], [41, 53, 57, 60], [48, 55, 60, 64],
-                 [43, 55, 58, 62], [46, 53, 58, 65], [50, 57, 62, 65], [45, 52, 57, 61]],
-        "ending": [[43, 55, 58, 62], [46, 53, 58, 62], [45, 52, 57, 61], [50, 57, 62, 66]],
-        "bells": [62, 65, 67, 69, 72, 74, 77, 79, 81], "bell_gaps": [3, 4, 4, 6, 8], "bell_gain": 0.022,
-        "chord_len": 8.0, "pulse": 0.0, "brightness": 1.6,
+    "somber": {   # D minor
+        "prog": [("Dm", 50), ("Bb", 46), ("F", 41 + 12), ("C", 48), ("Dm", 50), ("Bb", 46), ("Gm", 43), ("A", 45),
+                 ("Dm", 50), ("F", 53), ("C", 48), ("Bb", 46), ("Gm", 43), ("Dm", 50), ("Am", 45), ("A", 45)],
+        "ending": [("Gm", 43), ("Bb", 46), ("A", 45), ("D", 50)],
+        "phrases": [[(0, 69, .30), (1.5, 67, .22), (3, 65, .26), (4.5, 64, .20)],
+                    [(0, 65, .28), (2, 69, .24), (3.5, 72, .30), (5, 70, .20)],
+                    [(0, 74, .26), (1.5, 72, .20), (3, 69, .24), (6, 67, .20), (8, 69, .26)],
+                    [(0, 62, .26), (2, 65, .22), (4, 64, .20), (6, 62, .24)]],
+        "motif": [(0, 62, .30), (0.9, 69, .26), (1.8, 74, .24)],
+        "chord_len": 6.0, "strings": 0.010, "piano": 0.11, "phrase_every": 4,
     },
-    "tense": {    # C minor, darker, low pulse, few bells
-        "prog": [[48, 55, 60, 63], [44, 51, 56, 60], [46, 53, 58, 62], [43, 50, 55, 59],
-                 [48, 55, 60, 63], [41, 48, 56, 60], [43, 50, 55, 62], [43, 50, 55, 59]],
-        "ending": [[44, 51, 56, 60], [43, 50, 55, 59], [48, 55, 60, 63]],
-        "bells": [60, 63, 65, 67, 70, 72], "bell_gaps": [6, 8, 10, 12], "bell_gain": 0.014,
-        "chord_len": 6.0, "pulse": 0.06, "brightness": 1.9,
+    "tense": {    # C minor, lower, repeated low piano notes instead of a melody
+        "prog": [("Cm", 48), ("Ab", 44), ("Fm", 41 + 12), ("G", 43), ("Cm", 48), ("Ab", 44), ("Bb", 46), ("G", 43)],
+        "ending": [("Ab", 44), ("G", 43), ("Cm", 48)],
+        "phrases": [[(0, 60, .22), (1, 60, .16), (2, 60, .2), (3, 63, .18), (4, 62, .2)],
+                    [(0, 55, .22), (1.5, 56, .2), (3, 55, .18), (4.5, 51, .2)]],
+        "motif": [(0, 48, .3), (0.7, 55, .26), (1.4, 60, .24)],
+        "chord_len": 5.0, "strings": 0.011, "piano": 0.10, "phrase_every": 2,
     },
-    "hopeful": {  # F major / D minor, brighter bells
-        "prog": [[41, 53, 57, 60], [48, 55, 60, 64], [50, 57, 62, 65], [46, 53, 58, 62],
-                 [41, 53, 57, 60], [48, 55, 60, 67], [46, 53, 58, 65], [48, 55, 60, 64]],
-        "ending": [[46, 53, 58, 62], [48, 55, 60, 64], [41, 53, 57, 60]],
-        "bells": [65, 67, 69, 72, 74, 77, 79, 81, 84], "bell_gaps": [2, 3, 3, 4, 6], "bell_gain": 0.02,
-        "chord_len": 8.0, "pulse": 0.0, "brightness": 1.4,
+    "hopeful": {  # F major
+        "prog": [("F", 53), ("C", 48), ("Dm", 50), ("Bb", 46), ("F", 53), ("C", 48), ("Bb", 46), ("C", 48)],
+        "ending": [("Bb", 46), ("C", 48), ("F", 53)],
+        "phrases": [[(0, 72, .28), (1.5, 74, .24), (3, 77, .28), (5, 76, .22)],
+                    [(0, 69, .26), (1.5, 72, .24), (3, 70, .22), (4.5, 69, .24)]],
+        "motif": [(0, 65, .3), (0.8, 69, .26), (1.6, 72, .26)],
+        "chord_len": 6.0, "strings": 0.009, "piano": 0.12, "phrase_every": 3,
     },
-    "calm": {     # A minor add9, very soft, no accents by default
-        "prog": [[45, 52, 59, 60], [41, 52, 57, 60], [48, 55, 59, 64], [43, 55, 59, 62]],
-        "ending": [[41, 52, 57, 60], [45, 52, 59, 60]],
-        "bells": [64, 67, 69, 71, 72, 76], "bell_gaps": [5, 7, 9, 12], "bell_gain": 0.012,
-        "chord_len": 10.0, "pulse": 0.0, "brightness": 1.8,
+    "calm": {     # A minor, very sparse
+        "prog": [("Am", 45), ("F", 53), ("C", 48), ("G", 43)],
+        "ending": [("F", 53), ("Am", 45)],
+        "phrases": [[(0, 69, .22), (3, 72, .2), (6, 71, .18)]],
+        "motif": [(0, 57, .24), (1.2, 64, .2)],
+        "chord_len": 8.0, "strings": 0.008, "piano": 0.09, "phrase_every": 4,
     },
 }
-XF = 3.0
+TRIADS = {"Dm": [62, 65, 69], "D": [62, 66, 69], "Bb": [58, 62, 65], "F": [60, 65, 69], "C": [60, 64, 67],
+          "Gm": [58, 62, 67], "A": [61, 64, 69], "Am": [60, 64, 69], "Cm": [60, 63, 67], "Ab": [60, 63, 68],
+          "Fm": [60, 65, 68], "G": [59, 62, 67]}
 
 
 def hz(m):
     return 440.0 * 2 ** ((m - 69) / 12)
 
 
-def schedule(mood, dur, chapters, rng):
-    """Return lists of events: (start, length, kind, params)."""
+def filt(x, hi=None, lo=None, order=2):
+    """Butterworth-like magnitude response applied in the frequency domain (zero phase)."""
     import numpy as np
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR) + 1e-9
+    H = np.ones_like(f)
+    if hi:
+        H /= np.sqrt(1 + (f / hi) ** (2 * order))
+    if lo:
+        H /= np.sqrt(1 + (lo / f) ** (2 * order))
+    return np.fft.irfft(X * H, len(x))
+
+
+_cache: dict = {}
+
+
+def string_voice(m, n):
+    """Warm, band-limited sawtooth ensemble for one note (3 voices, ~0.3 Hz beating), cached."""
+    import numpy as np
+    key = ("s", m, n)
+    if key not in _cache:
+        rng = np.random.default_rng(m)
+        t = np.arange(n) / SR
+        L, R = np.zeros(n), np.zeros(n)
+        for d, pan in ((-0.0012, 0.35), (0.0, 0.5), (0.0011, 0.65)):
+            sig = np.zeros(n)
+            for h in range(1, 24):
+                fh = hz(m) * (1 + d) * h
+                if fh > 5000:
+                    break
+                sig += np.sin(2 * np.pi * fh * t + rng.uniform(0, 6.28)) / h ** 1.15
+            L += sig * (1 - pan)
+            R += sig * pan
+        _cache[key] = (filt(L, hi=1600), filt(R, hi=1600))
+    return _cache[key]
+
+
+def piano_note(m, vel, n):
+    """Felt piano: inharmonic partials, two-stage decay, soft hammer, top end tied to velocity."""
+    import numpy as np
+    vq = round(vel * 20) / 20
+    key = ("p", m, vq, n)
+    if key not in _cache:
+        rng = np.random.default_rng(m * 7 + int(vq * 100))
+        t = np.arange(n) / SR
+        f, B = hz(m), 0.00035
+        sig = np.zeros(n)
+        for k in range(1, 14):
+            fk = f * k * np.sqrt(1 + B * k * k)
+            if fk > 6000:
+                break
+            dec = 0.55 + 0.32 * k + f / 900
+            sig += ((1.2 if k == 1 else 1.0) / k ** 1.6 * np.sin(2 * np.pi * fk * t + rng.uniform(0, 6.28))
+                    * (0.75 * np.exp(-t * dec) + 0.25 * np.exp(-t * dec * 0.25)))
+        sig *= np.minimum(1, t / 0.004) * np.clip((n / SR - t) / 0.4, 0, 1)
+        _cache[key] = filt(sig, hi=1800 + 2500 * vq, order=1)
+    return _cache[key]
+
+
+def schedule(mood, dur, chapters, accents, rng):
+    """Events: (start s, kind, params). Chapters restart the progression (with a motif)."""
     m = MOODS[mood]
     L = m["chord_len"]
     events = []
-    ending_start = dur - len(m["ending"]) * L - 20
-    t, i = 0.0, 0
-    while t < dur:
-        if t >= ending_start and (not chapters or t >= chapters[-1]):
-            k = min(int((t - ending_start) // L), len(m["ending"]) - 1)
-            notes = m["ending"][k]
+    ending_start = dur - len(m["ending"]) * L - 8
+    marks = sorted(c for c in chapters if 0 < c < ending_start - L) if accents else []
+    t, i, k = 0.0, 0, 0
+    while t < dur - 2:
+        if marks and t >= marks[0] - L / 2:      # snap the next chord to the chapter card
+            t, i = max(t, marks.pop(0)), 0
+            for dt, note, v in m["motif"]:
+                events.append((t + dt, "piano", {"m": note, "v": v, "pan": 0.55}))
+            events.append((t, "swell", {}))
+            while marks and marks[0] < t + L:
+                marks.pop(0)
+        if t >= ending_start:
+            name, root = m["ending"][min(int((t - ending_start) // L), len(m["ending"]) - 1)]
         else:
-            notes = m["prog"][i % len(m["prog"])]
-        events.append((t, L + XF, "chord", {"notes": notes, "seed": int(rng.integers(1 << 30))}))
-        if m["pulse"]:
-            for b in np.arange(0, L, 1.5):
-                events.append((t + b, 1.2, "pulse", {"f": hz(notes[0] - 12)}))
+            name, root = m["prog"][i % len(m["prog"])]
+        notes = TRIADS[name]
+        louder = 1.25 if (i // 8) % 2 else 1.0                  # sections breathe a little
+        events.append((t, "strings", {"notes": notes, "len": L, "g": m["strings"] * louder}))
+        events.append((t, "bass", {"m": max(38, root), "len": L}))
+        for j, note in enumerate([notes[0] - 12, notes[1], notes[2]]):
+            events.append((t + 0.05 + j * 0.9, "piano",
+                           {"m": note, "v": m["piano"] + 0.02 * float(rng.random()), "pan": 0.4 + 0.1 * j}))
+        if i % m["phrase_every"] == m["phrase_every"] // 2 and t < ending_start:
+            for dt, note, v in m["phrases"][k % len(m["phrases"])]:
+                events.append((t + dt, "piano", {"m": note, "v": v, "pan": 0.55}))
+            k += 1
         t += L
         i += 1
-    pos, t = len(m["bells"]) // 2, 6.0
-    while t < dur - 6:
-        pos = int(np.clip(pos + rng.choice([-2, -1, -1, 0, 1, 1, 2]), 0, len(m["bells"]) - 1))
-        events.append((t, 4.5, "bell", {"f": hz(m["bells"][pos]), "pan": float(rng.uniform(0.25, 0.75)),
-                                         "g": m["bell_gain"] * float(rng.uniform(0.7, 1.0))}))
-        t += float(rng.choice(m["bell_gaps"]))
+    events.sort(key=lambda e: e[0])
     return events
 
 
-def render_event(kind, p, tt, brightness):
-    """tt: time since event start (numpy array). Returns (left, right)."""
+def render(kind, p):
+    """Return (left, right) arrays for one event."""
     import numpy as np
-    if kind == "chord":
-        rng = np.random.default_rng(p["seed"])
-        length = tt[-1] if len(tt) else 0
-        env_lin = np.minimum(1, tt / XF)
-        env = 0.5 - 0.5 * np.cos(np.pi * np.clip(env_lin, 0, 1))
-        left = np.zeros_like(tt)
-        right = np.zeros_like(tt)
-        notes = p["notes"]
-        for vi, mnote in enumerate(notes):
-            pan = 0.3 + 0.4 * vi / max(1, len(notes) - 1)
-            f = hz(mnote)
-            sig = np.zeros_like(tt)
-            for det in (-0.004, 0.0035):
-                for h in range(1, 7):
-                    ph = rng.uniform(0, 6.28)
-                    lfo = 1 + 0.15 * np.sin(2 * np.pi * (0.05 + 0.013 * h) * tt + h)
-                    sig += (1.0 / h ** brightness) * lfo * np.sin(2 * np.pi * f * (1 + det) * h * tt + ph)
-            g = 0.05 if vi == 0 else 0.032
-            left += sig * g * (1 - pan)
-            right += sig * g * pan
-        sub = 0.05 * np.sin(2 * np.pi * hz(notes[0] - 12) * tt)
-        return (left + sub) * env, (right + sub) * env
-    if kind == "bell":
-        f = p["f"]
-        b = (np.sin(2 * np.pi * f * tt) * np.exp(-tt * 1.2)
-             + 0.35 * np.sin(2 * np.pi * f * 2.76 * tt) * np.exp(-tt * 2.6)
-             + 0.15 * np.sin(2 * np.pi * f * 5.4 * tt) * np.exp(-tt * 4.5)) * np.minimum(1, tt / 0.01) * p["g"]
-        return b * (1 - p["pan"]), b * p["pan"]
-    if kind == "pulse":
-        b = p.get("g", 0.08) * np.sin(2 * np.pi * p["f"] * tt) * np.exp(-tt * 3.5) * np.minimum(1, tt / 0.02)
-        return b, b
-    if kind == "hit":
-        rng = np.random.default_rng(int(p["t"] * 1000))
-        boom = 0.22 * np.sin(2 * np.pi * 49 * tt * (1 - 0.08 * tt)) * np.exp(-tt * 1.6)
-        noise = rng.normal(0, 1, len(tt)) * np.exp(-tt * 9) * 0.015
-        h = (boom + noise) * np.minimum(1, tt / 0.005)
-        return h, h
+    if kind == "strings":
+        ln = p["len"] + 3.5
+        n = int(ln * SR)
+        t = np.arange(n) / SR
+        env = np.clip(t / 2.5, 0, 1) ** 1.5 * np.clip((ln - t) / 3.5, 0, 1) * p["g"]
+        L, R = np.zeros(n), np.zeros(n)
+        for m in p["notes"]:
+            sl, sr = string_voice(m, n)
+            L += sl
+            R += sr
+        return L * env, R * env
+    if kind == "bass":
+        ln = p["len"] + 2.0
+        n = int(ln * SR)
+        t = np.arange(n) / SR
+        f = hz(p["m"])
+        sig = (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t)) * np.clip(t / 1.5, 0, 1) \
+            * np.clip((ln - t) / 2.0, 0, 1) * 0.05
+        return sig, sig
+    if kind == "piano":
+        sig = piano_note(p["m"], p["v"], int(6.5 * SR)) * 0.9
+        return sig * (1 - p["pan"]), sig * p["pan"]
     raise ValueError(kind)
-
-
-def chord_release(tt, length):
-    import numpy as np
-    x = np.clip((length - tt) / XF, 0, 1)
-    return 0.5 - 0.5 * np.cos(np.pi * x)
 
 
 def main():
@@ -159,12 +219,9 @@ def main():
     dur = float(plan["duration"])
     chapters = [s["s"] for s in plan["shots"] if s["kind"] == "chapter"]
     accents = cfg.get("chapter_accents", mood != "calm")
-    rng = np.random.default_rng(a.seed)
-    events = schedule(mood, dur, chapters, rng)
-    if accents:
-        events += [(c, 5.0, "hit", {"t": c}) for c in chapters]
-    events.sort(key=lambda e: e[0])
-    brightness = MOODS[mood]["brightness"]
+    events = schedule(mood, dur, chapters, accents, np.random.default_rng(a.seed))
+    swells = [t for t, k, _ in events if k == "swell"]
+    events = [e for e in events if e[1] != "swell"]
     out_dir = p.work / "audio"
     out_dir.mkdir(parents=True, exist_ok=True)
     dry = out_dir / "music_dry.wav"
@@ -174,50 +231,42 @@ def main():
     w.setsampwidth(2)
     w.setframerate(SR)
     n_total = int(dur * SR)
-    win = int(WINDOW * SR)
+    win, tail = int(WINDOW * SR), int(TAIL * SR)
+    buf = np.zeros((2, win + tail))
     ei = 0
-    active: list = []
+    scale = 0.35                     # fixed (raw peaks reach ~2.0): same treatment for every window, no clipping
     for w0 in range(0, n_total, win):
         w1 = min(n_total, w0 + win)
-        t0, t1 = w0 / SR, w1 / SR
-        while ei < len(events) and events[ei][0] < t1:
-            active.append(events[ei])
+        while ei < len(events) and events[ei][0] * SR < w1:
+            st, kind, prm = events[ei]
             ei += 1
-        active = [e for e in active if e[0] + e[1] > t0]
-        L = np.zeros(w1 - w0)
-        R = np.zeros(w1 - w0)
-        for st, ln, kind, prm in active:
-            a0 = max(w0, int(st * SR))
-            a1 = min(w1, int((st + ln) * SR))
-            if a1 <= a0:
+            off = int(st * SR) - w0
+            if off < 0 or off >= win + tail:
                 continue
-            tt = (np.arange(a0, a1) / SR) - st
-            l, r = render_event(kind, prm, tt, brightness)
-            if kind == "chord":
-                rel = chord_release(tt, ln)
-                l, r = l * rel, r * rel
-            L[a0 - w0:a1 - w0] += l
-            R[a0 - w0:a1 - w0] += r
+            l, r = render(kind, prm)
+            n = min(len(l), buf.shape[1] - off)
+            buf[0, off:off + n] += l[:n]
+            buf[1, off:off + n] += r[:n]
+        n = w1 - w0
         tt = np.arange(w0, w1) / SR
-        gain = np.ones_like(tt)
-        if accents:
-            for c in chapters:
-                if c - 10 < t1 and c + 12 > t0:
-                    gain += 1.6 * np.exp(-((tt - (c + 2.0)) / 3.0) ** 2)
-        gain *= np.minimum(1, tt / 4.0) * np.clip((dur - tt) / 12.0, 0, 1)
-        L, R = np.tanh(L * gain * 3.0) / 3.0 * 2.6, np.tanh(R * gain * 3.0) / 3.0 * 2.6
-        w.writeframes((np.stack([L, R], 1) * 32000).clip(-32767, 32767).astype("<i2").tobytes())
+        gain = np.minimum(1, tt / 4.0) * np.clip((dur - tt) / 8.0, 0, 1)
+        for c in swells:                                     # gentle lift at chapter cards
+            if c - 6 < tt[-1] and c + 10 > tt[0]:
+                gain *= 1 + 0.25 * np.exp(-((tt - (c + 2.5)) / 3.0) ** 2)
+        out = buf[:, :n] * gain * scale
+        w.writeframes((out.T * 32000).clip(-32767, 32767).astype("<i2").tobytes())
+        buf = np.concatenate([buf[:, n:], np.zeros((2, n))], axis=1)
         update_stage(p, "deliver", progress=0.5 * w1 / n_total)
     w.close()
 
-    # Reverb with a synthetic hall impulse response, then band-limit.
-    ir = out_dir / "ir.wav"
+    # Reverb with a synthetic hall impulse response; keep the band clear of rumble and hiss.
+    ir = out_dir / "ir2.wav"
     if not ir.exists():
         rng2 = np.random.default_rng(7)
-        n = int(3.2 * SR)
+        n = int(2.8 * SR)
         t = np.arange(n) / SR
-        resp = np.stack([rng2.normal(0, 1, n) * np.exp(-t * 2.2) for _ in range(2)], 1)
-        resp[: int(0.02 * SR)] = 0
+        resp = np.stack([filt(rng2.normal(0, 1, n), hi=3500, order=1) * np.exp(-t * 2.6) for _ in range(2)], 1)
+        resp[: int(0.015 * SR)] = 0
         wi = wave.open(str(ir), "wb")
         wi.setnchannels(2)
         wi.setsampwidth(2)
@@ -226,7 +275,8 @@ def main():
         wi.close()
     out = out_dir / "music.wav"
     subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-i", str(dry), "-i", str(ir), "-filter_complex",
-                    "[0:a][1:a]afir=dry=6:wet=4[r];[r]lowpass=f=7000,highpass=f=35,aresample=48000",
+                    "[0:a][1:a]afir=dry=7:wet=3[r];[r]highpass=f=70:poles=2,lowpass=f=6000,"
+                    "volume=9dB,alimiter=limit=0.9:level=false,aresample=48000",
                     "-c:a", "pcm_s16le", str(out)], check=True)
     dry.unlink(missing_ok=True)
     print(f"{p.rel(out)}  mood={mood} duration={dur:.1f}s chapters={len(chapters)} accents={accents}")

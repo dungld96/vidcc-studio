@@ -4,10 +4,10 @@ import { api, errMsg, fileUrl, fmtTime } from '../lib'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
 
 const MOODS: [MusicMood, string, string][] = [
-  ['somber', 'Trầm buồn', 'Rê thứ, chậm, chuông ngũ cung thưa. Hợp lịch sử, chiến tranh, mất mát.'],
-  ['tense', 'Căng thẳng', 'Đô thứ, tối, nhịp trầm đều. Hợp đoạn xung đột, khủng hoảng.'],
-  ['hopeful', 'Hy vọng', 'Fa trưởng, sáng hơn, chuông dày hơn. Hợp phát triển, đổi mới.'],
-  ['calm', 'Êm dịu', 'La thứ add9, rất nhẹ. Hợp kể chuyện, nghe lúc làm việc / ngủ.']
+  ['somber', 'Trầm buồn', 'Rê thứ, piano mộc và dàn dây, giai điệu thưa. Hợp lịch sử, chiến tranh, mất mát.'],
+  ['tense', 'Căng thẳng', 'Đô thứ, tối hơn, nốt piano trầm lặp lại. Hợp đoạn xung đột, khủng hoảng.'],
+  ['hopeful', 'Hy vọng', 'Fa trưởng, sáng, giai điệu piano dày hơn. Hợp phát triển, đổi mới.'],
+  ['calm', 'Êm dịu', 'La thứ, rất thưa và nhẹ. Hợp kể chuyện, nghe lúc làm việc / ngủ.']
 ]
 
 export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs: JobInfo[] }) {
@@ -60,7 +60,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
                     </button>
                   ))}
                 </div>
-                <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> Nhấn trống trầm và nhạc dâng ở đầu mỗi chương</label>
+                <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> Câu piano ngắn và dàn dây dâng nhẹ ở đầu mỗi chương</label>
                 <p className="small muted">Nhạc được soạn riêng cho video này bằng thuật toán (không dùng nhạc có sẵn) nên không lo bản quyền hay Content ID. Đổi tâm trạng xong bấm “Soạn lại nhạc”.</p>
               </>
             ) : (

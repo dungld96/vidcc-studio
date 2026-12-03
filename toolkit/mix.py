@@ -8,8 +8,10 @@ Reads   input/<narration audio>, work/audio.json, work/audio/music.wav (generate
 Writes  work/audio/mix.m4a (AAC 192k, two-pass loudnorm to target_lufs)
         work/audio/preview.m4a with --preview (single pass, quick listening check)
 
-The music ducks under the voice (sidechain compression): it sits level_db below
-the narration in pauses and about duck_db lower while someone speaks. With
+The music ducks under the voice: it sits level_db below the narration in pauses and
+duck_db lower while someone speaks. The ducking follows a gain curve computed from the
+narration (50 ms frames, pauses shorter than 1.2 s bridged, 0.8 s ramps) instead of a
+compressor, so the music does not "breathe" between sentences. With
 "music": false the narration is only loudness-normalised. A content fingerprint
 in work/audio/mix.json skips the work when nothing changed.
 """
@@ -30,6 +32,44 @@ def fingerprint(path: Path) -> str:
     with open(path, "rb") as f:
         h.update(f.read(65536))
     return h.hexdigest()
+
+
+ENV_SR = 1000          # sample rate of the ducking gain curve (upsampled by ffmpeg)
+
+
+def duck_curve(voice: Path, dest: Path, duck_db: float) -> None:
+    """Write the music gain (1.0 in pauses, -duck_db under speech) as a mono WAV."""
+    import wave
+
+    import numpy as np
+    sr, fr_s, bridge_s, ramp_s = 8000, 0.05, 1.2, 0.8
+    raw = subprocess.run([ffmpeg_bin(), "-v", "error", "-i", str(voice), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32)
+    fr = int(sr * fr_s)
+    nf = max(1, len(x) // fr)
+    e = np.sqrt((x[:nf * fr].reshape(nf, fr) ** 2).mean(1))
+    act = e > max(1e-4, float(np.percentile(e, 60)) * 0.25)
+    gap, i = int(bridge_s / fr_s), 0
+    while i < nf:                       # bridge short pauses between words and sentences
+        if act[i]:
+            i += 1
+            continue
+        j = i
+        while j < nf and not act[j]:
+            j += 1
+        if 0 < i and j < nf and j - i < gap:
+            act[i:j] = True
+        i = j
+    target = np.where(act, 10 ** (-duck_db / 20), 1.0)
+    k = int(ramp_s / fr_s)
+    g = np.convolve(np.pad(target, (k, k), mode="edge"), np.ones(k) / k, mode="same")[k:-k]
+    g = np.repeat(g, int(ENV_SR * fr_s))
+    with wave.open(str(dest), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(ENV_SR)
+        w.writeframes((np.clip(g, 0, 1) * 32767).astype("<i2").tobytes())
 
 
 def music_input(p, cfg, dur):
@@ -63,7 +103,7 @@ def main():
     out = out_dir / ("preview.m4a" if a.preview else "mix.m4a")
 
     key = hashlib.sha1(json.dumps({"cfg": cfg, "voice": fingerprint(voice),
-                                   "music": fingerprint(music) if music else None, "v": 1}, sort_keys=True).encode()).hexdigest()
+                                   "music": fingerprint(music) if music else None, "v": 2}, sort_keys=True).encode()).hexdigest()
     meta = read_json(out_dir / "mix.json", {}) or {}
     if not a.preview and not a.force and out.exists() and meta.get("key") == key:
         print(f"{p.rel(out)} up to date")
@@ -82,12 +122,13 @@ def main():
         gain_db = (v_lufs + cfg["level_db"]) - m_lufs
         loop = ["-stream_loop", "-1"] if cfg["source"] == "file" else []
         inputs += [*loop, *trim_in, "-i", str(music)]
-        # Sidechain: ratio chosen so speech pulls the music down by about duck_db.
-        ratio = max(1.5, min(20.0, 1 + cfg["duck_db"] / 1.6))
+        env = out_dir / "duck.wav"
+        duck_curve(voice, env, float(cfg["duck_db"]))
+        inputs += [*trim_in, "-i", str(env)]
         fade = f",afade=t=out:st={max(0, dur - 8):.2f}:d=8" if cfg["source"] == "file" and not a.preview else ""
-        graph = (f"[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[v][sc];"
+        graph = (f"[0:a]aresample=48000,aformat=channel_layouts=stereo[v];"
                  f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain_db:.2f}dB,atrim=0:{dur:.3f}{fade}[m];"
-                 f"[m][sc]sidechaincompress=threshold=0.025:ratio={ratio:.2f}:attack=150:release=1400:makeup=1[md];"
+                 f"[2:a]aresample=48000,pan=stereo|c0=c0|c1=c0[g];[m][g]amultiply[md];"
                  f"[v][md]amix=inputs=2:normalize=0:duration=first[mix]")
     else:
         graph = "[0:a]aresample=48000,aformat=channel_layouts=stereo[mix]"
