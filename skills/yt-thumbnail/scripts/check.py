@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Check a thumbnail against YouTube's requirements and the channel's legibility rules.
+"""Check a thumbnail against YouTube's requirements and the channel rules in style.json.
 
   python check.py <thumbnail.jpg> [--style ../style.json]
 
-Hard requirements (YouTube Help: "Add video thumbnails"): 1280x720 (16:9, at least
-640 px wide), JPG/PNG/GIF/BMP, at most 2 MB.
-Channel rules (style.json "rules"): text inside the safe margin, nothing in the
-bottom-right corner where YouTube overlays the duration, title/hook large enough to
-read at phone size, text contrast, character budget.
+✗ = YouTube hard requirement (1280x720 16:9, JPG/PNG/GIF/BMP, ≤ 2 MB) — exit code 1.
+! = channel rule: text (one hook line, ≤ 15 readable characters, size, contrast, safe
+    margin, nothing in the bottom-right duration corner, no overlaps) and picture (one
+    large subject, clearly brighter than its surroundings, frame not too dark).
 
-Writes <thumbnail>.preview.png: the thumbnail at the sizes YouTube really shows it
-(home 360x202, sidebar 168x94, search 246x138) on light and dark backgrounds — look
-at it with the Read tool before choosing. Exit code 1 if a hard check fails.
+Writes <thumbnail>.preview.png: the image at YouTube's display sizes (360x202 home,
+246x138 search, 168x94 sidebar) on light and dark UI with a duration badge, plus a
+"squint" version (blurred, tiny) that shows what dominates at a glance.
 """
 from __future__ import annotations
 
@@ -21,18 +20,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
-
-
-def _ui_font(size):
-    from PIL import ImageFont
-    for p in ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "C:/Windows/Fonts/segoeui.ttf",
-              "C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Helvetica.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
-        if Path(p).exists():
-            return ImageFont.truetype(p, size)
-    return ImageFont.load_default(size=size)
 
 
 def lum(rgb):
@@ -41,9 +31,20 @@ def lum(rgb):
     return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
 
 
-def contrast(l1, l2):
-    a, b = max(l1, l2), min(l1, l2)
-    return (a + 0.05) / (b + 0.05)
+def ratio(l1, l2):
+    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+
+def hexrgb(h):
+    return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float64)
+
+
+def ui_font(size):
+    for p in ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "C:/Windows/Fonts/segoeui.ttf",
+              "C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Helvetica.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+        if Path(p).exists():
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default(size=size)
 
 
 def main():
@@ -54,88 +55,112 @@ def main():
     path = Path(a.image).resolve()
     st = json.loads(Path(a.style).read_text(encoding="utf-8"))
     R = st["rules"]
-    results: list[tuple[str, bool, str, bool]] = []  # name, ok, detail, hard
+    results: list[tuple[str, bool, str, bool]] = []
 
     def check(name, ok, detail, hard=False):
         results.append((name, bool(ok), detail, hard))
 
+    # ---- YouTube hard requirements
     im = Image.open(path)
     W, H = im.size
     size = path.stat().st_size
-    check("Định dạng", im.format in ("JPEG", "PNG", "GIF", "BMP"), im.format, True)
-    check("Kích thước 1280×720 (16:9)", (W, H) == tuple(st["canvas"]) and abs(W / H - 16 / 9) < 0.01, f"{W}×{H}", True)
+    check("Định dạng", im.format in ("JPEG", "PNG", "GIF", "BMP"), str(im.format), True)
+    check("Kích thước 1280×720 (16:9)", (W, H) == tuple(st["canvas"]), f"{W}×{H}", True)
     check("Dung lượng ≤ 2 MB", size <= st["max_bytes"], f"{size / 1e6:.2f} MB", True)
 
     lay_path = path.with_suffix(".layout.json")
-    boxes = json.loads(lay_path.read_text(encoding="utf-8"))["boxes"] if lay_path.exists() else []
-    if not boxes:
-        check("Bố cục chữ", False, "không có .layout.json (chỉ kiểm tra được kỹ thuật)")
+    lay = json.loads(lay_path.read_text(encoding="utf-8")) if lay_path.exists() else {}
+    boxes = lay.get("boxes", [])
+    if not lay:
+        check("Bố cục", False, "không có .layout.json (ảnh không dựng bằng make.py)")
     arr = np.asarray(im.convert("RGB")).astype(np.float64)
-    m = R["safe_margin_ratio"]
-    tz = R["timestamp_zone"]
-    chars = 0
-    for b in [b for b in boxes if b["kind"] != "cut_line"]:
-        x0, y0, x1, y1 = b["box"]
-        label = f"{b['kind']} “{b['text']}”"
-        if b["kind"] != "band":
-            check(f"Lề an toàn: {label}", x0 >= m - 0.005 and y0 >= m - 0.005 and x1 <= 1 - m + 0.005 and y1 <= 1 - m + 0.005,
-                  f"[{x0:.2f},{y0:.2f}–{x1:.2f},{y1:.2f}]")
-        overlap = not (x1 <= tz[0] or x0 >= tz[2] or y1 <= tz[1] or y0 >= tz[3])
-        check(f"Không đè góc thời lượng: {label}", not overlap, "góc phải dưới trống" if not overlap else "bị nhãn thời lượng che")
-        if b["kind"] in ("title", "title_accent", "hook"):  # the band is texture, not meant to be read small
-            chars += len(b["text"].replace(" ", ""))
-        hr = y1 - y0
-        if b["kind"] == "title":
-            check(f"Tiêu đề đủ to trên điện thoại: {label}", hr >= R["min_title_height_ratio"], f"cao {hr:.0%} khung (≥ {R['min_title_height_ratio']:.0%})")
-            check("Tiêu đề ngắn", len(b["text"]) <= R["title_max_chars"], f"{len(b['text'])} ký tự (≤ {R['title_max_chars']})")
-        if b["kind"] == "hook":
-            check(f"Hook đọc được: {label}", hr >= R["min_hook_height_ratio"], f"cao {hr:.0%} khung (≥ {R['min_hook_height_ratio']:.0%})")
-            check(f"Hook ngắn: {label}", len(b["text"]) <= R["hook_max_chars_per_line"], f"{len(b['text'])} ký tự/dòng (≤ {R['hook_max_chars_per_line']})")
-        # contrast: text colour vs the brightest 80th percentile of the background around the glyphs
-        px0, py0, px1, py1 = int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H)
-        region = arr[max(0, py0):py1, max(0, px0):px1]
-        if region.size and b["kind"] != "band":
-            fill = np.array([int(b["fill"][i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float64)
-            dist = np.abs(region - fill).sum(axis=2)
-            bgpx = region[dist > 120]  # pixels that are not the text fill
-            if b.get("stroke_color"):
-                # outlined text: the eye reads the fill against its own outline
-                sc = np.array([int(b["stroke_color"][i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float64)
-                c = contrast(float(lum(fill)), float(lum(sc)))
-                check(f"Tương phản: {label}", c >= R["min_contrast"], f"{c:.1f}:1 so với viền chữ")
-            elif len(bgpx):
-                l_bg = float(np.percentile(lum(bgpx), 80))
-                c = contrast(float(lum(fill)), l_bg)
-                check(f"Tương phản: {label}", c >= R["min_contrast"], f"{c:.1f}:1 so với nền")
-    # nothing may overlap anything else (text, the gold cut line, the brand mark)
+    L = lum(arr)
+    m, tz = R["safe_margin_ratio"], R["timestamp_zone"]
+
     def inter(p, q):
         return not (p[2] <= q[0] or q[2] <= p[0] or p[3] <= q[1] or q[3] <= p[1])
-    clash = [f"{b1['kind']}×{b2['kind']}" for i, b1 in enumerate(boxes) for b2 in boxes[i + 1:]
-             if b1["kind"] != "band" and b2["kind"] != "band" and inter(b1["box"], b2["box"])
-             and not (b1["kind"] == "title" and b2["kind"] == "title_accent")]
-    check("Không có chữ chồng lên nhau", not clash, ", ".join(clash) or "các khối tách biệt")
-    hooks = [b for b in boxes if b["kind"] == "hook"]
-    check("Hook tối đa 2 dòng", len(hooks) <= R["hook_max_lines"], f"{len(hooks)} dòng")
-    check("Tổng số chữ vừa phải", chars <= R["total_max_chars"], f"{chars} ký tự (≤ {R['total_max_chars']})")
-    mean_l = float(lum(arr).mean())
-    check("Không quá tối khi thu nhỏ", mean_l >= 0.05, f"độ sáng trung bình {mean_l:.2f}")
 
-    # ---- preview sheet at real YouTube display sizes, light + dark UI
-    sizes = [(360, 202, "Trang chủ"), (246, 138, "Tìm kiếm"), (168, 94, "Gợi ý bên cạnh")]
-    COLW = 900
-    sheet = Image.new("RGB", (2 * COLW, 300), (255, 255, 255))
-    sheet.paste(Image.new("RGB", (COLW, 300), (15, 15, 15)), (COLW, 0))
-    dr = ImageDraw.Draw(sheet)
-    label_font = _ui_font(16)
-    for col, (bgc, fg) in enumerate((((255, 255, 255), (30, 30, 30)), ((15, 15, 15), (230, 230, 230)))):
+    # ---- text
+    texts = [b for b in boxes if b["kind"] != "cut_line"]
+    for b in texts:
+        x0, y0, x1, y1 = b["box"]
+        label = f"{b['kind']} “{b['text']}”"
+        check(f"Lề an toàn: {label}", x0 >= m - 0.005 and y0 >= m - 0.005 and x1 <= 1 - m + 0.005 and y1 <= 1 - m + 0.005,
+              f"[{x0:.2f},{y0:.2f}–{x1:.2f},{y1:.2f}]")
+        check(f"Góc thời lượng trống: {label}", not inter(b["box"], tz), "không bị che" if not inter(b["box"], tz) else "bị nhãn thời lượng che")
+        if b.get("stroke_color"):
+            c = ratio(float(lum(hexrgb(b["fill"]))), float(lum(hexrgb(b["stroke_color"]))))
+            check(f"Tương phản: {label}", c >= R["min_contrast"], f"{c:.1f}:1 so với viền")
+    clash = [f"{p['kind']}×{q['kind']}" for i, p in enumerate(boxes) for q in boxes[i + 1:]
+             if inter(p["box"], q["box"]) and {p["kind"], q["kind"]} != {"title", "title_accent"}]
+    check("Không có chữ chồng nhau", not clash, ", ".join(clash) or "các khối tách biệt")
+    by = {k: [b for b in texts if b["kind"] == k] for k in ("hook", "title", "title_accent")}
+    check("Một dòng hook", len(by["hook"]) <= 1, f"{len(by['hook'])} dòng")
+    for b in by["hook"]:
+        check("Hook ngắn", len(b["text"]) <= R["hook_max_chars"], f"{len(b['text'])} ký tự (≤ {R['hook_max_chars']})")
+        h = b["box"][3] - b["box"][1]
+        check("Hook đọc được trên điện thoại", h >= R["min_hook_height_ratio"], f"cao {h:.0%} khung")
+    for b in by["title"]:
+        check("Tiêu đề ngắn", len(b["text"]) <= R["title_max_chars"], f"{len(b['text'])} ký tự (≤ {R['title_max_chars']})")
+        h = b["box"][3] - b["box"][1]
+        check("Tiêu đề là chữ lớn nhất, đọc được ở 168 px", h >= R["min_title_height_ratio"], f"cao {h:.0%} khung")
+    for b in by["title_accent"]:
+        check("Phần nhấn ngắn", len(b["text"]) <= R["title_accent_max_chars"], f"{len(b['text'])} ký tự")
+    punct = set(" 　、。，．,.!?！？…・「」『』（）()―ー-")
+    readable = sum(sum(ch not in punct for ch in b["text"]) for k in by for b in by[k])
+    check("Ít chữ (một thông điệp)", readable <= R["readable_max_chars"], f"{readable} ký tự cần đọc (≤ {R['readable_max_chars']})")
+
+    # ---- picture: one large subject that stands out
+    subs = lay.get("subjects", [])
+    if subs:
+        k = len(subs)
+        mask_s = np.zeros((H, W), bool)
+        for i, sb in enumerate(subs):
+            sx0, sy0, sx1, sy1 = (max(0, sb[0]), max(0, sb[1]), min(1, sb[2]), min(1, sb[3]))
+            area, hgt = (sx1 - sx0) * (sy1 - sy0), sy1 - sy0
+            tag = f" {i + 1}" if k > 1 else ""
+            check(f"Chủ thể{tag} đủ lớn", area >= R["min_subject_area_ratio"] / k and hgt >= R["min_subject_height_ratio"],
+                  f"{area:.0%} diện tích, cao {hgt:.0%} khung")
+            mask_s[int(sy0 * H):int(sy1 * H), int(sx0 * W):int(sx1 * W)] = True
+        mask_t = np.zeros((H, W), bool)
+        for b in boxes:
+            x0, y0, x1, y1 = b["box"]
+            mask_t[int(y0 * H):int(y1 * H), int(x0 * W):int(x1 * W)] = True
+        # the subject's core (inner 60 %) must stay visible: text may overlap its edges, not its centre
+        for i, sb in enumerate(subs):
+            cw, ch = (sb[2] - sb[0]) * 0.2, (sb[3] - sb[1]) * 0.2
+            core = [sb[0] + cw, sb[1] + ch, sb[2] - cw, sb[3] - ch]
+            hit = [b["text"] for b in texts if b["kind"] != "brand" and inter(b["box"], core)]
+            check(f"Chữ không che chủ thể{' ' + str(i + 1) if k > 1 else ''}", not hit, "lõi chủ thể trống" if not hit else "bị che bởi " + "、".join(hit))
+        l_sub = float(L[mask_s & ~mask_t].mean()) if (mask_s & ~mask_t).any() else 0.0
+        rest = ~mask_s & ~mask_t
+        l_bg = float(L[rest].mean()) if rest.any() else 0.0
+        c = (l_sub + 0.05) / (l_bg + 0.05)
+        check("Chủ thể nổi bật so với nền", c >= R["min_subject_contrast"], f"sáng gấp {c:.1f} lần nền (≥ {R['min_subject_contrast']})")
+    else:
+        check("Chủ thể", False, "layout.json không có subjects")
+    mean_l, hi_l = float(L.mean()), float(np.percentile(L, 98))
+    check("Không quá tối trên giao diện tối", mean_l >= R["min_mean_luminance"], f"độ sáng trung bình {mean_l:.2f}")
+    check("Có điểm sáng thu hút mắt", hi_l >= R["min_highlight_luminance"], f"vùng sáng nhất {hi_l:.2f}")
+
+    # ---- preview sheet: real display sizes on light and dark UI + squint test
+    COLW, sizes = 1080, [(360, 202, "Trang chủ"), (246, 138, "Tìm kiếm"), (168, 94, "Gợi ý"), (168, 94, "Nheo mắt")]
+    sheet = Image.new("RGB", (2 * COLW, 290), (255, 255, 255))
+    sheet.paste(Image.new("RGB", (COLW, 290), (15, 15, 15)), (COLW, 0))
+    dr, uf = ImageDraw.Draw(sheet), ui_font(16)
+    rgb_im = im.convert("RGB")
+    for col, fg in enumerate(((30, 30, 30), (230, 230, 230))):
         x = col * COLW + 20
         for w, h, label in sizes:
-            t = im.convert("RGB").resize((w, h), Image.LANCZOS)
-            tz_draw = ImageDraw.Draw(t)
-            tz_draw.rounded_rectangle([w - 44, h - 22, w - 5, h - 6], 3, fill=(0, 0, 0))  # fake duration badge
-            tz_draw.text((w - 40, h - 21), "45:21", fill=(255, 255, 255))
+            t = rgb_im.resize((w, h), Image.LANCZOS)
+            if label == "Nheo mắt":
+                t = t.filter(ImageFilter.GaussianBlur(3))
+            else:
+                td = ImageDraw.Draw(t)
+                td.rounded_rectangle([w - 44, h - 22, w - 5, h - 6], 3, fill=(0, 0, 0))
+                td.text((w - 40, h - 21), "45:21", fill=(255, 255, 255))
             sheet.paste(t, (x, 40))
-            dr.text((x, 40 + h + 8), f"{label} {w}×{h}", fill=fg, font=label_font)
+            dr.text((x, 40 + h + 8), f"{label} {w}×{h}", fill=fg, font=uf)
             x += w + 24
     prev = path.with_suffix(".preview.png")
     sheet.save(prev)
@@ -145,7 +170,7 @@ def main():
         print(f"{'✓' if ok else ('✗' if hard else '!')} {name}: {detail}")
     print(f"\nXem trước: {prev}")
     print("KẾT QUẢ: " + ("KHÔNG ĐẠT (lỗi bắt buộc)" if hard_fail else
-                         "ĐẠT" if all(ok for _, ok, _, _ in results) else "ĐẠT, có cảnh báo (!)"))
+                         "ĐẠT" if all(ok for _, ok, _, _ in results) else "CHƯA ĐẠT quy tắc kênh (!) — sửa spec rồi chạy lại"))
     sys.exit(1 if hard_fail else 0)
 
 

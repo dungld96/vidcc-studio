@@ -121,14 +121,16 @@ Font: app dùng Yu Mincho / Yu Gothic có sẵn trên Windows. Muốn đẹp hơ
 
 ## Skill thumbnail (`skills/yt-thumbnail`)
 
-Thumbnail của kênh được làm bằng một **skill của Claude Code** để mọi video cùng một phong cách:
+Thumbnail của kênh được làm bằng một **skill của Claude Code**, để mọi video cùng một phong cách và cùng các nguyên tắc thu hút người xem:
 
-- `style.json`: bộ nhận diện 時代の断面 (màu, font, cỡ chữ, quy tắc). Đổi phong cách kênh = sửa file này.
-- `scripts/make.py <spec.json> --out thumbnail.jpg`: dựng 1280×720 từ một spec ngắn (ảnh chính, hook, tiêu đề; bố cục chữ trái / phải / giữa).
-- `scripts/check.py thumbnail.jpg`: kiểm tra chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) và quy tắc kênh (không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, không chồng chữ), xuất ảnh xem trước ở các cỡ YouTube hiển thị.
-- `SKILL.md`: quy trình (chọn ảnh, viết hook, 2–3 phương án cho *Test & Compare*) và quy định nội dung của YouTube.
+- **Một chủ thể nổi bật:** spec chỉ ra khung chủ thể; script zoom cho chủ thể chiếm phần lớn khung, giữ nó sáng và ấm, làm tối và nhuộm tông cảm xúc cho phần nền (bi kịch / chiến thắng / bí ẩn / sợ hãi / trung tính).
+- **Ít chữ, một thông điệp:** 1 dòng hook + tiêu đề lớn, tổng ≤ 15 ký tự.
+- **Bố cục:** chữ trái, chữ phải, **đối lập** (hai ảnh ngăn bằng nhát cắt vàng, kể chuyện bằng hình), **giữa** (chỉ tiêu đề, hình ảnh chính là câu hook).
+- `style.json`: toàn bộ nhận diện 時代の断面. Đổi phong cách kênh = sửa file này.
+- `scripts/check.py`: chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) + quy tắc kênh: chủ thể đủ lớn và sáng hơn nền, chữ không che chủ thể, không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, số chữ. Xuất ảnh xem trước ở các cỡ YouTube và bản "nheo mắt".
+- `SKILL.md`: quy trình chọn ảnh/khung chủ thể/bố cục/tông, viết hook, 2–3 phương án cho *Test & Compare*, quy định nội dung của YouTube. Ví dụ trong `examples/`.
 
-Trong app, skill được chép vào `.claude/skills/` của mỗi dự án nên agent tự dùng ở bước bàn giao. Muốn dùng với Claude Code bình thường: chép thư mục `skills/yt-thumbnail` vào `~/.claude/skills/`.
+Trong app, skill được chép vào `.claude/skills/` của mỗi dự án nên agent tự dùng ở bước bàn giao. Muốn dùng với Claude Code bình thường: chép `skills/yt-thumbnail` vào `~/.claude/skills/`.
 
 ## Quyền hạn & an toàn
 
