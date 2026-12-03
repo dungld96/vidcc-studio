@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ProjectSnapshot } from '@shared/types'
 import { api, errMsg, fileUrl, fmtBytes } from '../lib'
 import ClipPicker from './ClipPicker'
+import ThumbPanel from './ThumbPanel'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
 
 export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
@@ -52,6 +53,7 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
           onChange={(k, v) => api.setProjectClip(id, k, v)} />
         <p className="small muted">Áp dụng ở lần ghép tiếp theo. Mốc thời gian các chương trong chapters.txt tự dời theo độ dài intro. Quản lý thư viện ở Cài đặt.</p>
       </div>
+      <ThumbPanel snap={snap} />
       {snap.outputs.length === 0 && <p className="muted">Chưa có file nào trong output/.</p>}
       <div className="files">
         {snap.outputs.map((o) => (

@@ -171,3 +171,17 @@ select.unset { border-color: #6a5420; color: var(--muted); }
 .stock-list { display: flex; flex-direction: column; gap: 6px; }
 .stock-item { display: grid; grid-template-columns: 160px 1fr auto; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
 .stock-item video { width: 160px; height: 90px; object-fit: cover; background: #000; border-radius: 4px; }
+
+/* thumbnails + "re-make with another AI" */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
+.thumb { border: 2px solid var(--line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.thumb.main { border-color: var(--blue); }
+.thumb img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; cursor: zoom-in; }
+.modal-body.ai-thumb { width: min(980px, 92vw); }
+.ai-thumb .step { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.ai-thumb textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
+.ai-thumb figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.ai-thumb figure img { height: 110px; width: auto; max-width: none; border-radius: 3px; }
+.ai-thumb img.result { width: 440px; max-width: 50%; height: auto; border-radius: 4px; }
+.ai-thumb .row.top { align-items: flex-start; }
+.ai-thumb .report { margin: 6px 0; padding-left: 16px; max-height: 180px; overflow: auto; }

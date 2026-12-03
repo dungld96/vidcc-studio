@@ -36,12 +36,18 @@ export function updateJob(projectId: string, job: JobInfo, patch: Partial<JobInf
 /** Run `python <toolkit>/<script> <projectDir> ...args`. Resolves with exit success. */
 export function runToolkit(projectId: string, dir: string, script: string, args: string[], kind: JobInfo['kind'],
   label: string, onLine?: (l: string) => void): Promise<boolean> {
-  const job = startJob(projectId, kind, label)
   if (kind === 'render' && !args.includes('--jobs') && getSettings().renderJobs > 0) {
     args = [...args, '--jobs', String(getSettings().renderJobs)]
   }
+  return runPython(projectId, dir, join(toolkitDir(), script), [dir, ...args], kind, label, onLine)
+}
+
+/** Run any script (toolkit or skill) with the toolkit's Python, cwd = project folder. */
+export function runPython(projectId: string, dir: string, scriptPath: string, args: string[], kind: JobInfo['kind'],
+  label: string, onLine?: (l: string) => void): Promise<boolean> {
+  const job = startJob(projectId, kind, label)
   return new Promise((resolve) => {
-    const p = spawn(toolkitPython(), [join(toolkitDir(), script), dir, ...args], { cwd: dir, env: toolEnv(), windowsHide: true })
+    const p = spawn(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: toolEnv(), windowsHide: true })
     procs.set(job.id, p)
     let tail = ''
     const handle = (chunk: Buffer) => {

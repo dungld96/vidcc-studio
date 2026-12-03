@@ -2,6 +2,7 @@
 """Render a channel-styled YouTube thumbnail from a small JSON spec.
 
   python make.py <spec.json> [--out thumbnail.jpg] [--style ../style.json]
+  python make.py <spec.json> --background ai.png --out thumbnail_ai_1.jpg
 
 Spec (paths relative to the spec file; boxes are fractions of the source image):
   {
@@ -19,6 +20,11 @@ The subject is zoomed to fill its zone, kept bright and warm, while the rest of 
 darkened, desaturated and tinted by the mood (warm/cool and light/dark contrast). Text is
 placed from real ink boxes, shrinks instead of colliding, and never enters YouTube's duration
 corner. Writes the JPEG (under the size limit) and <out>.layout.json for check.py.
+
+--background: the picture was made elsewhere (an image-generation AI, from prompt.py's
+prompt, which asks for the subject inside AI_BOXES). It is cover-fitted as is, and the same
+legibility shade, cut line, text and brand mark are drawn on top, so the result is still
+in the channel's style and goes through check.py like any other thumbnail.
 """
 from __future__ import annotations
 
@@ -66,6 +72,24 @@ def font(role: str, size: int) -> ImageFont.FreeTypeFont:
 def rgb(h: str) -> tuple[int, int, int]:
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+# Where prompt.py asks an image AI to put the subject (fractions of the frame); make.py
+# --background reports these to check.py. Opposite the text, as in the photo layouts.
+AI_BOXES = {
+    "left": {"subject": [0.52, 0.05, 0.95, 0.95]},
+    "right": {"subject": [0.05, 0.05, 0.48, 0.95]},
+    "center": {"subject": [0.25, 0.04, 0.75, 0.60]},
+    "split": {"subject": [0.05, 0.05, 0.44, 0.95], "context": [0.58, 0.20, 0.95, 0.95]},
+}
+SPLIT_CUT = (0.52, 0.44)  # x of the split diagonal at the top and at the bottom
+
+
+def cover(img: Image.Image, W: int, H: int) -> np.ndarray:
+    s = max(W / img.width, H / img.height)
+    r = img.resize((int(img.width * s + 0.5), int(img.height * s + 0.5)), Image.LANCZOS)
+    x, y = (r.width - W) // 2, (r.height - H) // 2
+    return np.asarray(r.crop((x, y, x + W, y + H)).convert("RGB")).astype(np.float32)
 
 
 # ----------------------------------------------------------------------------- image
@@ -144,6 +168,7 @@ def main():
     ap.add_argument("spec")
     ap.add_argument("--out")
     ap.add_argument("--style", default=str(HERE.parent / "style.json"))
+    ap.add_argument("--background", help="full-frame picture made elsewhere (AI); text and brand go on top")
     a = ap.parse_args()
     spec_path = Path(a.spec).resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -153,10 +178,11 @@ def main():
     layout = spec.get("layout", "left")
     if layout not in ("left", "right", "center", "split"):
         sys.exit(f"unknown layout {layout}")
-    for k in ("image", "subject", "title"):
+    background = a.background or spec.get("background")
+    for k in (("title",) if background else ("image", "subject", "title")):
         if k not in spec:
             sys.exit(f"spec needs '{k}'")
-    if layout == "split" and not ("image2" in spec and "subject2" in spec):
+    if layout == "split" and not background and not ("image2" in spec and "subject2" in spec):
         sys.exit("split layout needs image2 and subject2")
     if layout == "center" and spec.get("hook"):
         sys.exit("the centre layout is title-only (the picture is the hook); use left/right/split for a hook line")
@@ -166,16 +192,23 @@ def main():
             sys.exit(f"unknown mood {m}; choose from {', '.join(G['moods'])}")
     out = Path(a.out).resolve() if a.out else spec_path.with_suffix(".jpg")
     out.parent.mkdir(parents=True, exist_ok=True)
-    img1 = (spec_path.parent / spec["image"]).resolve()
+    img1 = (spec_path.parent / spec["image"]).resolve() if spec.get("image") else None
 
     # ---- picture: subject zone opposite the text, spotlight + mood grade
     margin = int(W * R["safe_margin_ratio"] * 1.15)
     subjects = []
     context = []
-    if layout == "split":
+    cut = SPLIT_CUT
+    if background:
+        bg = Path(background)
+        bg = bg if bg.is_absolute() or bg.exists() else (spec_path.parent / bg)
+        pic = cover(Image.open(bg.resolve()).convert("RGB"), W, H)
+        px = lambda b: (b[0] * W, b[1] * H, b[2] * W, b[3] * H)  # noqa: E731
+        subjects = [px(AI_BOXES[layout]["subject"])]
+        context = [px(AI_BOXES[layout]["context"])] if "context" in AI_BOXES[layout] else []
+    elif layout == "split":
         # Story by juxtaposition: the subject panel (left) against a context panel (right) that
         # carries the text. A gold diagonal — the channel's "cut" — separates them.
-        cut = (0.52, 0.44)  # x of the diagonal at the top and at the bottom
         left, b1 = render_panel(img1, spec["subject"], mood, (W * 0.02, H * 0.04, W * 0.46, H * 0.96), W, H, G)
         right, b2 = render_panel((spec_path.parent / spec["image2"]).resolve(), spec["subject2"],
                                  spec.get("mood2", mood), (W * 0.50, H * 0.04, W * 0.98, H * 0.96), W, H, G)
@@ -290,7 +323,7 @@ def main():
             break
         q -= 4
     out.write_bytes(buf.getvalue())
-    info = {"spec": str(spec_path), "layout": layout, "mood": mood, "quality": q, "canvas": [W, H],
+    info = {"spec": str(spec_path), "background": str(background) if background else None, "layout": layout, "mood": mood, "quality": q, "canvas": [W, H],
             "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
             "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes}
     out.with_suffix(".layout.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot
+  AudioConfig, CheckResult, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot, ThumbImport, ThumbPrompt
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -57,6 +57,11 @@ const api = {
   cancelTools: (id: string) => inv<void>('tools:cancel', id),
   upload: (id: string, files: string[]) => inv<string[]>('deliver:upload', id, files),
   openPath: (id: string, rel: string) => inv<string>('shell:openPath', id, rel),
+  thumb: {
+    prompt: (id: string, thumb: string) => inv<ThumbPrompt>('thumb:prompt', id, thumb),
+    importAi: (id: string, thumb: string) => inv<ThumbImport | null>('thumb:importAi', id, thumb),
+    setMain: (id: string, thumb: string) => inv<void>('thumb:setMain', id, thumb)
+  },
   showItem: (id: string, rel: string) => inv<void>('shell:showItem', id, rel),
   openExternal: (url: string) => inv<void>('shell:openExternal', url),
   onPush: (cb: (ev: PushEvent) => void) => {

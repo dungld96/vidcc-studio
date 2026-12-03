@@ -130,6 +130,7 @@ Thumbnail của kênh được làm bằng một **skill của Claude Code**, đ
 - **Ít chữ, một thông điệp:** 1 dòng hook + tiêu đề lớn, tổng ≤ 15 ký tự.
 - **Bố cục:** chữ trái, chữ phải, **đối lập** (hai ảnh ngăn bằng nhát cắt vàng, kể chuyện bằng hình), **giữa** (chỉ tiêu đề, hình ảnh chính là câu hook).
 - `style.json`: toàn bộ nhận diện 時代の断面. Đổi phong cách kênh = sửa file này.
+- `scripts/prompt.py`: viết prompt + ảnh tham chiếu để tạo lại *hình* thumbnail bằng AI tạo ảnh khác (nút "Tạo lại bằng AI khác…" ở tab Bàn giao). Ảnh mang về được `make.py --background` chèn chữ, tên kênh đúng phong cách rồi qua `check.py`. Thumbnail của Claude vẫn là mặc định.
 - `scripts/check.py`: chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) + quy tắc kênh: chủ thể đủ lớn và sáng hơn nền, chữ không che chủ thể, không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, số chữ. Xuất ảnh xem trước ở các cỡ YouTube và bản "nheo mắt".
 - `SKILL.md`: quy trình chọn ảnh/khung chủ thể/bố cục/tông, viết hook, 2–3 phương án cho *Test & Compare*, quy định nội dung của YouTube. Ví dụ trong `examples/`.
 

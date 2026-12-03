@@ -57,7 +57,8 @@ never hand-edit images or restyle in code.
    In the squint view the subject and the title must be the first two things you see. If the
    eye lands on background or on the hook first, change the spec.
 10. **Deliver** the best as `output/thumbnail.jpg`, keep the others as `output/thumbnail_B.jpg` …,
-    and state in one line what each variant tests and why A is first.
+    and state in one line what each variant tests and why A is first. Give every delivered spec
+    its `ai` block (below) so the human can re-make the picture elsewhere if they want to.
 
 ## Spec
 
@@ -77,6 +78,23 @@ never hand-edit images or restyle in code.
 ```
 Paths are relative to the spec file. `image2`, `subject2`, `mood2` are for `split` only.
 More: `examples/`.
+
+`ai` (English, factual, one line each) names what the photos show, for `prompt.py`:
+```json
+"ai": {"subject": "Admiral Tōgō Heihachirō in 1905, naval uniform with medals",
+       "context": "the angry crowd of the Hibiya riot, Tokyo, September 1905",
+       "scene": "the victorious admiral against the furious crowd his victory left behind"}
+```
+
+## Re-making the picture with another AI (optional, human's choice)
+
+Your thumbnail stays the default. If the human wants a more striking picture, the app runs
+`scripts/prompt.py <spec> --thumb output/thumbnail.jpg` → `output/thumbnail_prompt/`
+(`prompt.txt` without text, `prompt_with_text.txt`, reference images to attach; the channel's
+painting style and things to avoid are in `style.json` → `ai`). The picture that comes back goes
+through `make.py <spec> --background <picture> --out output/thumbnail_ai_N.jpg` and `check.py`,
+so text, brand and YouTube rules stay the channel's. Don't do this unprompted; don't regenerate
+your own thumbnail when the human brings one back.
 
 ## YouTube rules (hard)
 

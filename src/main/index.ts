@@ -2,12 +2,13 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { AudioConfig, ChannelClipRef, NewProjectInput, ProjectMeta, Settings, Shot, StockKind } from '@shared/types'
+import type { AudioConfig, ChannelClipRef, NewProjectInput, ProjectMeta, Settings, Shot, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
 import { runChecks, setupToolkit } from './env'
 import * as google from './google'
 import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
+import { importAiThumb, setMainThumb, thumbPrompt } from './thumbs'
 import {
   answerApproval, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
   setAssetStatus, revertEnhanced, snapshot, unwatchAll, watchProject, writeJson, importExtraInput,
@@ -242,6 +243,18 @@ function registerIpc() {
       return `work/review/still_${t.toFixed(1)}.jpg`
     }
     return false
+  })
+  h('thumb:prompt', (id: string, thumb: string) => thumbPrompt(id, thumb))
+  h('thumb:importAi', async (id: string, thumb: string): Promise<ThumbImport | null> => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })
+    if (!r.filePaths[0]) return null
+    const res = await importAiThumb(id, thumb, r.filePaths[0])
+    if (res.file) agent.notifyAgent(id, `Người dùng đã đưa vào một ảnh tạo bằng AI khác; app đã chèn chữ theo spec của ${thumb} thành ${res.file} (check.py: ${res.ok ? 'đạt' : 'chưa đạt'}). Không cần làm lại thumbnail.`)
+    return res
+  })
+  h('thumb:setMain', (id: string, thumb: string) => {
+    setMainThumb(id, thumb)
+    agent.notifyAgent(id, `Người dùng đã chọn ${thumb} làm output/thumbnail.jpg (bản cũ giữ ở output/thumbnail_A.jpg).`)
   })
   h('tools:cancel', (id: string) => cancelJobs(id))
 

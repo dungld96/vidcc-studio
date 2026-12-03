@@ -140,7 +140,7 @@ export interface FeedEvent {
 
 export interface JobInfo {
   id: string
-  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup' | 'music' | 'mix' | 'enhance'
+  kind: 'render' | 'plan' | 'assemble' | 'still' | 'upload' | 'download' | 'setup' | 'music' | 'mix' | 'enhance' | 'thumbnail'
   label: string
   status: 'running' | 'done' | 'failed'
   progress?: number
@@ -180,6 +180,19 @@ export interface AudioConfig {
 export const AUDIO_DEFAULTS: AudioConfig = {
   music: true, source: 'generated', file: null, mood: 'somber', level_db: -10, duck_db: 8,
   chapter_accents: true, target_lufs: -14
+}
+
+/** output/thumbnail_prompt/ written by skills/yt-thumbnail/scripts/prompt.py */
+export interface ThumbPrompt {
+  prompt: string           // picture only; text + brand are added back by make.py --background
+  withText: string         // asks the image AI to write the Japanese text itself
+  attach: string[]         // output/thumbnail_prompt/<file>, attach in this order
+  source: string           // the thumbnail (output/...) whose spec was used
+}
+export interface ThumbImport {
+  file: string | null      // output/thumbnail_ai_<n>.jpg
+  ok: boolean              // passed check.py (no hard failure)
+  report: string[]         // check.py lines (✓ / ✗ / !)
 }
 
 export interface CheckResult {

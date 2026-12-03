@@ -37,6 +37,11 @@
       "neutral": { "shadow": "#221A12", "highlight": "#E6D2B0", "use": "explainers, overviews (sepia)" }
     }
   },
+  "ai": {
+    "_comment": "Used by scripts/prompt.py when the human wants to re-make the picture with an image-generation AI. Text and brand are always added afterwards by make.py --background.",
+    "style": "cinematic historical oil painting, dramatic chiaroscuro lighting, rich but restrained colour, painterly yet detailed, the look of a museum-quality history painting; clearly a painting, never a fake photograph",
+    "avoid": ["any text, letters, numbers, logos, signatures or watermarks", "modern objects, clothing or technology", "gore, wounds or dead bodies", "a fake-photograph look", "borders or frames"]
+  },
   "rules": {
     "hook_max_chars": 10,
     "title_max_chars": 6,

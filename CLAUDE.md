@@ -28,7 +28,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes.
 - Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its
-  `style.json`, and every thumbnail must pass its `check.py`.
+  `style.json`, and every thumbnail must pass its `check.py`. A picture from another image AI
+  enters only through `make.py --background` (text and brand are always ours).
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
 - Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing.

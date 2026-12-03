@@ -109,6 +109,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 
 ### 3.3 Thumbnail A/B và đa ngôn ngữ `[ ]`
 - [x] 2–3 phương án thumbnail để chọn / Test & Compare (skill `yt-thumbnail`: phong cách kênh cố định trong `style.json`, tự kiểm tra chuẩn YouTube)
+- [x] Tuỳ chọn tạo lại hình bằng AI tạo ảnh khác: prompt + ảnh tham chiếu (`prompt.py`), mang ảnh về để app chèn chữ/tên kênh (`make.py --background`) và kiểm tra (`check.py`); chọn bản dùng chính trong tab Bàn giao
 - [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
 - **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
 
