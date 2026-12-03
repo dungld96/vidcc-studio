@@ -2,7 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { AudioConfig, NewProjectInput, ProjectMeta, Settings, Shot } from '@shared/types'
+import type { AudioConfig, ChannelClipRef, NewProjectInput, ProjectMeta, Settings, Shot, StockKind } from '@shared/types'
+import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
 import { runChecks, setupToolkit } from './env'
 import * as google from './google'
@@ -21,6 +22,7 @@ protocol.registerSchemesAsPrivileged([
 
 const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg',
+  '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4', '.m4a': 'audio/mp4',
   '.wav': 'audio/wav', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.json': 'application/json', '.srt': 'text/plain; charset=utf-8'
 }
 
@@ -29,6 +31,11 @@ function handleProtocol(req: Request): Response {
   const u = new URL(req.url)
   const [, projectId, ...rest] = decodeURIComponent(u.pathname).split('/')
   let file: string
+  if (u.hostname === 'stock') {
+    const c = getStock(projectId)
+    if (!c || !existsSync(c.path)) return new Response('not found', { status: 404 })
+    return serveFile(c.path, req)
+  }
   try {
     if (u.hostname !== 'p' || !projectId) throw new Error('bad url')
     file = safeJoin(projectDir(projectId), rest.join('/'))
@@ -36,6 +43,10 @@ function handleProtocol(req: Request): Response {
     return new Response('forbidden', { status: 403 })
   }
   if (!existsSync(file)) return new Response('not found', { status: 404 })
+  return serveFile(file, req)
+}
+
+function serveFile(file: string, req: Request): Response {
   const size = statSync(file).size
   const type = MIME[extname(file).toLowerCase()] || 'application/octet-stream'
   const range = req.headers.get('range')
@@ -68,6 +79,11 @@ function createWindow() {
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
+function clipRef(id: string | null | undefined): ChannelClipRef | null {
+  const c = getStock(id)
+  return c ? { id: c.id, name: c.name, path: c.path } : null
+}
+
 // ------------------------------------------------------------------ project creation
 async function createProject(input: NewProjectInput): Promise<string> {
   const { id, dir } = createProjectDir(input.name)
@@ -81,7 +97,10 @@ async function createProject(input: NewProjectInput): Promise<string> {
     source = { kind: 'drive', folderId, url: input.source.url }
     if (input.deliverToSourceFolder) deliverTo = { kind: 'drive', folderId }
   }
-  const meta: ProjectMeta = { id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light }
+  const meta: ProjectMeta = {
+    id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
+    intro: clipRef(input.intro), outro: clipRef(input.outro)
+  }
   writeJson(join(dir, 'project.json'), meta)
   push({ kind: 'projects-changed' })
 
@@ -158,6 +177,19 @@ function registerIpc() {
   h('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     setAssetStatus(id, ids, status, reason))
   h('plan:save', (id: string, edits: Partial<Shot>[]) => savePlanEdits(id, edits))
+
+  h('stock:list', () => listStock())
+  h('stock:add', async (kind: StockKind) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] })
+    return r.filePaths[0] ? addStock(kind, r.filePaths[0]) : null
+  })
+  h('stock:rename', (clipId: string, name: string) => renameStock(clipId, name))
+  h('stock:remove', (clipId: string) => removeStock(clipId))
+  h('project:setClip', (id: string, kind: StockKind, clipId: string | null) => {
+    const dir = projectDir(id)
+    writeJson(join(dir, 'project.json'), { ...readMeta(dir), [kind]: clipRef(clipId) })
+    push({ kind: 'projects-changed' })
+  })
 
   h('audio:get', (id: string) => readAudioConfig(id))
   h('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))

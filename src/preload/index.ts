@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot
+  AudioConfig, CheckResult, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -41,6 +41,13 @@ const api = {
     inv<void>('assets:setStatus', id, ids, status, reason),
   savePlan: (id: string, edits: Partial<Shot>[]) => inv<void>('plan:save', id, edits),
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview', arg?: number) => inv<unknown>('tools:run', id, what, arg),
+  stock: {
+    list: () => inv<StockClip[]>('stock:list'),
+    add: (kind: StockKind) => inv<StockClip | null>('stock:add', kind),
+    rename: (clipId: string, name: string) => inv<void>('stock:rename', clipId, name),
+    remove: (clipId: string) => inv<void>('stock:remove', clipId)
+  },
+  setProjectClip: (id: string, kind: StockKind, clipId: string | null) => inv<void>('project:setClip', id, kind, clipId),
   audio: {
     get: (id: string) => inv<AudioConfig>('audio:get', id),
     save: (id: string, p: Partial<AudioConfig>) => inv<AudioConfig>('audio:save', id, p),

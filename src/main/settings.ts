@@ -17,6 +17,8 @@ export function defaultSettings(): Settings {
     googleClientId: '',
     googleClientSecret: '',
     renderJobs: 0,
+    defaultIntro: null,
+    defaultOutro: null,
     language: 'vi'
   }
 }

@@ -19,6 +19,23 @@ export interface ProjectState {
   updatedAt?: number
 }
 
+export type StockKind = 'intro' | 'outro'
+export interface StockClip {
+  id: string
+  kind: StockKind
+  name: string
+  path: string
+  size: number
+  addedAt: number
+  missing?: boolean
+}
+/** Intro/outro chosen for a project (copied into project.json; read by toolkit/assemble.py). */
+export interface ChannelClipRef {
+  id: string
+  name: string
+  path: string
+}
+
 export interface ProjectMeta {
   id: string
   name: string
@@ -27,6 +44,8 @@ export interface ProjectMeta {
   source: { kind: 'local'; path: string } | { kind: 'drive'; folderId: string; url: string }
   deliverTo?: { kind: 'drive'; folderId: string } | null
   light?: boolean       // also export output/final_light.mp4 (720p preview)
+  intro?: ChannelClipRef | null
+  outro?: ChannelClipRef | null
   model?: string
 }
 
@@ -137,6 +156,8 @@ export interface Settings {
   googleClientId: string
   googleClientSecret: string
   renderJobs: number
+  defaultIntro: string | null
+  defaultOutro: string | null
   language: string
 }
 
@@ -177,6 +198,8 @@ export interface NewProjectInput {
   source: { kind: 'local'; path: string } | { kind: 'drive'; url: string }
   deliverToSourceFolder: boolean
   light: boolean
+  intro: string | null   // StockClip id, null = none
+  outro: string | null
   autoStart: boolean
 }
 

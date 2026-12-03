@@ -112,6 +112,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 
 ## Working with the human's edits
 
+- Channel intro/outro are the human's choice (`project.json` → `intro` / `outro`, picked in the
+  app). `assemble.py` joins them automatically and shifts `output/chapters.txt`. Never add,
+  remove or change them; if none is set, mention it once in your delivery message.
+
 - The human edits shots in the app (swap asset, change label, lock). Shots with
   `"locked": true` are theirs: never change them; `plan.py` preserves them.
 - Chat messages may start with `[APPROVAL <id>] <choice> — <note>`: act on it.

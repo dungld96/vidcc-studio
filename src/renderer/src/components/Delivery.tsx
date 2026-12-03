@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ProjectSnapshot } from '@shared/types'
 import { api, errMsg, fileUrl, fmtBytes } from '../lib'
+import ClipPicker from './ClipPicker'
+import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
 
 export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
   const id = snap.summary.id
@@ -9,6 +11,12 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState('')
   const [links, setLinks] = useState<string[]>([])
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  const assemble = () => {
+    const warn = introOutroWarning(snap.summary.intro, snap.summary.outro, 'ghép video', () => api.runTool(id, 'assemble'))
+    if (warn) setConfirm(warn)
+    else api.runTool(id, 'assemble')
+  }
   const running = snap.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
   const descFile = snap.outputs.find((o) => o.name === 'description.txt')
 
@@ -35,8 +43,14 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
         <label className="check small" title="Bản 720p nén tối đa để xem trước / gửi duyệt. Áp dụng ở lần ghép tiếp theo.">
           <input type="checkbox" checked={!!snap.summary.light} onChange={(e) => api.project.updateMeta(id, { light: e.target.checked })} /> Kèm bản nhẹ (720p)
         </label>
-        <button disabled={running || snap.segments.length === 0} onClick={() => api.runTool(id, 'assemble')}>Ghép lại video hoàn chỉnh</button>
+        <button disabled={running || snap.segments.length === 0} onClick={assemble}>Ghép lại video hoàn chỉnh</button>
         <button className="ghost" onClick={() => api.openPath(id, 'output')}>Mở thư mục output</button>
+      </div>
+      <div className="card">
+        <strong>Intro / outro của kênh</strong>
+        <ClipPicker intro={snap.summary.intro?.id ?? null} outro={snap.summary.outro?.id ?? null}
+          onChange={(k, v) => api.setProjectClip(id, k, v)} />
+        <p className="small muted">Áp dụng ở lần ghép tiếp theo. Mốc thời gian các chương trong chapters.txt tự dời theo độ dài intro. Quản lý thư viện ở Cài đặt.</p>
       </div>
       {snap.outputs.length === 0 && <p className="muted">Chưa có file nào trong output/.</p>}
       <div className="files">
@@ -67,6 +81,7 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
           <pre className="desc">{desc}</pre>
         </div>
       )}
+      <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </div>
   )
 }

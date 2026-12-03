@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { CheckResult, Settings } from '@shared/types'
 import { api, errMsg } from '../lib'
+import StockLibrary from '../components/StockLibrary'
+
+// Intro/outro defaults are saved by StockLibrary itself; never overwrite them with this page's stale copy.
+const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, ...rest }: Settings) => (void _i, void _o, rest)
 
 export default function SettingsPage() {
   const [s, setS] = useState<Settings | null>(null)
@@ -19,11 +23,11 @@ export default function SettingsPage() {
 
   if (!s) return null
   const set = (p: Partial<Settings>) => setS({ ...s, ...p })
-  const save = async () => { await api.settings.save(s); setMsg('Đã lưu'); recheck(); setTimeout(() => setMsg(''), 2000) }
+  const save = async () => { await api.settings.save(withoutDefaults(s)); setMsg('Đã lưu'); recheck(); setTimeout(() => setMsg(''), 2000) }
   const install = async () => {
     setInstalling(true)
     setSetupLog('')
-    await api.settings.save(s)
+    await api.settings.save(withoutDefaults(s))
     const r = await api.setupToolkit()
     setSetupLog((l) => l + '\n' + (r.ok ? '✓ Hoàn tất' : '✗ Thất bại — xem log'))
     setInstalling(false)
@@ -85,6 +89,8 @@ export default function SettingsPage() {
         <label className="field inline"><span>Số tiến trình render (0 = tự động)</span><input type="number" min={0} max={16} value={s.renderJobs} onChange={(e) => set({ renderJobs: Number(e.target.value) })} /></label>
       </section>
 
+      <StockLibrary />
+
       <section className="card">
         <h2>Google Drive</h2>
         <p className="small muted">
@@ -99,7 +105,7 @@ export default function SettingsPage() {
             <><span className="ok">✓ Đã kết nối</span><button onClick={async () => { await api.google.disconnect(); recheck() }}>Ngắt kết nối</button></>
           ) : (
             <button disabled={!s.googleClientId} onClick={async () => {
-              try { await api.settings.save(s); await api.google.connect(); recheck() } catch (e) { setMsg(errMsg(e)) }
+              try { await api.settings.save(withoutDefaults(s)); await api.google.connect(); recheck() } catch (e) { setMsg(errMsg(e)) }
             }}>Kết nối Google Drive</button>
           )}
         </div>

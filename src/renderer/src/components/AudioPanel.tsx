@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AudioConfig, JobInfo, MusicMood, ProjectSnapshot } from '@shared/types'
 import { api, errMsg, fileUrl, fmtTime } from '../lib'
+import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
 
 const MOODS: [MusicMood, string, string][] = [
   ['somber', 'Trầm buồn', 'Rê thứ, chậm, chuông ngũ cung thưa. Hợp lịch sử, chiến tranh, mất mát.'],
@@ -15,6 +16,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
   const [preview, setPreview] = useState<{ src: string; start: number } | null>(null)
   const [start, setStart] = useState(0)
   const [err, setErr] = useState('')
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const running = jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
 
   useEffect(() => { api.audio.get(id).then(setCfg) }, [id])
@@ -92,7 +94,12 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
           </select>
           <button disabled={running || !snap.plan} onClick={listen}>▶ Nghe thử 75 giây</button>
           <div className="grow" />
-          <button className="primary" disabled={running || snap.segments.length === 0} onClick={() => run(() => api.runTool(id, 'assemble'))}>Áp dụng: ghép lại video</button>
+          <button className="primary" disabled={running || snap.segments.length === 0} onClick={() => {
+            const go = () => run(() => api.runTool(id, 'assemble'))
+            const warn = introOutroWarning(snap.summary.intro, snap.summary.outro, 'ghép video', go)
+            if (warn) setConfirm(warn)
+            else go()
+          }}>Áp dụng: ghép lại video</button>
         </div>
         {!snap.plan && <p className="small muted">Cần có danh sách cảnh (công đoạn Kế hoạch cảnh) để nhạc theo đúng thời điểm các chương.</p>}
         {preview && (
@@ -103,6 +110,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
         )}
       </div>
       <p className="small muted">Khi ghép video (tab Bàn giao hoặc nút trên), âm thanh luôn đi qua bước trộn: nhạc tự hạ khi có lời, toàn bộ chuẩn hoá về {cfg.target_lufs} LUFS theo mức YouTube. Phần hình không phải render lại.</p>
+      <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </div>
   )
 }

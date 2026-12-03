@@ -15,6 +15,7 @@
 | **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi** |
 | **Âm thanh** | Nhạc nền tự soạn theo tâm trạng (trầm buồn / căng thẳng / hy vọng / êm dịu) hoặc bài nhạc của bạn, chỉnh độ to, nghe thử, ghép lại |
 | **Xem trước** | Phát bản hoàn chỉnh, nhảy theo chương, xem từng đoạn đã render |
+| **Intro/Outro** | Thư viện intro/outro của kênh (Cài đặt), mỗi dự án tự chọn hoặc không dùng; cảnh báo khi chưa chọn |
 | **Bàn giao** | File đầu ra, ghép lại, tải lên Google Drive, copy mô tả YouTube |
 
 ## Cài đặt trên Windows
