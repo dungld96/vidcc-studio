@@ -92,6 +92,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    colourised; originals are kept and render.py uses the `enhanced` copy).
    Spot-check two or three results (Read `work/assets/enhanced/<id>.jpg`); if one
    looks artificial (waxy faces, invented texture), `enhance.py . revert <id>`.
+   Images still rated soft/blurry afterwards (`quality` in the manifest, no
+   `enhanced`) are degraded scans with no better copy: in prominent shots, prefer
+   another photo of the same subject.
 5. **plan** — Write `work/keywords.json` (most specific phrases first; labels only
    for people/events worth a name tag) and run `plan.py .`. Check the summary
    (distinct assets, max reuse ≤ 4). Spot-check with `render.py . --still <t> ...`

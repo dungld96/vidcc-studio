@@ -15,7 +15,7 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
   const [preview, setPreview] = useState<Asset | null>(null)
   const [original, setOriginal] = useState(false)
   const running = props.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
-  const blurry = props.assets.filter((a) => a.kind === 'image' && a.status !== 'rejected' && a.quality && a.quality !== 'ok' && !a.enhanced)
+  const blurry = props.assets.filter((a) => a.kind === 'image' && a.status !== 'rejected' && a.quality && a.quality !== 'ok' && !a.enhanced && !a.enhance_tried)
   const open = (a: Asset) => { setOriginal(false); setPreview(a) }
 
   const keys = useMemo(() => [...new Set(props.assets.flatMap((a) => a.keys))].sort(), [props.assets])
@@ -83,7 +83,7 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
               {preview.enhanced && preview.enhance && <div className="small">
                 ✨ Đã làm nét: {preview.enhance.from.join('×')} → {preview.enhance.to.join('×')} ({preview.enhance.methods.map((m) => METHOD[m]).join(' + ')})
               </div>}
-              {!preview.enhanced && preview.quality && preview.quality !== 'ok' && <div className="small warn-text">Ảnh này sẽ trông {preview.quality === 'blurry' ? 'mờ' : 'hơi mờ'} trên video 1080p.</div>}
+              {!preview.enhanced && preview.quality && preview.quality !== 'ok' && <div className="small warn-text">Ảnh này sẽ trông {preview.quality === 'blurry' ? 'mờ' : 'hơi mờ'} trên video 1080p.{preview.enhance_tried ? ' Không tìm được bản quét tốt hơn và ảnh đủ lớn nên không dùng AI (AI sẽ vẽ bịa chi tiết) — nên thay bằng ảnh khác nếu là cảnh quan trọng.' : ''}</div>}
               {preview.reason && <div className="small warn-text">Lý do loại: {preview.reason}</div>}
               <div className="row">
                 {preview.enhanced && <button className="ghost" onClick={() => setOriginal(!original)}>{original ? 'Xem bản làm nét' : 'Xem ảnh gốc'}</button>}

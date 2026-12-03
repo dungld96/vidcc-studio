@@ -10,7 +10,8 @@ Two steps, in this order:
      master/largest derivative, Wikimedia Commons original), find the asset's exact
      crop inside it (SIFT + RANSAC, so stereo-card halves and manual crops survive)
      and match its tone to the original.
-  2. AI sharpening, only if the image is still too small for the canvas:
+  2. AI sharpening, only if the image is still too small for the canvas (a large but
+     degraded scan is left flagged: the model would paint it, so replace it instead):
      Real-ESRGAN realesr-general-x4v3 (BSD-3, toolkit/models) run tiled through
      OpenCV DNN. Black-and-white stays black-and-white; there is no colourisation
      and no face model, so nothing is invented beyond sharper detail.
@@ -250,7 +251,9 @@ def match_tone(img, ref):
 
 
 def better_source(asset: dict, orig):
-    for url in source_candidates(asset):
+    """(image, url, unreachable): unreachable means the archive refused us this run."""
+    urls = source_candidates(asset)
+    for url in urls:
         data = _get(url)
         if not data or len(data) < 20000:
             continue
@@ -262,8 +265,10 @@ def better_source(asset: dict, orig):
             continue
         region = align_into(orig, big)
         if region is not None:
-            return match_tone(region, orig), url
-    return None, None
+            return match_tone(region, orig), url, False
+    hosts = {urllib.parse.urlparse(u).netloc for u in urls}
+    page = (asset.get("page") or "")
+    return None, None, bool(hosts & _BLOCKED) or ("loc.gov" in page and not urls and "www.loc.gov" in _BLOCKED)
 
 
 # --------------------------------------------------------------------------- 2. AI sharpening
@@ -301,8 +306,8 @@ def upscale4(img, tile: int = 160, pad: int = 10):
 
 
 def ai_sharpen(img, target: tuple[int, int], strength: float = 0.8, gray: bool = False):
-    """Upscale/sharpen to `target` (canvas pixels). Large but soft images are first
-    reduced to half the target so the model has real work to do at every pixel."""
+    """Upscale/sharpen to `target` (canvas pixels); inputs wider than half the target
+    are reduced first so the x4 model never works on more pixels than it needs."""
     import cv2
     import numpy as np
     h, w = img.shape[:2]
@@ -327,14 +332,17 @@ def enhance_image(orig, asset: dict | None = None, use_source: bool = True, use_
     info: dict = {"from": [w, h], "methods": []}
     img = orig
     if use_source and asset:
-        better, url = better_source(asset, orig)
+        better, url, unreachable = better_source(asset, orig)
+        info["source_unreachable"] = unreachable
         if better is not None:
             img, info["source_url"] = better, url
             info["methods"].append("source")
     ih, iw = img.shape[:2]
     target = target_size(iw, ih)
     need = target[0] / iw
-    if use_ai and (need > 1.25 or sharpness(gray_of(img)) < SOFT_SHARP):
+    # AI only where the image must be enlarged. On a large but degraded scan it paints
+    # waxy faces and invented texture; those stay flagged so a better photo can replace them.
+    if use_ai and need > 1.25:
         img = ai_sharpen(img, target, strength, gray=is_gray(orig))
         info["methods"].append("ai")
     elif iw > target[0]:
@@ -397,17 +405,23 @@ def main():
 
     ids = {s for s in a.ids.split(",") if s} | set(a.refs)
     todo = [x for x in images if x["id"] in ids] if ids else \
-        [x for x in (images if a.all else flagged) if x["status"] == "approved" or x["id"] in used]
+        [x for x in (images if a.all else flagged) if (x["status"] == "approved" or x["id"] in used)
+         and not x.get("enhanced") and not x.get("enhance_tried")]
     t0 = time.time()
     for i, x in enumerate(todo):
         orig = imread(p.abs(x["file"]))
         img, info = enhance_image(orig, x, not a.no_source, not a.no_ai, a.strength)
         if img is None:
-            print(f"skip    {x['id']} (nothing to improve)", flush=True)
+            if info.get("source_unreachable"):
+                print(f"later   {x['id']} (archive rate-limited us; run again later)", flush=True)
+            else:
+                x["enhance_tried"] = time.time()   # no better scan, too big for AI: replace if prominent
+                print(f"skip    {x['id']} (no better source; not enlarged, so no AI)", flush=True)
         else:
             dest = p.assets / "enhanced" / f"{x['id']}.jpg"
             imwrite(dest, img)
             x["enhanced"] = p.rel(dest)
+            x.pop("enhance_tried", None)
             info["at"] = time.time()
             x["enhance"] = info
             print(f"{'+'.join(info['methods']):9s} {x['id']} {info['from']} -> {info['to']}", flush=True)
