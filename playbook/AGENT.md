@@ -91,7 +91,8 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    otherwise AI-sharpens; black-and-white stays black-and-white, nothing is
    colourised; originals are kept and render.py uses the `enhanced` copy).
    Spot-check two or three results (Read `work/assets/enhanced/<id>.jpg`); if one
-   looks artificial (waxy faces, invented texture), `enhance.py . revert <id>`.
+   looks artificial (waxy faces, invented texture, warped lettering on documents
+   and printed text: always check those), `enhance.py . revert <id>`.
    Images still rated soft/blurry afterwards (`quality` in the manifest, no
    `enhanced`) are degraded scans with no better copy: in prominent shots, prefer
    another photo of the same subject.
