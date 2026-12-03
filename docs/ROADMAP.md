@@ -61,6 +61,11 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [x] Tab Âm thanh trong app: chọn, chỉnh độ to, nghe thử, ghép lại
 - **Xong khi:** bật/tắt nhạc nền theo dự án, âm lượng đều.
 
+### 1.7 Intro / outro của kênh `[x]`
+- [x] Thư viện intro/outro trong Cài đặt (thêm, đổi tên, xem thử, xoá, mặc định cho dự án mới)
+- [x] Mỗi dự án chọn hoặc không dùng; popup cảnh báo khi tạo dự án / ghép video mà chưa chọn
+- [x] Chuẩn hoá clip theo định dạng render, nối bằng stream copy, dời mốc chương theo độ dài intro
+
 ### 1.6 Đồ hoạ tạo thêm `[ ]`
 - [ ] Dòng thời gian, thẻ số liệu, bản đồ động (đường di chuyển, vùng lan rộng)
 - **Xong khi:** agent dùng được ít nhất 3 loại đồ hoạ mới thay cho ảnh trùng lặp.

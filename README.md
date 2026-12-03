@@ -85,12 +85,13 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
 
 ```
 <dự án>/
-  project.json                 tên, yêu cầu, nguồn
+  project.json                 tên, yêu cầu, nguồn, intro/outro đã chọn, bản nhẹ bật/tắt
   input/                       kịch bản, audio, srt
   work/research/queries.json   kế hoạch tìm tư liệu (agent viết)
   work/assets/manifest.json    thư viện tư liệu + trạng thái duyệt + nguồn/giấy phép
   work/structure.json          tiêu đề, chương (cue SRT), chủ đề mặc định từng chương
   work/keywords.json           cụm từ trong lời thoại → chủ đề tư liệu → chú thích tên
+  work/audio.json              nhạc nền: bật/tắt, tâm trạng hoặc file nhạc, độ to
   work/plan.json               danh sách cảnh (bạn sửa trong app; cảnh "locked" là của bạn)
   work/segments/               đoạn video đã render + mã băm nội dung (chỉ render lại đoạn đổi)
   output/                      final.mp4, final_light.mp4, thumbnail.jpg, description.txt, chapters.txt, report.md
