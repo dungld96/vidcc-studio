@@ -110,6 +110,19 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
+### 3.5 Nhiều kênh: hồ sơ kênh dùng chung một skill thumbnail `[ ]`
+Đã chốt hướng: **một skill `yt-thumbnail` dùng chung, mỗi kênh một hồ sơ** (không nhân bản skill).
+Hiện skill gắn cứng với 時代の断面 ở `style.json`, nội dung `SKILL.md`, mô-típ nhát cắt vàng,
+cách đếm chữ theo ký tự (chỉ đúng với tiếng Nhật) và danh sách font Nhật.
+- [ ] `skills/yt-thumbnail/styles/<channel>.json`: tên kênh, màu, font, cỡ chữ, tông cảm xúc, mô-típ
+      (bật/tắt nhát cắt), **ngôn ngữ** và cách đếm chữ (`chars` cho ja/zh, `words` cho vi/en: 2–5 từ),
+      cộng một đoạn mô tả ngắn: giọng văn hook, chủ đề nhạy cảm cần tránh
+- [ ] `make.py` / `check.py` nhận `"channel"` trong spec; font chọn theo ngôn ngữ (font tiếng Việt phải đủ dấu)
+- [ ] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, quy định YouTube); phần riêng đọc từ hồ sơ kênh
+- [ ] App: mỗi dự án chọn kênh khi tạo (như intro/outro); kênh mang theo intro/outro mặc định (1.7) và mẫu phong cách video (1.4)
+- [ ] Chuyển 時代の断面 thành hồ sơ đầu tiên; thumbnail đã làm cho kênh này phải ra giống hệt trước khi đổi
+- **Xong khi:** thêm một kênh mới (ví dụ kênh tiếng Việt) chỉ bằng một file hồ sơ, không sửa code, và thumbnail của kênh đó đạt `check.py`.
+
 ## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
 
 - [ ] Chế độ API key qua Claude Agent SDK (bắt buộc nếu phân phối cho người khác; không dùng đăng nhập Pro/Max của họ)
