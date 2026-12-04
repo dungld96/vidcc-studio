@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
-import { createReadStream, existsSync, statSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs'
+import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
+import { isSafeToOpen } from '@shared/types'
 import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
@@ -82,7 +83,13 @@ function createWindow() {
     ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'resources', 'icon.png') }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
   })
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
+  // Links open in the browser, web links only (file:, ms-*: and other schemes could start programs).
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' } })
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url === win.webContents.getURL()) return
+    e.preventDefault()   // the app window never leaves the app
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url)
+  })
   // Closing the window ends the app (Windows): confirm first while something is running (H3).
   win.on('close', (e) => { if (!shutdown.done) { e.preventDefault(); requestQuit(win) } })
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -391,7 +398,19 @@ function registerIpc() {
     return links
   })
 
-  h('shell:openPath', (id: string, rel: string) => shell.openPath(safeJoin(projectDir(id), rel || '.')))
+  // Opens folders and safe file types only; anything that could run (H6) is shown in its folder.
+  h('shell:openPath', async (id: string, rel: string): Promise<'opened' | 'shown'> => {
+    const dir = projectDir(id)
+    const full = safeJoin(dir, rel || '.')
+    const real = realpathSync(full)   // a link named x.mp4 may point at a program elsewhere
+    const inside = real === realpathSync(dir) || real.startsWith(realpathSync(dir) + sep)
+    if (inside && (statSync(real).isDirectory() || isSafeToOpen(real))) {
+      await shell.openPath(real)
+      return 'opened'
+    }
+    shell.showItemInFolder(full)
+    return 'shown'
+  })
   h('shell:showItem', (id: string, rel: string) => shell.showItemInFolder(safeJoin(projectDir(id), rel)))
   h('shell:openExternal', (url: string) => { if (/^https?:\/\//.test(url)) shell.openExternal(url) })
 }

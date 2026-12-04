@@ -242,6 +242,17 @@ export interface ThumbImport {
   report: string[]         // check.py lines (✓ / ✗ / !)
 }
 
+/** File types the app opens with their default program (H6). Anything else is only shown in
+ * its folder: .bat/.exe/.lnk/.html/... would *run*, and files in a project can come from the agent. */
+export const SAFE_OPEN_EXT = [
+  'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg',
+  'txt', 'md', 'srt', 'vtt', 'json', 'csv', 'log', 'pdf', 'docx', 'xlsx'
+]
+export function isSafeToOpen(name: string): boolean {
+  const m = /\.([^./\\]+)$/.exec(name)
+  return !!m && SAFE_OPEN_EXT.includes(m[1].toLowerCase())
+}
+
 export interface CheckResult {
   name: string
   ok: boolean

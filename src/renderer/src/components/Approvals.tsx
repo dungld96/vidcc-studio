@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Approval } from '@shared/types'
 import { api, errMsg, fileUrl } from '../lib'
+import { isSafeToOpen } from '@shared/types'
 
 export default function Approvals(props: { id: string; items: Approval[]; goAssets: () => void }) {
   const open = props.items.filter((a) => a.status === 'open')
@@ -34,9 +35,12 @@ function ApprovalCard({ id, a, goAssets }: { id: string; a: Approval; goAssets: 
       {a.detail && <p className="pre">{a.detail}</p>}
       {a.files.length > 0 && (
         <div className="thumbs">
-          {a.files.map((f) => /\.(jpe?g|png)$/i.test(f)
+          {a.files.map((f) => /\.(jpe?g|png|webp)$/i.test(f)
             ? <img key={f} src={fileUrl(id, f)} onClick={() => api.openPath(id, f)} />
-            : <button key={f} className="ghost small" onClick={() => api.openPath(id, f)}>{f}</button>)}
+            : isSafeToOpen(f)
+              ? <button key={f} className="ghost small" onClick={() => api.openPath(id, f)}>{f}</button>
+              : <button key={f} className="ghost small unsafe" title="Loại file này có thể chạy chương trình, nên app chỉ mở thư mục chứa nó, không mở file."
+                  onClick={() => api.openPath(id, f)}>⚠ {f} · chỉ mở thư mục</button>)}
         </div>
       )}
       {a.stage === 'review_assets' && <button className="ghost" onClick={goAssets}>Mở thư viện tư liệu để xem / loại ảnh →</button>}

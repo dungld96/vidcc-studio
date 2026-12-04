@@ -189,6 +189,9 @@ khác của người dùng. README ghi "Agent chỉ làm việc trong thư mục
    `Bash("$VIDCC_PY" *)`, `Bash(ls *)` … thay vì `Bash` trơn.
 
 ### H6. Nút mở "file" trong phê duyệt có thể chạy file thực thi do agent tạo
+> **Đã sửa.** `shell:openPath` chỉ mở thư mục và loại file an toàn (`SAFE_OPEN_EXT`: ảnh, video, âm thanh, văn bản,
+> pdf/docx/xlsx), xét theo đường dẫn thật sau symlink và phải nằm trong dự án; còn lại chỉ hiện trong thư mục. Thẻ duyệt gắn
+> ⚠ "chỉ mở thư mục" cho file lạ. Link ngoài chỉ `http(s)`; cửa sổ app không bị điều hướng sang trang khác.
 `Approvals.tsx:32-33` gọi `api.openPath(id, f)` với `f` lấy từ `approvals.json` (agent ghi). `shell.openPath` mở
 bằng trình mặc định, nên `.bat`, `.cmd`, `.exe`, `.lnk`, `.hta`, `.html` sẽ **chạy**. Kết hợp với H5, một trang web
 độc hại có thể khiến người dùng tự chạy mã chỉ bằng một cú bấm "duyệt".

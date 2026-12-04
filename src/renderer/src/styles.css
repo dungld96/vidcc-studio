@@ -188,3 +188,5 @@ select.unset { border-color: #6a5420; color: var(--muted); }
 .ai-thumb .report { margin: 6px 0; padding-left: 16px; max-height: 180px; overflow: auto; }
 
 .orphans .row { margin-top: 6px; gap: 8px; } .orphans img.mini { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; }
+
+button.unsafe { border-color: #6a5420; color: var(--warn); }

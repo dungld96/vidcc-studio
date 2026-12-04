@@ -59,7 +59,7 @@ const api = {
   },
   cancelTools: (id: string) => inv<void>('tools:cancel', id),
   upload: (id: string, files: string[]) => inv<string[]>('deliver:upload', id, files),
-  openPath: (id: string, rel: string) => inv<string>('shell:openPath', id, rel),
+  openPath: (id: string, rel: string) => inv<'opened' | 'shown'>('shell:openPath', id, rel),
   thumb: {
     prompt: (id: string, thumb: string) => inv<ThumbPrompt>('thumb:prompt', id, thumb),
     importAi: (id: string, thumb: string) => inv<ThumbImport | null>('thumb:importAi', id, thumb),
