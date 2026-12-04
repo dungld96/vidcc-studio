@@ -7,11 +7,12 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } f
 import { join } from 'node:path'
 import type { AgentStatus, FeedEvent } from '@shared/types'
 import { push } from './bus'
-import { descendants, killPids, spawnTree } from './proctree'
+import { commandLine, descendants, killPids, spawnTree } from './proctree'
 import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
-import { projectDir, readJson, readMeta, writeJson } from './projects'
+import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
+import { pidAlive } from './locks'
 
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite']
 
@@ -29,11 +30,20 @@ interface Session {
   closing: boolean
   /** --resume found no such session (folder moved, cleaned up after ~30 days, other machine). */
   resumeLost: boolean
+  /** A turn is running (from its system/init to its result). */
+  inTurn: boolean
+  /** The app is quitting: what .vidcc/agent_run.json says now is what the next start resumes. */
+  quitting: boolean
 }
 
 interface Pending { text: string; app: boolean; retried: boolean }
 
 const sessions = new Map<string, Session>()
+
+/** A Claude Code process is running for the project (whatever its turn is doing). */
+export function agentAlive(id: string): boolean {
+  return !!sessions.get(id)?.proc
+}
 
 export function agentStatus(id: string): AgentStatus {
   return sessions.get(id)?.status ?? 'stopped'
@@ -101,7 +111,10 @@ function ensureProcess(id: string): Session {
   const dir = projectDir(id)
   const saved = readJson<{ sessionId?: string; started?: boolean }>(join(dir, '.vidcc', 'session.json'), {})
   if (!s) {
-    s = { proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true, unconfirmed: [], closing: false, resumeLost: false }
+    s = {
+      proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true,
+      unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false
+    }
     sessions.set(id, s)
   }
   const resume = !!saved.started
@@ -113,6 +126,8 @@ function ensureProcess(id: string): Session {
     cwd: dir, env: toolEnv(), windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
   })
   s.proc = proc
+  s.inTurn = false
+  saveRun(id, s)
   s.buf = ''
   s.stderr = ''
   proc.stdout!.setEncoding('utf-8')
@@ -142,8 +157,12 @@ function ensureProcess(id: string): Session {
     if (s!.proc !== proc) return // already handled by 'error'
     const err = s!.stderr.trim()
     s!.proc = null
+    if (s!.quitting) return // agent_run.json keeps the cut-short turn for the next start (0.2)
+    s!.inTurn = false
     const lost = s!.unconfirmed
     s!.unconfirmed = []
+    saveRun(id, s!) // re-sent messages below queue themselves again
+    settleStages(id)
     const wanted = s!.closing
     s!.closing = false
     if (s!.resumeLost || /No conversation found with session ID/i.test(err)) {
@@ -255,6 +274,7 @@ export function sendMessage(id: string, text: string, opts: { silent?: boolean; 
   if (!opts.silent) record(id, { type: 'user', text })
   // Queued even if this write fails: the process is about to close and 'close' re-sends it.
   s.unconfirmed.push({ text, app: !!opts.app, retried: !!opts.retried })
+  saveRun(id, s)
   write(s, { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: s.sessionId })
   if (s.status !== 'working') setStatus(id, s, 'working')
 }
@@ -269,7 +289,7 @@ export function interrupt(id: string): void {
 /** "Tắt agent" / quitting: end the turn cleanly (interrupt, so Claude Code saves the session),
  * close its input, give it 5 s, then stop it and everything it started (Bash commands such as
  * a render.py it is running). Resolves when all of it is gone. */
-export async function stop(id: string, graceMs = 5000): Promise<void> {
+export async function stop(id: string, graceMs = 5000, quitting = false): Promise<void> {
   if (waiting(id).length) {
     rmSync(waitFile(id), { force: true })
     const dir = projectDir(id)
@@ -281,6 +301,7 @@ export async function stop(id: string, graceMs = 5000): Promise<void> {
   if (!s?.proc) return
   const p = s.proc
   s.closing = true
+  s.quitting = quitting
   const tree = p.pid ? [p.pid, ...descendants(p.pid)] : []
   if (s.status === 'working' || s.status === 'starting') {
     write(s, { type: 'control_request', request_id: `stop_${Date.now()}`, request: { subtype: 'interrupt' } })
@@ -291,8 +312,70 @@ export async function stop(id: string, graceMs = 5000): Promise<void> {
   await killPids(tree, p.pid)
 }
 
+/** Quitting the app: every agent stops, and a turn cut short is resumed at the next start (0.2). */
 export function stopAll(): Promise<void> {
-  return Promise.all([...sessions.keys()].map((id) => stop(id))).then(() => undefined)
+  return Promise.all([...sessions.keys()].map((id) => stop(id, 5000, true))).then(() => undefined)
+}
+
+// ------------------------------------------------------------------ resuming after a restart (0.2)
+// .vidcc/agent_run.json: whether a turn was running and which of the human's messages no turn
+// had picked up yet, kept current while the agent runs. Quitting leaves it as it was; a crash
+// leaves it as it was by itself. At the next start such a project resumes on its own.
+interface RunFile { inTurn: boolean; queued: string[]; pid?: number; sessionId?: string; at?: number }
+const runFile = (id: string) => join(projectDir(id), '.vidcc', 'agent_run.json')
+
+function saveRun(id: string, s: Session): void {
+  if (s.quitting) return
+  try {
+    writeJson(runFile(id), {
+      inTurn: s.inTurn, queued: s.unconfirmed.filter((m) => !m.app).map((m) => m.text),
+      pid: s.proc?.pid, sessionId: s.sessionId, at: Date.now()
+    } satisfies RunFile)
+  } catch { /* project folder gone */ }
+}
+
+/** A Claude Code of this project still running from before the restart (it outlived a crash):
+ * stopped with everything it started, so two never work on one session. The pid is only trusted
+ * when that process's command line names our session id (pids are reused). */
+async function stopOrphan(r: RunFile): Promise<boolean> {
+  if (!r.pid || !r.sessionId || !pidAlive(r.pid)) return false
+  if (!(commandLine(r.pid) ?? '').includes(r.sessionId)) return false
+  await killPids([r.pid, ...descendants(r.pid)], process.platform === 'win32' ? undefined : r.pid)
+  return true
+}
+
+/** At app start: stop what a crash left running and continue every turn that was cut short. */
+export async function resumeInterrupted(ids: string[]): Promise<string[]> {
+  const resumed: string[] = []
+  for (const id of ids) {
+    let r: RunFile | null
+    try { r = readJson<RunFile | null>(runFile(id), null) } catch { continue }
+    if (!r || sessions.get(id)?.proc) continue
+    const orphan = await stopOrphan(r).catch(() => false)
+    const queued = (r.queued ?? []).filter((t) => typeof t === 'string' && t.trim())
+    if (!r.inTurn && !queued.length) continue
+    writeJson(runFile(id), { ...r, inTurn: false, queued: [] }) // taken: sendMessage records what it sends
+    settleStages(id)
+    const started = !!readJson<{ started?: boolean }>(join(projectDir(id), '.vidcc', 'session.json'), {}).started
+    record(id, {
+      type: 'app',
+      text: `App đã đóng khi agent đang làm dở${orphan ? ' (đã dừng phiên Claude Code cũ còn chạy sót)' : ''}. Đang mở lại phiên để agent làm tiếp từ chỗ dừng.`
+    })
+    if (started) sendMessage(id, resumePrompt(queued), { silent: true })
+    else for (const t of queued) sendMessage(id, t, { silent: true }) // no turn ever started: send what was asked
+    resumed.push(id)
+  }
+  return resumed
+}
+
+export function resumePrompt(queued: string[]): string {
+  return [
+    'App VidCC đã đóng (người dùng thoát app hoặc app gặp sự cố) khi bạn đang làm dở lượt trước, nên lượt đó bị ngắt giữa chừng.',
+    'Mọi lệnh đang chạy lúc đó, kể cả lệnh chạy nền, đã dừng.',
+    'Làm tiếp từ chỗ dừng: đọc lại .vidcc/state.json (công đoạn "interrupted" là bị ngắt giữa chừng) và các file trong work/, output/ để biết đã xong tới đâu,',
+    'rồi chạy lại bước đang dở. render.py, assemble.py và fetch_assets.py tự bỏ qua phần đã xong và tự dọn file dở dang. Không làm lại phần đã xong.',
+    ...(queued.length ? ['', 'Tin nhắn người dùng gửi trước khi app đóng mà bạn chưa nhận được:', ...queued] : [])
+  ].join('\n')
 }
 
 /** Agents that are in the middle of something, for the quit confirmation. */
@@ -376,6 +459,8 @@ function handleLine(id: string, s: Session, line: string) {
     case 'system':
       if (m.subtype === 'init') {
         s.unconfirmed.shift() // a turn started: the oldest queued message reached Claude Code
+        s.inTurn = true
+        saveRun(id, s)
         writeJson(join(projectDir(id), '.vidcc', 'session.json'), { sessionId: s.sessionId, started: true })
         setStatus(id, s, 'working')
         record(id, { type: 'system', text: `Phiên Claude Code sẵn sàng · ${m.model ?? ''}`, data: { session: m.session_id } })
@@ -411,6 +496,8 @@ function handleLine(id: string, s: Session, line: string) {
         break
       }
       s.unconfirmed = [] // the turn ended: everything queued before it was read
+      s.inTurn = false
+      saveRun(id, s)
       const cost = typeof m.total_cost_usd === 'number' ? ` · ~$${m.total_cost_usd.toFixed(2)} (ước tính)` : ''
       const dur = m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ''
       record(id, {

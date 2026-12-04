@@ -36,7 +36,7 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
       )}
       <div className="cards">
         {projects?.map((p) => {
-          const running = STAGES.find((s) => p.state.stages[s]?.status === 'running' || p.state.stages[s]?.status === 'waiting')
+          const running = STAGES.find((s) => ['running', 'waiting', 'interrupted'].includes(p.state.stages[s]?.status ?? ''))
           return (
             <button key={p.id} className="card project-card" onClick={() => props.open(p.id)}>
               <div className="row">

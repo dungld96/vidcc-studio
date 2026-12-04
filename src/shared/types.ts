@@ -3,7 +3,9 @@
 
 export const STAGES = ['ingest', 'analyze', 'research', 'review_assets', 'plan', 'render', 'qa', 'deliver'] as const
 export type StageName = (typeof STAGES)[number]
-export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped'
+/** 'interrupted' is set by the app only: the stage was 'running' when everything working on the
+ * project stopped (app closed or crashed, agent stopped); whoever resumes it sets 'running' again. */
+export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'interrupted'
 
 export interface StageState {
   status: StageStatus

@@ -14,10 +14,14 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Render multiprocessing (spawn) trên Windows
 - **Xong khi:** tạo dự án → video hoàn chỉnh trên máy Windows sạch, theo đúng README.
 
-### 0.2 Khôi phục sau sự cố `[ ]`
-- [ ] Mở lại app sau crash: agent `--resume`, công đoạn đang `running` được đánh dấu lại đúng
-- [ ] Render dở dang tiếp tục từ đoạn chưa xong (đã có cache theo đoạn; cần dọn `.part.mp4`)
-- [ ] Tải tư liệu dở dang tiếp tục (đã có `done_queries`; kiểm tra file hỏng)
+### 0.2 Khôi phục sau sự cố `[~]`
+- [x] Mở lại app sau crash: agent `--resume`, công đoạn đang `running` được đánh dấu lại đúng
+      (`.vidcc/agent_run.json`; lượt bị ngắt tự làm tiếp; tiến trình sót lại của lần chạy trước bị dừng; công đoạn thành "Bị ngắt")
+- [x] Render dở dang tiếp tục từ đoạn chưa xong (đã có cache theo đoạn; cần dọn `.part.mp4`)
+      (ai giữ khoá `render` thì dọn file dở; đoạn thiếu `.json` render lại; `mix.m4a` ghi nguyên tử; fsync trước khi đổi tên)
+- [x] Tải tư liệu dở dang tiếp tục (đã có `done_queries`; kiểm tra file hỏng)
+      (ảnh ghi nguyên tử; ảnh thiếu/hỏng bị bỏ và truy vấn của nó chạy lại; ảnh người dùng đã duyệt chỉ cảnh báo)
+- [ ] Chạy thử trên Windows với agent thật: tắt app / tắt máy giữa từng công đoạn rồi mở lại
 - **Xong khi:** tắt app giữa mỗi công đoạn rồi mở lại, việc tiếp tục mà không làm lại phần đã xong.
 
 ### 0.3 Hạn mức và chi phí `[ ]`

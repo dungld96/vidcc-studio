@@ -60,6 +60,12 @@ Report every stage change — this is what the human watches:
 
 Toolkit scripts update their own stage progress (research, plan, render, deliver).
 
+A stage the app shows as `interrupted` was `running` when the app closed, crashed or stopped
+you. When the app reopens it resumes your session with a message saying so: read the state and
+the files, then run the interrupted step again. `fetch_assets.py`, `render.py` and `assemble.py`
+skip what is already done and clear half-written files themselves (`fetch_assets.py` also fetches
+again any image whose file is missing or damaged), so re-running them is always safe.
+
 ## Reference workflow
 
 Adapt it to the brief; skip, reorder or repeat steps when that serves the result.

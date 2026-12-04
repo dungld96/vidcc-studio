@@ -69,7 +69,7 @@ pre.inline { display: inline; }
 
 .stagebar { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
 .stagebar span { height: 6px; border-radius: 3px; background: #2b3038; }
-.seg-running { background: var(--blue) !important; } .seg-done { background: var(--ok) !important; } .seg-waiting { background: var(--warn) !important; } .seg-failed { background: var(--bad) !important; } .seg-skipped { background: #444 !important; }
+.seg-running { background: var(--blue) !important; } .seg-done { background: var(--ok) !important; } .seg-waiting { background: var(--warn) !important; } .seg-failed { background: var(--bad) !important; } .seg-skipped { background: #444 !important; } .seg-interrupted { background: #8a5a2b !important; }
 
 .project { display: flex; flex-direction: column; height: 100%; padding: 14px 20px 0; }
 .project-head { display: flex; align-items: center; gap: 10px; }
@@ -82,6 +82,7 @@ pre.inline { display: inline; }
 .stage-msg { font-size: 11px; color: var(--muted); margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .st-running { border-color: #2e4f7d; } .st-running .num { background: var(--blue); color: #0b1424; }
 .st-done .num { background: var(--ok); color: #0b1f14; } .st-waiting { border-color: #7a6020; } .st-waiting .num { background: var(--warn); color: #241a05; }
+.st-interrupted { border-color: #6b4a26; } .st-interrupted .num { background: #8a5a2b; color: #1f1408; }
 .st-failed { border-color: #6b2f2c; } .st-failed .num { background: var(--bad); }
 .bar { height: 4px; background: #2b3038; border-radius: 2px; overflow: hidden; margin-top: 5px; } .bar i { display: block; height: 100%; background: var(--blue); }
 .bar.small { width: 140px; margin: 0; }

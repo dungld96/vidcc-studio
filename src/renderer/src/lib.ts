@@ -19,7 +19,8 @@ export const STATUS_LABEL: Record<StageStatus, string> = {
   waiting: 'Chờ bạn',
   done: 'Xong',
   failed: 'Lỗi',
-  skipped: 'Bỏ qua'
+  skipped: 'Bỏ qua',
+  interrupted: 'Bị ngắt'
 }
 
 /** URL for a file inside a project, served by the main process with Range support. */

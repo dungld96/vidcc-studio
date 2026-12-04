@@ -48,6 +48,10 @@ npm run dist:win   # tạo bộ cài trong release/<version>/
 5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
 6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
 
+### Khi app bị tắt giữa chừng
+
+Thoát app, app gặp sự cố hay máy tắt đột ngột khi agent đang làm: mở lại app là agent tự làm tiếp lượt đang dở, công đoạn bị ngắt hiện **Bị ngắt** cho tới khi agent chạy lại nó. Phần đã xong được giữ: render tiếp từ đoạn chưa xong, tải tư liệu tiếp từ truy vấn chưa xong (ảnh tải dở hoặc hỏng được tải lại), file dở dang tự được dọn. Nếu bạn đã bấm **Tắt agent** trước khi thoát thì agent không tự chạy lại.
+
 ### Đầu vào cần có
 
 - Audio thuyết minh (`.mp3/.wav/.m4a`) và **phụ đề `.srt` khớp audio** (bản MVP lấy thời gian từ SRT).

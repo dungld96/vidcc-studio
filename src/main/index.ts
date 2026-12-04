@@ -10,17 +10,18 @@ import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitRea
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as google from './google'
-import { runToolkit, startAbortableJob, startJob, updateJob, busy, cancelJobs, cancelAllJobs, runningJobs } from './jobs'
+import { runToolkit, startAbortableJob, startJob, updateJob, busy, cancelJobs, cancelAllJobs, onJobEnd, runningJobs } from './jobs'
 import { alreadyThere, copyFiles, folderFiles } from './copy'
 import { stat } from 'node:fs/promises'
 import { importAiThumb, setMainThumb, thumbPrompt } from './thumbs'
 import {
   answerApproval, resolveOrphan, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
-  setAssetStatus, revertEnhanced, snapshot, unwatchAll, watchProject, writeJson,
+  setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, watchProject, writeJson,
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
-import { LockBusyError, lockInfo } from './locks'
+import { LockBusyError, liveLocks, lockInfo } from './locks'
+import { commandLine, descendants, killPids } from './proctree'
 import { getSettings, saveSettings } from './settings'
 
 protocol.registerSchemesAsPrivileged([
@@ -462,7 +463,35 @@ app.whenReady().then(() => {
   registerIpc()
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
+  onJobEnd(settleStages)
+  void recoverAfterRestart()
 })
+
+// ------------------------------------------------------------------ after a crash or a quit (0.2)
+// What the last run left: toolkit jobs it started that outlived it (a crash), stages still marked
+// 'running', and agent turns cut short. Those turns resume by themselves; nothing done is redone
+// (render, assemble and fetch_assets skip finished work and clear half-written files).
+async function recoverAfterRestart(): Promise<void> {
+  let ids: string[] = []
+  try { ids = listProjects().map((p) => p.id) } catch { return }
+  for (const id of ids) {
+    try { await stopOrphanJobs(projectDir(id)) } catch { /* keep going */ }
+  }
+  try { await agent.resumeInterrupted(ids) } catch (e) { console.error('resume failed', e) }
+  for (const id of ids) {
+    try { settleStages(id) } catch { /* project folder gone */ }
+  }
+}
+
+/** A lock held by the app before any job of this run started belongs to a job of the previous
+ * run that outlived it: stop it (and its workers) once its command line confirms it is ours. */
+async function stopOrphanJobs(dir: string): Promise<void> {
+  for (const info of Object.values(liveLocks(dir))) {
+    const pid = Number(info.pid)
+    if (info.owner !== 'app' || !(commandLine(pid) ?? '').includes(dir)) continue
+    await killPids([pid, ...descendants(pid)], process.platform === 'win32' ? undefined : pid)
+  }
+}
 
 // ------------------------------------------------------------------ quitting (H3)
 // Nothing may outlive the app: the agent (and the Bash commands it runs) and every toolkit job
@@ -484,7 +513,7 @@ function requestQuit(win?: BrowserWindow): void {
     const opts = {
       type: 'warning' as const, buttons: ['Thoát và dừng các việc này', 'Quay lại'], defaultId: 1, cancelId: 1, noLink: true,
       title: 'VidCC Studio', message: 'Đang có việc chạy',
-      detail: `${busy.join('\n')}\n\nThoát sẽ dừng các việc này. Mở lại app, phần đã xong được giữ (render tiếp từ đoạn chưa xong, agent tiếp tục phiên).`
+      detail: `${busy.join('\n')}\n\nThoát sẽ dừng các việc này. Mở lại app: phần đã xong được giữ, agent tự làm tiếp lượt đang dở (render tiếp từ đoạn chưa xong).`
     }
     const choice = win && !win.isDestroyed() ? dialog.showMessageBoxSync(win, opts) : dialog.showMessageBoxSync(opts)
     if (choice !== 0) return

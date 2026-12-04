@@ -57,6 +57,14 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (`startup_failure_reason: resume_target_not_found`: folder moved, cleaned up, other machine) starts a new
   session briefed from the project files, the brief and the recent chat (`recoveryPrompt` in `agent.ts`).
   A human message no turn picked up is re-sent once if Claude Code dies first.
+- After a quit or crash (0.2): `.vidcc/agent_run.json` (`inTurn`, queued human messages, pid, session id) is kept
+  current while the agent runs and left as it was by a quit (`stopAll`) or a crash. At start `recoverAfterRestart`
+  (`index.ts`) stops what outlived the last run (an app-owned lock holder, or a Claude Code whose command line names
+  our session id), resumes cut-short turns with `resumePrompt`, and `settleStages` turns `running` stages into
+  `interrupted` whenever nothing works on the project (no agent process, app job or live lock). A stop by hand
+  ("Tắt agent") does not resume. Half-written files are cleared by whoever takes the `render` lock (`clear_partials`
+  in `vidcc/common.py`, same pattern as `removePartials` in `jobs.ts`); `fetch_assets.py` drops broken images
+  (`check_library`) and reopens their queries; files are fsync'ed before the rename that makes them final.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

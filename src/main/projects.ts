@@ -10,8 +10,8 @@ import type {
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
-import { agentStatus } from './agent'
-import { jobsFor } from './jobs'
+import { agentAlive, agentStatus } from './agent'
+import { busy, jobsFor } from './jobs'
 import { liveLocks, withLock } from './locks'
 import { copyOne } from './copy'
 import { isChecking, onChecked, scheduleCheck } from './segcheck'
@@ -68,6 +68,35 @@ export function writeJson(file: string, data: unknown): void {
       sleepSync(25 * (i + 1))
     }
   }
+}
+
+/**
+ * 0.2: a stage left 'running' with nothing working on the project any more (app closed or
+ * crashed, agent stopped, an app job cancelled) becomes 'interrupted', so the board never shows
+ * work that is not happening. Only while nobody else can write state.json: no agent process, no
+ * app job and no live lock (an orphaned render from a crashed run still holds its lock).
+ */
+export function settleStages(id: string): void {
+  let dir: string
+  try { dir = projectDir(id) } catch { return }
+  if (agentAlive(id) || busy(id) || Object.keys(liveLocks(dir)).length) return
+  const file = join(dir, '.vidcc', 'state.json')
+  if (!existsSync(file)) return
+  let st: ProjectState
+  try { st = readJsonStrict<ProjectState>(file, { stages: {} }) } catch { return }
+  const now = Date.now() / 1000
+  let changed = false
+  for (const s of Object.values(st.stages ?? {})) {
+    if (s?.status !== 'running') continue
+    s.status = 'interrupted'
+    s.updatedAt = now
+    changed = true
+  }
+  if (!changed) return
+  st.updatedAt = now
+  writeJson(file, st)
+  push({ kind: 'project-changed', projectId: id, what: ['state'] })
+  push({ kind: 'projects-changed' })
 }
 
 const projectDirs = new Map<string, string>()

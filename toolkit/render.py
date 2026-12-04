@@ -32,7 +32,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (Project, emit, ffmpeg_bin, font, font_signature, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
+from vidcc.common import (Project, emit, ffmpeg_bin, font, font_signature, fsync_file, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
                           read_json, update_stage, write_json)
 
 W, H = 1920, 1080
@@ -539,6 +539,19 @@ def write_list(p, st: dict) -> None:
             f.write(f"file '{seg_file(x['hash'])}'\n")
 
 
+def drop_unfinished(p) -> int:
+    """A segment's .json is written after its .mp4 is in place: an .mp4 without one (or an empty
+    one) is what a run cut short at that moment leaves. Remove it so it is rendered again."""
+    gone = 0
+    for mp4 in p.segments.glob("seg_*.mp4"):
+        if mp4.name.endswith(".part.mp4"):
+            continue
+        if not mp4.with_suffix(".json").exists() or mp4.stat().st_size == 0:
+            mp4.unlink(missing_ok=True)
+            gone += 1
+    return gone
+
+
 def prune_segments(p, st: dict) -> int:
     """Once every segment is fresh: drop rendered files the plan no longer uses."""
     keep = {seg_file(x["hash"]) for x in st["segments"]}
@@ -573,6 +586,7 @@ def render_segment(job):
     proc.stdin.close()
     if proc.wait() != 0:
         raise RuntimeError(f"ffmpeg failed on segment {n}")
+    fsync_file(tmp)
     os.replace(tmp, out)
     write_json(out.with_suffix(".json"), {"hash": h, "a": a, "b": b, "frames": f1 - f0, "renderedAt": time.time()})
     return n
@@ -610,6 +624,8 @@ def main():
         return
     # One render/assemble at a time per project (app or agent); --check and --still only read.
     hold_lock(p, "render", wait=0)
+    if drop_unfinished(p):
+        print("removed segment file(s) left unfinished by an interrupted run; they render again", flush=True)
     plan, cfg = G["plan"], G["cfg"]
     for sh in plan["shots"]:   # M4: a clip shorter than its shot holds its last frame; say so
         if sh["kind"] == "clip" and sh.get("file") and p.abs(sh["file"]).exists():

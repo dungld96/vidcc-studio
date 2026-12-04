@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (audio_config, audio_duration, ffmpeg_bin, hold_lock, loudness, project_from_argv,  # noqa: E402
+from vidcc.common import (audio_config, audio_duration, ffmpeg_bin, hold_lock, loudness, project_from_argv, replace_file,  # noqa: E402
                           read_json, update_stage, write_json)
 
 
@@ -151,8 +151,10 @@ def main():
     j = json.loads(res[res.rindex("{"):res.rindex("}") + 1])
     ln = (f"loudnorm=I={tgt}:TP=-1.5:LRA=11:measured_I={j['input_i']}:measured_TP={j['input_tp']}:"
           f"measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true")
+    part = out_dir / "mix.part.m4a"   # replaced at once: a cut-short run never leaves half a mix.m4a
     subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-i", str(wav), "-af", ln, "-ar", "48000",
-                    "-c:a", "aac", "-b:a", "192k", str(out)], check=True)
+                    "-c:a", "aac", "-b:a", "192k", str(part)], check=True)
+    replace_file(part, out)
     wav.unlink(missing_ok=True)
     write_json(out_dir / "mix.json", {"key": key, "voice_lufs": v_lufs, "music": bool(music), "target_lufs": tgt})
     print(f"{p.rel(out)}  narration {v_lufs:.1f} LUFS -> {tgt} LUFS, music {'on' if music else 'off'}")

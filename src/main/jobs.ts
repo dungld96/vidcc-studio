@@ -13,6 +13,9 @@ import { lineReader } from './lines'
 import { appendFileSync, mkdirSync } from 'node:fs'
 
 const jobs = new Map<string, JobInfo[]>()
+const endListeners: ((projectId: string) => void)[] = []
+/** Called after any job of a project ends (done, failed or cancelled). */
+export function onJobEnd(cb: (projectId: string) => void): void { endListeners.push(cb) }
 const procs = new Map<string, { p: ChildProcess; projectId: string; dir: string; kind: JobInfo['kind'] }>()
 const cancelled = new Set<string>()
 /** Jobs that are not a child process (copying, Drive transfers): cancelled through an AbortSignal. */
@@ -44,8 +47,10 @@ export function startJob(projectId: string, kind: JobInfo['kind'], label: string
 
 export function updateJob(projectId: string, job: JobInfo, patch: Partial<JobInfo>): void {
   Object.assign(job, patch)
-  if (patch.status && patch.status !== 'running') job.endedAt = Date.now()
+  const ended = !!patch.status && patch.status !== 'running'
+  if (ended) job.endedAt = Date.now()
   push({ kind: 'job', projectId, job: { ...job } })
+  if (ended) for (const cb of endListeners) { try { cb(projectId) } catch { /* a listener must not break the job */ } }
 }
 
 /** Run `python <toolkit>/<script> <projectDir> ...args`. Resolves with exit success. */
@@ -133,7 +138,8 @@ function removePartials(dir: string): void {
   for (const sub of ['work/segments', 'output', 'work/audio', 'work/stock']) {
     let names: string[] = []
     try { names = readdirSync(`${dir}/${sub}`) } catch { continue }
-    for (const n of names) if (/\.part\.(mp4|wav)$|\.joined\.mp4$/.test(n)) rmSync(`${dir}/${sub}/${n}`, { force: true })
+    // same pattern as PARTIAL_RE in toolkit/vidcc/common.py
+    for (const n of names) if (/\.part\.(mp4|wav|m4a)$|\.joined\.mp4$/.test(n)) rmSync(`${dir}/${sub}/${n}`, { force: true })
   }
 }
 
