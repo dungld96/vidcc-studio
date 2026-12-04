@@ -183,6 +183,7 @@ export interface JobInfo {
   message?: string
   startedAt: number
   endedAt?: number
+  log?: string       // .vidcc/logs/<time>-<kind>.log: the full output of a toolkit run
 }
 
 export interface Settings {

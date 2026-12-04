@@ -112,7 +112,8 @@ export default function ProjectView({ id }: { id: string }) {
         </div>
       )}
       {jobs.filter((j) => j.status === 'failed').slice(0, 1).map((j) => (
-        <div key={j.id} className="banner error small"><strong>{j.label} thất bại.</strong> <pre className="inline">{j.message}</pre></div>
+        <div key={j.id} className="banner error small"><strong>{j.label} thất bại.</strong> <pre className="inline">{j.message}</pre>
+          {j.log && <button className="ghost small" onClick={(e) => { e.stopPropagation(); api.openPath(id, j.log!) }}>Xem log đầy đủ</button>}</div>
       ))}
       <div className="tabs">
         {tabs.map(([k, label]) => (

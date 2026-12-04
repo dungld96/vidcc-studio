@@ -40,6 +40,7 @@ output/                      final.mp4, final_light.mp4 (optional preview), thum
 .vidcc/state.json            stage board (write it with state.py, never by hand)
 .vidcc/approvals.json        open questions for the human (state.py approval)
 .vidcc/locks/<name>.lock     who is writing what right now (toolkit and app take these; never edit)
+.vidcc/logs/                 full output of toolkit runs the app started (read them when an app job failed)
 ```
 
 ## Stages and how to report them

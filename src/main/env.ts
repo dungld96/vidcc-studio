@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { CheckResult } from '@shared/types'
 import { getSettings } from './settings'
+import { lineReader } from './lines'
 
 const pexec = promisify(execFile)
 const isWin = process.platform === 'win32'
@@ -215,8 +216,10 @@ export function setupToolkit(onLine: (l: string) => void): Promise<boolean> {
     onLine(`$ ${r.cmd} ${args.map(quoteArg).join(' ')}`)
     return new Promise((resolve) => {
       const p = spawn(r.cmd, r.shell ? args.map(quoteArg) : args, { windowsHide: true, shell: r.shell })
-      p.stdout.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach(onLine))
-      p.stderr.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach(onLine))
+      const say = (l: string) => { if (l.trim()) onLine(l) }
+      const out = lineReader(say), err = lineReader(say)
+      p.stdout.on('data', out.push); p.stdout.on('end', out.end)
+      p.stderr.on('data', err.push); p.stderr.on('end', err.end)
       p.on('error', (e) => { onLine(String(e)); resolve(false) })
       p.on('close', (code) => {
         if (code !== 0 && args.includes('-r')) {

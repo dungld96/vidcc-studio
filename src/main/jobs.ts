@@ -9,6 +9,8 @@ import { push } from './bus'
 import { toolEnv, toolkitDir, toolkitPython } from './env'
 import { getSettings } from './settings'
 import { killTree, spawnTree } from './proctree'
+import { lineReader } from './lines'
+import { appendFileSync, mkdirSync } from 'node:fs'
 
 const jobs = new Map<string, JobInfo[]>()
 const procs = new Map<string, { p: ChildProcess; projectId: string; dir: string; kind: JobInfo['kind'] }>()
@@ -64,30 +66,35 @@ export function runPython(projectId: string, dir: string, scriptPath: string, ar
     const p = spawnTree(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true })
     procs.set(job.id, { p, projectId, dir, kind })
     let tail = ''
-    const handle = (chunk: Buffer) => {
-      for (const line of String(chunk).split(/\r?\n/)) {
-        if (!line.trim()) continue
-        tail = (tail + '\n' + line).slice(-3000)
-        if (line.startsWith('@@vidcc ')) {
-          try {
-            const ev = JSON.parse(line.slice(8))
-            if (ev.kind === 'segment_done') updateJob(projectId, job, { progress: ev.done / ev.total, message: `${ev.done}/${ev.total} đoạn · còn ~${Math.ceil((ev.eta || 0) / 60)} phút` })
-            else if (ev.kind === 'enhance_done') updateJob(projectId, job, { progress: ev.done / ev.total, message: `${ev.done}/${ev.total} ảnh · còn ~${Math.ceil((ev.eta || 0) / 60)} phút` })
-            else if (ev.kind === 'render_plan') updateJob(projectId, job, { message: `${ev.todo.length} đoạn cần render, ${ev.reused} đoạn giữ nguyên` })
-            else if (ev.kind === 'stage' && typeof ev.progress === 'number') updateJob(projectId, job, { progress: ev.progress, message: ev.message })
-          } catch {
-            /* ignore */
-          }
-        } else {
-          onLine?.(line)
+    const log = openJobLog(dir, kind, [scriptPath, ...args])
+    if (log) updateJob(projectId, job, { log: log.rel })
+    const handle = (line: string) => {
+      log?.write(line)
+      if (!line.trim()) return
+      tail = (tail + '\n' + line).slice(-3000)
+      if (line.startsWith('@@vidcc ')) {
+        try {
+          const ev = JSON.parse(line.slice(8))
+          if (ev.kind === 'segment_done') updateJob(projectId, job, { progress: ev.done / ev.total, message: `${ev.done}/${ev.total} đoạn · còn ~${Math.ceil((ev.eta || 0) / 60)} phút` })
+          else if (ev.kind === 'enhance_done') updateJob(projectId, job, { progress: ev.done / ev.total, message: `${ev.done}/${ev.total} ảnh · còn ~${Math.ceil((ev.eta || 0) / 60)} phút` })
+          else if (ev.kind === 'render_plan') updateJob(projectId, job, { message: `${ev.todo.length} đoạn cần render, ${ev.reused} đoạn giữ nguyên` })
+          else if (ev.kind === 'stage' && typeof ev.progress === 'number') updateJob(projectId, job, { progress: ev.progress, message: ev.message })
+        } catch {
+          /* ignore */
         }
+      } else {
+        onLine?.(line)
       }
     }
-    p.stdout!.on('data', handle)
-    p.stderr!.on('data', handle)
+    const out = lineReader(handle), err = lineReader(handle)
+    p.stdout!.on('data', out.push)
+    p.stderr!.on('data', err.push)
+    p.stdout!.on('end', out.end)
+    p.stderr!.on('end', err.end)
     p.on('error', (e) => { updateJob(projectId, job, { status: 'failed', message: e.message }); resolve(false) })
     p.on('close', (code) => {
       procs.delete(job.id)
+      log?.close(code)
       const wasCancelled = cancelled.delete(job.id)
       updateJob(projectId, job, code === 0
         ? { status: 'done', progress: 1 }
@@ -95,6 +102,25 @@ export function runPython(projectId: string, dir: string, scriptPath: string, ar
       resolve(code === 0)
     })
   })
+}
+
+const KEEP_LOGS = 30
+
+/** The full output of a toolkit run, in .vidcc/logs/ (the failure banner shows only the end). */
+function openJobLog(dir: string, kind: string, cmd: string[]) {
+  const logs = `${dir}/.vidcc/logs`
+  try {
+    mkdirSync(logs, { recursive: true })
+    const old = readdirSync(logs).filter((n) => n.endsWith('.log')).sort()
+    for (const n of old.slice(0, Math.max(0, old.length - KEEP_LOGS + 1))) rmSync(`${logs}/${n}`, { force: true })
+  } catch {
+    return null
+  }
+  const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${kind}.log`
+  const file = `${logs}/${name}`
+  const write = (s: string) => { try { appendFileSync(file, s + '\n', 'utf-8') } catch { /* folder gone */ } }
+  write(`$ ${cmd.join(' ')}`)
+  return { rel: `.vidcc/logs/${name}`, write, close: (code: number | null) => write(`[exit ${code}]`) }
 }
 
 /** Half-written outputs of a stopped run (the next run starts them over). */

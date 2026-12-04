@@ -209,6 +209,10 @@ render/enhance có thể ra khác hoặc hỏng. **Sửa:** ghim chính xác (`n
 `opencv-python-headless==…`), cân nhắc `--require-hashes`.
 
 ### H8. Bộ đọc stdout của job cắt dòng sai và có thể làm hỏng UTF-8
+> **Đã sửa; mức độ thực tế thấp hơn đánh giá ban đầu.** Với output thường (mỗi dòng ghi một lần, `flush=True`) không
+> tái hiện được trên Linux; với dòng dài hơn một lần đọc (84 KB) mã cũ hỏng toàn bộ (0/40 dòng tiến độ, ký tự `�`).
+> Bộ tách dòng dùng chung `src/main/lines.ts` (giữ phần dư, `StringDecoder` UTF-8) cho job toolkit và log cài đặt; kiểm cả
+> trường hợp gửi từng byte. Thêm: toàn bộ output mỗi job ghi vào `.vidcc/logs/` (giữ 30 file), banner lỗi có "Xem log đầy đủ".
 `src/main/jobs.ts:53-56`: mỗi `chunk` được `String(chunk).split(/\r?\n/)` độc lập, không giữ phần dư. Một dòng
 `@@vidcc {...}` bị cắt giữa hai chunk sẽ hỏng JSON (mất tiến độ) và phần còn lại lọt vào log lỗi; ký tự UTF-8 nhiều
 byte (tiếng Nhật/Việt trong thông báo) bị cắt đôi thành `�`. `setupToolkit` (`env.ts`) có cùng lỗi.
