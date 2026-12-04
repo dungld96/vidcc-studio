@@ -1,0 +1,291 @@
+# Review VidCC Studio
+
+Ngày review: 2026-12-04 · Commit: `815ffbb` (nhánh mặc định)
+Phạm vi: toàn bộ `src/` (main, preload, renderer), `toolkit/`, `skills/yt-thumbnail`, `playbook/AGENT.md`,
+cấu hình build/CI, README, ROADMAP. Đã chạy `npm run typecheck` (đạt). Chưa chạy được chuỗi toolkit trên
+fixture vì máy review thiếu OpenCV; mọi kết luận dưới đây đến từ đọc mã và lần theo luồng dữ liệu, có ghi
+`file:dòng` để kiểm chứng.
+
+---
+
+## 1. Tóm tắt
+
+Kiến trúc đúng hướng và nhất quán với nguyên tắc trong `CLAUDE.md`: file trong thư mục dự án là nguồn sự thật,
+toolkit chạy độc lập, render cache theo nội dung, agent chạy bằng Claude Code của người dùng. Mã gọn, ít phụ
+thuộc, đọc dễ. Phần dựng hình (Ken Burns, thẻ chương, phụ đề CJK), nhạc nền thủ tục và chuẩn hoá loudness được
+làm cẩn thận.
+
+Điểm yếu lớn nhất nằm ở **đồng thời và tính toàn vẹn dữ liệu**: app, agent và các script Python cùng đọc-sửa-ghi
+một số file JSON (`manifest.json`, `plan.json`, `state.json`) mà không có khoá nên sửa của người dùng có thể bị
+ghi đè lặng lẽ; `assemble.py` có thể ghép đoạn video cũ hoặc lệch thời lượng mà không báo. Tiếp theo là một số
+lỗi làm **mất sửa đổi của người dùng** (vi phạm "Human edits win"), vài chỗ main process có thể **crash hoặc treo**,
+và khoảng cách giữa cam kết an toàn trong README ("agent không bao giờ thấy token", "chỉ làm việc trong thư mục
+dự án") với những gì thực sự được cưỡng chế.
+
+| Mức | Số mục |
+|---|---|
+| Nghiêm trọng (mất dữ liệu / sản phẩm sai lặng lẽ) | 6 |
+| Cao (crash, treo, bảo mật, vi phạm quy tắc dự án) | 9 |
+| Trung bình | 14 |
+| Thấp / gợi ý | nhiều, ở mục 6 |
+
+---
+
+## 2. Nghiêm trọng
+
+### C1. Sửa chưa lưu trong tab Cảnh bị xoá mỗi khi dự án có thay đổi
+`src/renderer/src/components/Shots.tsx:13`: `useEffect(() => { setEdits({}) }, [props.plan])`.
+`snapshot()` luôn trả về một object `plan` mới, và `Project.tsx` gọi `refresh()` mỗi lần có sự kiện
+`project-changed` (kể cả `state`, `segments`, `assets`) hoặc khi một job kết thúc. Khi agent đang chạy, `state.json`
+được ghi liên tục, nên người dùng đang gõ chú thích hay đổi ảnh sẽ **mất hết sửa đổi chưa lưu sau vài giây**,
+không có cảnh báo.
+**Sửa:** chỉ reset khi chính người dùng lưu, hoặc so sánh nội dung (ví dụ hash của `plan.shots`) thay vì tham
+chiếu object; khi plan đổi thật trong lúc có sửa dở, hiện banner "Kế hoạch vừa được agent cập nhật" thay vì xoá.
+
+### C2. Lost update trên `manifest.json`: thao tác duyệt/loại của người dùng bị ghi đè
+`fetch_assets.py` giữ manifest trong bộ nhớ suốt nhiều phút và ghi lại sau mỗi ảnh
+(`toolkit/fetch_assets.py:252,256`); `enhance.py` làm tương tự (`toolkit/enhance.py:474,487,519`); `clips.py`,
+`maps.py`, `assets.py` cũng đọc-sửa-ghi. Trong lúc đó app ghi cùng file qua `setAssetStatus` / `revertEnhanced`
+(`src/main/projects.ts:146-172`). Kết quả: người dùng bấm "✗ Loại" trong lúc tải tư liệu hoặc làm nét, vài giây
+sau script ghi bản cũ đè lên, ảnh bị loại trở lại trạng thái cũ (và có thể được dùng trong video).
+`savePlanEdits` với `plan.py`, `answerApproval` với `state.py approval` có cùng kiểu race.
+**Sửa:** một cơ chế khoá chung cho cả TS và Python (file lock `.vidcc/<file>.lock` với `O_EXCL` + timeout), và
+script dài hạn phải **đọc lại file ngay trước khi ghi rồi merge theo `id`** thay vì ghi cả bản trong bộ nhớ.
+Tốt hơn nữa: tách trạng thái do người dùng quyết định (`status`, `reason`) ra file riêng
+(`work/assets/review.json`) mà chỉ app và `assets.py` ghi.
+
+### C3. `assemble.py` ghép đoạn cũ, kể cả đoạn lệch thời lượng, mà không báo
+`toolkit/assemble.py:111` chỉ kiểm tra file `seg_NNN.mp4` có tồn tại. Các trường hợp thực tế:
+- người dùng bấm **Lưu** (không render) rồi **Ghép lại video** → `final.mp4` không chứa sửa đổi;
+- render bị huỷ hoặc lỗi giữa chừng → ghép lẫn đoạn mới và cũ;
+- sau "Lập lại kế hoạch", ranh giới đoạn dịch theo chương (`render.py` `segments()`), `list.txt` được ghi lại
+  ngay từ đầu (`render.py` main) nhưng `seg_005.mp4` cũ vẫn mang khoảng `a,b` cũ → **video dài/ngắn hơn audio,
+  chương lệch tiếng**.
+
+UI cũng coi đoạn "đã render" chỉ vì file tồn tại (`src/main/projects.ts:118`), nên tab Xem trước báo sai.
+**Sửa:** tách `seg_hash` + `segments()` của `render.py` thành hàm dùng chung; `assemble.py` từ chối (hoặc tự gọi
+render cho) mọi đoạn có hash/`a`/`b` không khớp plan hiện tại, rồi kiểm tra tổng số frame ≈ thời lượng audio.
+`snapshot()` nên trả `stale: true` cho đoạn lệch để UI hiện.
+
+### C4. App và agent có thể chạy `render.py` (và các script khác) đồng thời trên cùng dự án
+`busy()` (`src/main/jobs.ts:18`) chỉ biết job do app khởi chạy. Agent chạy toolkit qua Bash mà app không biết, nên
+nút "Lưu & render phần thay đổi" vẫn bật khi agent đang render. Hai tiến trình cùng ghi `seg_NNN.part.mp4`,
+`list.txt`, `state.json` → đoạn hỏng hoặc ffmpeg lỗi khó hiểu.
+**Sửa:** khoá theo dự án ở tầng toolkit (`.vidcc/locks/render.lock` chứa PID, kiểm tra tiến trình còn sống), để
+mọi đường chạy (app, agent, dòng lệnh) đều tôn trọng. UI đọc lock để vô hiệu hoá nút và hiển thị "Agent đang render".
+
+### C5. Cảnh thẻ chương / mở đầu đã khoá bị mất khi lập lại kế hoạch
+`Shots.tsx` cho phép đổi ảnh nền của thẻ chương (và đặt `locked: true`), nhưng `plan.py` chỉ tra `locked` cho các
+nhóm thân chương (`toolkit/plan.py:155`); thẻ chương luôn được tạo mới (`toolkit/plan.py:130`), thẻ mở đầu cũng vậy.
+Vi phạm trực tiếp quy tắc "shots with `locked: true` are never changed by … `plan.py`".
+Ngoài ra cảnh khoá được khớp theo `round(s, 1)`; khi SRT/structure đổi làm dịch mốc, cảnh khoá **biến mất không
+báo**. **Sửa:** áp dụng `locked` cho mọi loại cảnh; in và ghi vào `plan.json` danh sách cảnh khoá không đặt lại
+được (`"orphaned_locked": [...]`) để app hiện cho người dùng.
+
+### C6. Nhạc nền cũ được dùng sau khi đổi tâm trạng hoặc thời lượng
+`assemble.py:119` và `tools:run preview` (`src/main/index.ts:233`) chỉ soạn nhạc khi `music.wav` **chưa tồn tại**.
+`music.py` không có khoá nội dung. Đổi tâm trạng trong tab Âm thanh rồi bấm "Nghe thử" hoặc "Áp dụng: ghép lại
+video" → vẫn là nhạc cũ (mix.py chạy lại vì `cfg` đổi, nhưng trộn với `music.wav` cũ). Khi plan đổi thời lượng
+(audio mới, sửa SRT), nhạc ngắn hơn video → đoạn cuối im lặng.
+**Sửa:** `music.py` ghi `work/audio/music.json` với key (mood, seed, duration, mốc chương, accents, `"v"`);
+`assemble.py`/`preview` gọi lại `music.py` khi key lệch.
+
+---
+
+## 3. Cao
+
+### H1. Main process có thể crash vì EPIPE khi ghi vào stdin của Claude Code
+`src/main/agent.ts:144-146`: `s.proc?.stdin?.write(...)` không có listener `'error'` trên `stdin`. Nếu `claude`
+thoát sớm (cờ không hỗ trợ, resume lỗi, chưa đăng nhập), lần ghi tiếp theo phát `EPIPE` trên stream không có
+handler → **uncaught exception trong main process** (Electron hiện hộp thoại lỗi / thoát). Chính đường "retry không
+có `--permission-prompts`" (`agent.ts:127-132`) dễ kích hoạt việc này.
+**Sửa:** `proc.stdin.on('error', …)` ghi vào feed; kiểm tra `proc.exitCode === null` trước khi ghi.
+
+### H2. Phiên không resume được thì kẹt vĩnh viễn
+`agent.ts:96`: nếu `.vidcc/session.json` có `started: true` thì luôn `--resume <id>`. Claude Code lưu phiên theo
+đường dẫn cwd trong `~/.claude/projects/` và tự dọn phiên cũ (mặc định 30 ngày). Di chuyển thư mục dự án, đổi
+`projectsRoot`, đổi máy, hay mở lại dự án sau một tháng → `--resume` lỗi, trạng thái `error`, bấm "Chạy / tiếp tục"
+lại lỗi y hệt. Trái với "recoverable after any failure" (và CLAUDE.md khẳng định di chuyển dự án không làm render
+lại, nên người dùng sẽ di chuyển).
+**Sửa:** nhận diện lỗi "No conversation found" (stderr/exit), tự tạo phiên mới với prompt khôi phục
+("đọc `.vidcc/state.json`, `work/*` rồi tiếp tục"), ghi `session.json` mới và báo trong feed.
+
+### H3. Tiến trình con mồ côi khi huỷ job hoặc thoát app
+- `cancelJobs` gọi `p.kill()` (`src/main/jobs.ts:88`); trên Windows chỉ giết `python.exe` cha, các worker
+  `multiprocessing` và `ffmpeg` vẫn chạy và tiếp tục ghi file.
+- `before-quit` (`src/main/index.ts:294`) chỉ `stdin.end()` cho agent; `setTimeout` kill 5 s trong `stop()` không
+  bao giờ chạy vì app đã thoát. Job toolkit không bị huỷ. Với `claude.cmd` (`shell: true`) `kill()` chỉ giết `cmd.exe`.
+**Sửa:** trên Windows dùng `taskkill /PID <pid> /T /F`; trên POSIX spawn với `detached: true` và giết process group
+(`process.kill(-pid)`). Trong `before-quit` gọi `event.preventDefault()`, dừng mọi thứ rồi mới `app.exit()`.
+
+### H4. Sao chép file đồng bộ làm đơ toàn bộ app
+`copyLocalInputs`, `importExtraInput`, `importMusicTrack` (`src/main/projects.ts:72,201,207`) và `addStock`
+dùng `copyFileSync` trên main process. Audio 45 phút WAV, video tham khảo hay intro nhiều GB → cửa sổ "Not
+responding", mọi IPC treo. **Sửa:** `fs.promises.copyFile` (hoặc stream có tiến độ) trong một job `setup`.
+
+### H5. Cam kết "agent không thấy thông tin đăng nhập" không được cưỡng chế
+Agent có `Bash` không giới hạn (`agent.ts:14,67`) và đọc nội dung web (WebFetch, trang LoC/Commons) nên có rủi ro
+prompt injection. Bằng Bash nó đọc được `%APPDATA%/VidCC Studio/settings.json` (chứa `googleClientSecret` dạng
+rõ), `google-token.bin` (DPAPI của Windows giải mã được bởi bất kỳ tiến trình nào cùng user), cũng như mọi file
+khác của người dùng. README ghi "Agent chỉ làm việc trong thư mục dự án" nhưng chỉ Edit/Write bị giới hạn; Bash thì không.
+**Sửa (theo mức chi phí):**
+1. Truyền `--settings` với `permissions.deny` cho `Read`/`Edit` vào thư mục `userData` của app và `~/.claude`.
+2. Không lưu `googleClientSecret` dạng rõ: mã hoá bằng `safeStorage` như refresh token.
+3. Viết lại câu trong README cho đúng thực tế ("playbook yêu cầu…", không phải "không thể").
+4. Về lâu dài: bật sandbox Bash của Claude Code nếu dùng được trên Windows, hoặc chỉ cho phép
+   `Bash("$VIDCC_PY" *)`, `Bash(ls *)` … thay vì `Bash` trơn.
+
+### H6. Nút mở "file" trong phê duyệt có thể chạy file thực thi do agent tạo
+`Approvals.tsx:32-33` gọi `api.openPath(id, f)` với `f` lấy từ `approvals.json` (agent ghi). `shell.openPath` mở
+bằng trình mặc định, nên `.bat`, `.cmd`, `.exe`, `.lnk`, `.hta`, `.html` sẽ **chạy**. Kết hợp với H5, một trang web
+độc hại có thể khiến người dùng tự chạy mã chỉ bằng một cú bấm "duyệt".
+**Sửa:** trong `shell:openPath` chỉ mở các đuôi media/văn bản có trong danh sách cho phép; còn lại dùng
+`showItemInFolder`. Tương tự, `setWindowOpenHandler` (`index.ts:78`) nên chỉ `openExternal` với `https?:`.
+
+### H7. `requirements.txt` không ghim phiên bản
+`toolkit/requirements.txt` dùng `>=` cho numpy, pillow, opencv, trái quy tắc "exact version pins". Hai máy cài
+cách nhau vài tháng sẽ có numpy/OpenCV khác nhau (OpenCV DNN + ONNX nhạy với phiên bản; numpy 2 đổi ABI), và
+render/enhance có thể ra khác hoặc hỏng. **Sửa:** ghim chính xác (`numpy==…`, `pillow==…`,
+`opencv-python-headless==…`), cân nhắc `--require-hashes`.
+
+### H8. Bộ đọc stdout của job cắt dòng sai và có thể làm hỏng UTF-8
+`src/main/jobs.ts:53-56`: mỗi `chunk` được `String(chunk).split(/\r?\n/)` độc lập, không giữ phần dư. Một dòng
+`@@vidcc {...}` bị cắt giữa hai chunk sẽ hỏng JSON (mất tiến độ) và phần còn lại lọt vào log lỗi; ký tự UTF-8 nhiều
+byte (tiếng Nhật/Việt trong thông báo) bị cắt đôi thành `�`. `setupToolkit` (`env.ts`) có cùng lỗi.
+**Sửa:** `p.stdout.setEncoding('utf8')` và đệm dòng như `agent.ts` đã làm.
+
+### H9. `[APP]` notify tốn một lượt agent mỗi lần
+`notifyAgent` (`agent.ts:176-179`) gửi một tin nhắn user thật. Mỗi lần người dùng render, ghép, chọn thumbnail
+từ app là agent chạy thêm một lượt (tốn hạn mức Pro/Max, và nếu agent đang làm thì chen vào giữa). Khi agent
+không chạy thì thông báo bị bỏ hẳn, nên lúc resume agent không biết người dùng đã đổi gì.
+**Sửa:** ghi các ghi chú app vào `.vidcc/app_notes.jsonl`; playbook dặn đọc file này đầu mỗi lượt; chỉ gửi tin
+nhắn khi thật sự cần agent hành động.
+
+---
+
+## 4. Trung bình
+
+| # | Vấn đề | Vị trí | Gợi ý |
+|---|---|---|---|
+| M1 | `writeJson` phía app không atomic; `read_json` Python chỉ bắt `FileNotFoundError`, nên đọc trúng file đang ghi dở → script crash `JSONDecodeError`. Trên Windows `os.replace` có thể `PermissionError` khi file đang mở (antivirus, app đọc). | `projects.ts:24`, `common.py:74-87` | App ghi tmp + `renameSync`; Python retry ngắn khi `JSONDecodeError`/`PermissionError`; tên tmp duy nhất (`.tmp.<pid>`). |
+| M2 | ID cảnh đánh số tuần tự `sh0000…` và hạt giống chuyển động Ken Burns dùng `id` → chèn/bớt một cảnh đầu video làm **mọi đoạn sau render lại** dù không đổi gì. Trái tinh thần "chỉ render phần thay đổi". | `plan.py:109,158`, `render.py:175` | ID ổn định (ví dụ hash của mốc bắt đầu), hạt giống từ `file + round(s,1)`. |
+| M3 | Nhiều thứ làm đổi pixel nhưng không nằm trong segment hash: `open_bg` (nền thẻ mở đầu/chương lấy từ ảnh đầu tiên của plan), file font đang dùng, cue phụ đề kết thúc trong `[a-0.15, a]`. Trái quy tắc trong CLAUDE.md. | `render.py:59, 397-401` | Thêm `open_bg` + fingerprint của nó, đường dẫn/kích thước font, và mở rộng khoảng cue thêm 0.15 s. |
+| M4 | Clip đọc tuần tự từng frame, giả định fps của clip = fps render. Clip người dùng thêm (`assets.py add --kind clip`) 30 fps hay phim 16 fps sẽ chạy sai tốc độ; nếu `render.json` đổi `fps`, cả clip từ `clips.py` (cố định 25) cũng sai. Intro/outro cũng cố định `fps=25`. | `render.py:184`, `clips.py`, `assemble.py:53` | Seek theo thời gian (`CAP_PROP_POS_MSEC`) hoặc chuẩn hoá clip theo `cfg.fps`; truyền fps vào `normalise_clip`. |
+| M5 | `ffmpeg-static` không có ffprobe → `media_duration` rơi về đọc banner `ffmpeg -i`, với MP3 VBR không có header Xing là **ước lượng theo bitrate** (lệch vài giây). Duration này quyết định độ dài plan, đoạn fade cuối, độ dài nhạc. | `common.py:145-168` | Đóng gói `ffprobe-static` (ghim phiên bản) hoặc đo chính xác bằng `ffmpeg -i … -f null -` lấy `time=` cuối. |
+| M6 | Giấy phép tư liệu không được thu thập: Commons ghi "see file page", LoC ghi "check rights advisory". Ảnh CC BY-SA cần ghi tác giả; playbook bảo "hỏi trước khi dùng tư liệu giấy phép không rõ" nhưng mọi tư liệu đều "không rõ" → hoặc hỏi mọi thứ, hoặc lờ đi. | `fetch_assets.py:90,148` | Lấy `extmetadata` (LicenseShortName, Artist) của Commons theo lô 50 file/lần; `rights_advisory` từ JSON item của LoC; ghi vào manifest và vào phần credits của `description.txt`. |
+| M7 | `description.txt` (agent viết, chứa mốc chương) không cập nhật khi người dùng đổi intro rồi ghép lại từ app; `chapters.txt` thì có dời. Mô tả YouTube sẽ sai mốc. | `assemble.py`, playbook bước deliver | Để `assemble.py` sinh khối chương trong description từ một template/placeholder, hoặc app cảnh báo khi `chapters.txt` mới hơn `description.txt`. |
+| M8 | Xoá intro/outro khỏi thư viện trong khi dự án đang tham chiếu → `assemble.py` chỉ in `WARNING … skipped`, video ra không có intro mà UI không báo. | `stock.ts:removeStock`, `assemble.py:74` | Kiểm tra tham chiếu trước khi xoá; `assemble.py` ghi cảnh báo vào `delivery.json` để UI hiện. |
+| M9 | Tải Drive thất bại khi tạo dự án → dự án tồn tại nhưng input rỗng, không có nút "tải lại". Tải Drive cũng không resume, trùng tên file thì ghi đè. | `index.ts:113-127`, `google.ts:323` | Nút "Nhập lại đầu vào" dùng lại `meta.source`; bỏ qua file đã đủ kích thước. |
+| M10 | Upload resumable: phản hồi 308 không có header `Range` nghĩa là **chưa nhận byte nào**, nhưng code nhảy `off = end`, bỏ qua chunk; sau lỗi mạng cũng gửi lại mù thay vì hỏi trạng thái. | `google.ts:188` | `off = range ? … : off` khi không có Range; sau lỗi gửi `PUT` với `Content-Range: bytes */size` để lấy offset. |
+| M11 | Khi venv chưa có, `toolkitPython()` trả về chuỗi cài đặt (`py`, `py -3.13`) và `spawn` dùng nguyên chuỗi đó → ENOENT; `VIDCC_PY` cho agent cũng là `py -3.13` trong ngoặc kép → "command not found". ROADMAP 0.1 đã tick mục này. | `env.ts:28-30,64`, `jobs.ts:50` | Dùng `pythonCommand()` ở mọi chỗ, hoặc từ chối chạy toolkit khi chưa có venv kèm thông báo rõ. |
+| M12 | Sao chép cùng một thư mục dự án → hai dự án cùng `meta.id`; `projectDirs` trỏ về một thư mục, React key trùng, thao tác có thể rơi vào nhầm dự án. | `projects.ts:78-90` | Phát hiện trùng id khi liệt kê, cấp id mới cho bản sao. |
+| M13 | `BASH_DEFAULT_TIMEOUT_MS=600000` kèm chú thích "để render chạy foreground", nhưng render 45 phút mất ~25 phút (playbook), quá giới hạn 10 phút của Bash. | `env.ts:71-72` | Sửa chú thích; playbook đã bảo chạy nền. App nên đọc `segment_done` từ `state.json` để hiện tiến độ render của agent như một job. |
+| M14 | Range header không hợp lệ (`start` ≥ size, `bytes=-N` với N > size) cho `content-length` âm hoặc `createReadStream` ném lỗi trong protocol handler. | `index.ts:54-64` | Trả 416 khi range không hợp lệ; kẹp `start ≥ 0`. |
+
+---
+
+## 5. Đánh giá theo mảng
+
+### 5.1 Main process (Electron)
+- Tốt: `contextIsolation`, CSP chặt ở renderer, `safeJoin` cho mọi đường dẫn từ renderer, OAuth loopback +
+  PKCE + `state`, refresh token mã hoá, upload resumable chunk 16 MiB.
+- `sandbox: false` cho preload không cần thiết (preload chỉ dùng `contextBridge` + `ipcRenderer`), nên bật lại.
+- Không có handler `will-navigate`: một `<a href>` không có `target` sẽ điều hướng cửa sổ chính.
+- `project:updateMeta` nhận patch tuỳ ý từ renderer (kể cả `id`, `source`), nên chỉ cho phép các khoá cần thiết.
+- `history()` đọc toàn bộ `events.jsonl` mỗi lần mở dự án; file tăng không giới hạn. Nên xoay vòng hoặc đọc ngược phần đuôi.
+- `App.tsx:16` chạy `runChecks()` (spawn `claude --version`, Python, import cv2, ffmpeg) **mỗi lần chuyển màn
+  hình**, có thể mất vài giây trên Windows. Nên cache và chỉ chạy lại khi bấm "Kiểm tra lại" hoặc đổi cài đặt.
+- `getSettings()` gọi `mkdirSync(projectsRoot)`: đường dẫn sai (ổ đĩa rút ra) làm mọi IPC ném lỗi.
+
+### 5.2 Agent (`agent.ts`)
+- Phân tích stream-json chắc chắn, đệm dòng đúng, bỏ qua sự kiện subagent cho feed gọn.
+- `result` đặt trạng thái `idle` ngay cả khi còn tin nhắn người dùng đang xếp hàng: UI báo "Agent chờ" trong lúc
+  agent vẫn làm lượt tiếp.
+- Chưa xử lý `rate_limit_event` (đã có trong ROADMAP 0.3); hiện người dùng chỉ thấy agent im lặng.
+- `installSkills` dùng `cpSync … force` nhưng không xoá file đã bỏ khỏi skill: cập nhật app để lại file cũ trong
+  `.claude/skills` của dự án.
+- `--add-dir toolkitDir()` cho agent quyền **ghi** (với `acceptEdits`) vào toolkit cài đặt. Bản cài NSIS per-user
+  nằm ở `%LOCALAPPDATA%\Programs` nên ghi được. Agent "sửa nóng" toolkit sẽ ảnh hưởng mọi dự án và mất khi cập nhật.
+  Nên thêm `permissions.deny` cho `Edit/Write` vào đường dẫn toolkit.
+
+### 5.3 Renderer (React)
+- Gọn, ít state, dùng đúng `vidcc://` + cache-bust theo `mtime`.
+- Nhiều `api.runTool(...)` không `catch` (nút "Lập lại kế hoạch", "Ghép lại video" ở Bàn giao, "Làm nét",
+  `apply` ở Tư liệu): lỗi thành unhandled rejection, người dùng không thấy gì ngoài banner job.
+- `Approvals`: `sent` được đặt `true` trước khi gọi; nếu IPC lỗi thì thẻ bị khoá vĩnh viễn.
+- `Activity` dùng `key={i}` trên mảng bị cắt đầu (`slice(-2500)`): `<details>` đang mở nhảy sang mục khác khi có
+  sự kiện mới. Dùng `t + toolId` làm key. Danh sách 2.500 phần tử không ảo hoá sẽ chậm dần.
+- Lẫn ngôn ngữ: thông điệp công đoạn từ toolkit là tiếng Anh ("Building shot list", "Rendering 3 of 36
+  segments") và hiện nguyên trong bảng công đoạn, trái quy tắc "UI text in Vietnamese". Nên để toolkit phát mã +
+  tham số và app dịch.
+- `Shots`: lọc theo `text` (đã cắt còn 60 ký tự) nên tìm câu dài không ra.
+
+### 5.4 Toolkit
+- **render.py** đẹp và có chủ đích: canvas 1.2× để Ken Burns không phóng quá, grade tông sepia nhẹ, vignette,
+  ngắt dòng CJK tránh kana nhỏ/dấu câu đầu dòng, crossfade, fade cuối. Ghi chú:
+  - Grain được "nướng" vào canvas nên phóng to cùng ảnh thay vì là hạt phim động; nếu muốn hạt thật thì cộng sau `warpAffine` (và tính vào hash).
+  - `Image.open` không áp `exif_transpose`: ảnh chụp điện thoại người dùng thêm vào bị xoay.
+  - `.part.mp4` sót lại khi crash không được dọn (đã có trong ROADMAP 0.2).
+  - Đánh số đoạn theo vị trí: thêm một chương ở đầu làm lệch mọi `seg_NNN` và render lại hết. Đặt tên đoạn theo
+    hash nội dung (`seg_<hash>.mp4`) sẽ giữ được cache khi ranh giới không đổi.
+- **plan.py**: thiếu kiểm tra đầu vào do agent viết (`cue` ngoài phạm vi → `IndexError` không rõ nghĩa). Nếu
+  chương đầu bắt đầu ≤ 2,5 s thì không có cảnh mở đầu và khoảng 0…`first` là **màn đen** (shot 0 với `t < 0`).
+- **mix.py**: `duck_curve` giải mã lại toàn bộ 45 phút lời đọc cho mỗi lần "Nghe thử 75 giây"; nên cache
+  `duck.wav` theo fingerprint của giọng + `duck_db`. Fingerprint chỉ băm 64 KB đầu (không có đuôi như `render.py`).
+- **music.py**: `update_stage(p, "deliver", …)` khi chạy từ tab Âm thanh làm bảng công đoạn "Bàn giao" nhảy.
+- **fetch_assets.py**: `Retry-After` dạng ngày HTTP bị bỏ qua; `http_get` có thể ngủ tổng cộng vài phút cho một URL hỏng.
+- **enhance.py**: tôn trọng nguyên tắc (giữ gốc, không tô màu, gắn cờ khi quá mờ, có bảng trước/sau). Tải TIFF
+  đến 300 MB vào RAM; nên stream ra file tạm.
+- **Chung**: không có kiểm thử nào. Các script có `main()` dài, khó test từng phần. Font được dò ở hai nơi
+  (`vidcc/common.py` và `skills/yt-thumbnail/scripts/make.py`) với danh sách khác nhau.
+
+### 5.5 Skill thumbnail
+- Thiết kế tốt: style tách khỏi code, `check.py` có mã thoát rõ ràng, ảnh từ AI khác chỉ vào qua `--background`.
+- `setMainThumb` báo cho agent "bản cũ giữ ở `thumbnail_A.jpg`", nhưng theo `SKILL.md` thì `thumbnail_A.jpg` thường
+  là phương án A do skill tạo ra, nên bản chính cũ không được sao lưu và thông báo sai. Nên lưu bản cũ thành
+  `thumbnail_prev_<n>.jpg`.
+- `check.py` trả "đạt" khi chỉ lỗi quy tắc kênh (`!`); UI hiện "Đạt chuẩn YouTube" là đúng, nhưng nên hiện số cảnh báo `!` cạnh đó.
+
+### 5.6 Playbook
+- Rõ ràng, có thứ tự công đoạn, có bài học thực tế. Nhất quán với toolkit ở hầu hết chỗ.
+- Mâu thuẫn với dữ liệu: "hỏi trước khi dùng tư liệu giấy phép không rõ" trong khi toolkit không bao giờ ghi giấy
+  phép rõ (M6).
+- Chưa nói agent phải làm gì khi người dùng đang có job chạy (C4) hay khi thấy cảnh khoá không đặt lại được (C5).
+- Bước deliver bảo viết chương vào `description.txt` từ `chapters.txt`, nhưng không nói phải viết lại sau khi
+  người dùng ghép lại (M7).
+
+### 5.7 Build, CI, tài liệu
+- Phụ thuộc npm ghim chính xác; `typecheck` đạt; CI Windows build được bộ cài.
+- CI không kiểm tra gì phía Python (cú pháp, lint, chạy thử). CLAUDE.md mô tả cách test bằng dự án fixture 5 phút
+  nhưng repo không có script/fixture nào. Đề xuất job Ubuntu: tạo fixture (audio sine + SRT + vài ảnh sinh ra),
+  chạy `plan → render → assemble`, kiểm tra thời lượng output = audio ±0,1 s và render lần hai không render lại đoạn nào.
+- Không có ESLint/Prettier hay ruff; chấp nhận được với quy mô hiện tại nhưng nên có ruff tối thiểu cho Python.
+- README nói "Agent chỉ làm việc trong thư mục dự án", "agent không bao giờ thấy token": cần chỉnh cho khớp thực tế (H5).
+- ROADMAP 0.1 đã tick mục gọi Python qua `.exe` thật nhưng còn M11.
+
+---
+
+## 6. Gợi ý nhỏ
+
+- `safeJoin` từ chối tên hợp lệ bắt đầu bằng `..` (ví dụ `..notes.txt`); kiểm tra `r === '..' || r.startsWith('..' + sep)`.
+- `copyLocalInputs` ném lỗi với symlink hỏng; bỏ qua thay vì làm hỏng cả bước nhập.
+- `importExtraInput` / `importMusicTrack` ghi đè trùng tên không hỏi.
+- `connect()` của Google không `clearTimeout` sau khi thành công.
+- `quoteArg` cho cmd.exe không thoát `%` và `!` (hiếm gặp trong đường dẫn nhưng có thể).
+- `Settings.language` không được dùng ở đâu.
+- `index.ts` `tools:run` khai báo `meta` nhưng không dùng.
+- `chapters.txt` không kiểm tra quy tắc chương của YouTube (≥ 3 chương, mỗi chương ≥ 10 s), nên cảnh báo.
+- `contact_sheet.py` vẫn gán số cho ảnh không mở được (ô trống), dễ làm agent loại nhầm số.
+- `Home` gọi `listProjects()` (đọc đồng bộ mọi dự án) cho mỗi sự kiện `project-changed`, kể cả mỗi đoạn render xong; nên debounce.
+
+---
+
+## 7. Thứ tự sửa đề xuất
+
+1. **Toàn vẹn dữ liệu** (C1, C2, C3, C4, M1): khoá theo dự án + đọc-merge-ghi + `assemble.py` kiểm tra hash. Đây là
+   tiền đề cho mục tiêu Phase 0 "3 video liên tiếp, ≤ 3 lần can thiệp".
+2. **Human edits win** (C5, M2) và **nhạc cũ** (C6).
+3. **Ổn định tiến trình** (H1, H2, H3, H4, H8): khớp với ROADMAP 0.2.
+4. **An toàn** (H5, H6) trước khi chia sẻ app cho người khác.
+5. **Tái lập được** (H7, M5) và **kiểm thử fixture trên CI**, để mọi thay đổi sau có lưới an toàn.
+6. Phần còn lại theo ROADMAP.
