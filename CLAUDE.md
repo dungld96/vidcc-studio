@@ -65,7 +65,9 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Project files reach the renderer through the `vidcc://p/<projectId>/<path>` protocol (Range-capable).
 - The narration's length (= the video's) is measured by decoding it (`audio_duration` in `vidcc/common.py`), never
   from a header: VBR MP3s without a Xing header and joined MP3s make ffmpeg and ffprobe guess from the bitrate.
-- Render cache is content-based (size + head/tail sha1), so moving a project doesn't re-render.
+- Render cache is content-based (size + head/tail sha1), so moving a project doesn't re-render. Segment files are
+  named by their hash (`seg_<hash>.mp4`), shot ids are start times, the hash takes only what makes pixels
+  (`PIXEL_KEYS`), and re-planning keeps unchanged shots' pictures: a local change re-renders locally (M2).
 - Paths passed to the agent and toolkit are forward-slash for Git Bash on Windows.
 - The toolkit runs only with the app's venv (`toolkitPython()`), never the Python from Settings (that one only
   builds the venv and runs the stdlib-only hooks). Without the venv, toolkit jobs fail with `TOOLKIT_MISSING` and

@@ -6,7 +6,8 @@ export default function Preview({ snap }: { snap: ProjectSnapshot }) {
   const id = snap.summary.id
   const final = snap.outputs.find((o) => o.name === 'final.mp4')
   const segs = snap.segments.filter((s) => s.rendered)
-  const [src, setSrc] = useState<string>(final ? 'output/final.mp4' : segs[0] ? `work/segments/seg_${String(segs[0].n).padStart(3, '0')}.mp4` : '')
+  const segSrc = (s: { file?: string }) => `work/segments/${s.file}`
+  const [src, setSrc] = useState<string>(final ? 'output/final.mp4' : segs[0] ? segSrc(segs[0]) : '')
   const video = useRef<HTMLVideoElement>(null)
   const bust = final?.mtime
   const plan: Plan | null = snap.plan
@@ -45,9 +46,9 @@ export default function Preview({ snap }: { snap: ProjectSnapshot }) {
         <div className="seglist">
           {snap.segments.map((s) => (
             <button key={s.n} disabled={!s.rendered}
-              className={`${src.endsWith(`seg_${String(s.n).padStart(3, '0')}.mp4`) ? 'on' : ''} ${s.state === 'stale' ? 'stale' : ''}`}
+              className={`${s.file && src === segSrc(s) ? 'on' : ''} ${s.state === 'stale' ? 'stale' : ''}`}
               title={s.state === 'stale' ? 'Render theo nội dung cũ' : s.state === 'missing' ? 'Chưa render' : undefined}
-              onClick={() => setSrc(`work/segments/seg_${String(s.n).padStart(3, '0')}.mp4`)}>
+              onClick={() => setSrc(segSrc(s))}>
               {s.n} · {s.a != null ? fmtTime(s.a) : '—'}
             </button>
           ))}

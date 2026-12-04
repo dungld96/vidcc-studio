@@ -162,7 +162,7 @@ def main():
     st = ensure_segments(p, a)
     fps = st["fps"]
     lst = p.segments / "list.txt"   # written from the checked plan, never trusted from an older run
-    lst.write_text("".join(f"file 'seg_{x['n']:03d}.mp4'\n" for x in st["segments"]), encoding="utf-8")
+    lst.write_text("".join(f"file '{x['file']}'\n" for x in st["segments"]), encoding="utf-8")
     update_stage(p, "deliver", "running", 0.1, "Assembling final video")
     audio_codec = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     if not a.raw_audio:

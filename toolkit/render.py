@@ -9,7 +9,8 @@ Reads   work/plan.json, input/*.srt, work/assets/manifest.json (an asset's "enha
         written by enhance.py, replaces its "file"), optional work/render.json:
         {"fps": 25, "crf": 23, "subtitles": true, "sub_size": 54, "grain": 2.5,
          "crossfade": 0.7, "preset": "faster"}
-Writes  work/segments/seg_XXX.mp4 (+ .json with content hash), work/segments/list.txt
+Writes  work/segments/seg_<hash>.mp4 (+ .json), named by content (M2): a segment whose content is
+        unchanged is reused wherever it now sits; work/segments/list.txt in plan order
         --still writes work/review/still_<t>.jpg for quick visual checks.
         work/segments/status.json: every segment of the current plan with its state
         (fresh | stale | missing), rewritten after each render and by --check, which only
@@ -468,40 +469,86 @@ def _fonts() -> dict:
     return _font_sig
 
 
+# What a shot's pixels depend on (M2: not its text, asset id or lock flag); "id" seeds Ken Burns.
+PIXEL_KEYS = ("id", "kind", "s", "e", "file", "label", "num", "title", "subtitle")
+
+
 def seg_hash(p, plan, cues, cfg, a, b, swap):
     xf = cfg["crossfade"]
-    used = [s for s in plan["shots"] if s["e"] > a - xf - 0.01 and s["s"] < b + 0.01]
+    used = [{k: s[k] for k in PIXEL_KEYS if k in s}
+            for s in plan["shots"] if s["e"] > a - xf - 0.01 and s["s"] < b + 0.01]
     files = []
     for s in used:
         f = swap.get(s.get("file"), s.get("file"))
         if f and p.abs(f).exists():
             files.append((f, file_fingerprint(p.abs(f))))
-    sub = [c for c in cues if c["e"] + SUB_TAIL > a and c["s"] < b]   # M3: a cue lingers SUB_TAIL past its end
+    sub = [{"s": c["s"], "e": c["e"], "t": c["t"]}   # not the cue number (M2); M3: a cue lingers SUB_TAIL
+           for c in cues if c["e"] + SUB_TAIL > a and c["s"] < b]
     extra = {"clips": 2} if any(s["kind"] == "clip" for s in used) else {}   # M4: clips read by timestamp
     if any(uses_default_bg(s) for s in used):   # M3: a card without its own picture shows the plan's first one
         bg = default_card_bg(plan)
         bgf = swap.get(bg, bg) if bg else None
         extra["card_bg"] = [bg, file_fingerprint(p.abs(bgf)) if bgf and p.abs(bgf).exists() else None]
     extra["fonts"] = _fonts()                    # M3: the typeface text is drawn with
-    blob = json.dumps({**extra, "v": 4, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
+    blob = json.dumps({**extra, "v": 5, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
                        "title": [plan.get("title"), plan.get("subtitle")], "dur": plan["duration"]},
                       sort_keys=True, ensure_ascii=False)
     return hashlib.sha1(blob.encode()).hexdigest()
 
 
+def seg_file(h: str) -> str:
+    return f"seg_{h[:16]}.mp4"
+
+
+def rendered_segments(p) -> list[dict]:
+    """What work/segments holds: {"file", "a", "b", "hash"} per rendered segment."""
+    out = []
+    for j in p.segments.glob("seg_*.json"):
+        m = read_json(j, {}) or {}
+        mp4 = j.with_suffix(".mp4")
+        if mp4.exists() and "a" in m:
+            out.append({"file": mp4.name, "a": float(m["a"]), "b": float(m["b"]), "hash": m.get("hash"),
+                        "at": m.get("renderedAt", 0)})
+    return out
+
+
 def segment_status(p) -> dict:
-    """The segments the current plan needs, each "fresh" (rendered from exactly this
-    content), "stale" (rendered from older content or other boundaries) or "missing"."""
+    """The segments the current plan needs, each "fresh" (a file rendered from exactly this
+    content exists, wherever it sat before), "stale" (only an older render of this stretch
+    exists: "file" is that one, for previewing) or "missing". Files are named by content (M2)."""
     plan, cfg, cues, swap = load_inputs(p)
     fps, out = cfg["fps"], []
+    have = rendered_segments(p)
     for n, (a, b) in enumerate(segments(plan, float(plan["duration"]))):
         h = seg_hash(p, plan, cues, cfg, a, b, swap)
-        mp4 = p.segments / f"seg_{n:03d}.mp4"
-        meta = read_json(mp4.with_suffix(".json"), {}) or {}
-        state = "missing" if not mp4.exists() else "fresh" if meta.get("hash") == h else "stale"
-        out.append({"n": n, "a": round(a, 3), "b": round(b, 3), "hash": h, "state": state,
+        name = seg_file(h)
+        if (p.segments / name).exists():
+            state, file = "fresh", name
+        else:
+            older = [x for x in have if x["a"] < b - 0.01 and x["b"] > a + 0.01]
+            older.sort(key=lambda x: (abs(x["a"] - a) + abs(x["b"] - b), -x["at"]))
+            state, file = ("stale", older[0]["file"]) if older else ("missing", None)
+        out.append({"n": n, "a": round(a, 3), "b": round(b, 3), "hash": h, "state": state, "file": file,
                     "frames": round(b * fps) - round(a * fps)})
     return {"checkedAt": time.time(), "duration": float(plan["duration"]), "fps": fps, "segments": out}
+
+
+def write_list(p, st: dict) -> None:
+    with open(p.segments / "list.txt", "w", encoding="utf-8") as f:
+        for x in st["segments"]:
+            f.write(f"file '{seg_file(x['hash'])}'\n")
+
+
+def prune_segments(p, st: dict) -> int:
+    """Once every segment is fresh: drop rendered files the plan no longer uses."""
+    keep = {seg_file(x["hash"]) for x in st["segments"]}
+    gone = 0
+    for mp4 in p.segments.glob("seg_*.mp4"):
+        if mp4.name not in keep and not mp4.name.endswith(".part.mp4"):
+            mp4.unlink(missing_ok=True)
+            mp4.with_suffix(".json").unlink(missing_ok=True)
+            gone += 1
+    return gone
 
 
 def write_status(p, st: dict | None = None) -> dict:
@@ -513,8 +560,8 @@ def write_status(p, st: dict | None = None) -> dict:
 def render_segment(job):
     n, a, b, h = job
     p, cfg = G["p"], G["cfg"]
-    out = p.segments / f"seg_{n:03d}.mp4"
-    tmp = p.segments / f"seg_{n:03d}.part.mp4"
+    out = p.segments / seg_file(h)
+    tmp = out.with_name(out.stem + ".part.mp4")
     fps = cfg["fps"]
     f0, f1 = round(a * fps), round(b * fps)
     proc = subprocess.Popen([ffmpeg_bin(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -580,20 +627,13 @@ def main():
             keep += 1
             continue
         jobs.append((n, sa, sb, x["hash"]))
-    for stale in p.segments.glob("seg_*.mp4"):  # drop segments beyond the new count
-        try:
-            if int(stale.stem.split("_")[1].split(".")[0]) >= len(segs):
-                stale.unlink()
-                stale.with_suffix(".json").unlink(missing_ok=True)
-        except ValueError:
-            pass
-    with open(p.segments / "list.txt", "w", encoding="utf-8") as f:
-        for n in range(len(segs)):
-            f.write(f"file 'seg_{n:03d}.mp4'\n")
+    write_list(p, status)
     emit("render_plan", total=len(segs), todo=[j[0] for j in jobs], reused=keep)
     print(f"{len(segs)} segments: {len(jobs)} to render, {keep} unchanged", flush=True)
     if not jobs:
         write_status(p, status)
+        if all(x["state"] == "fresh" for x in status["segments"]):
+            prune_segments(p, status)
         update_stage(p, "render", "done", 1.0, f"All {len(segs)} segments up to date")
         return
     update_stage(p, "render", "running", 0.0, f"Rendering {len(jobs)} of {len(segs)} segments")
@@ -606,7 +646,11 @@ def main():
             emit("segment_done", n=n, done=done, total=len(jobs), eta=round(eta))
             update_stage(p, "render", progress=done / len(jobs), message=f"{done}/{len(jobs)} segments, ~{int(eta // 60)} min left")
             print(f"segment {n} done ({done}/{len(jobs)})", flush=True)
-    write_status(p)
+    st = write_status(p)
+    if all(x["state"] == "fresh" for x in st["segments"]):
+        gone = prune_segments(p, st)
+        if gone:
+            print(f"removed {gone} segment file(s) the plan no longer uses")
     update_stage(p, "render", "done", 1.0, f"Rendered {len(jobs)} segment(s) in {int(time.time() - t0)} s")
 
 

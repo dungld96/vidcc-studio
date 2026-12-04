@@ -24,7 +24,7 @@ export function isChecking(projectId: string): boolean {
 
 function hasRenderedSegments(dir: string): boolean {
   try {
-    return readdirSync(join(dir, 'work', 'segments')).some((f) => /^seg_\d+\.json$/.test(f))
+    return readdirSync(join(dir, 'work', 'segments')).some((f) => /^seg_\w+\.json$/.test(f))
   } catch {
     return false
   }

@@ -169,16 +169,20 @@ const mtime = (f: string) => { try { return statSync(f).mtimeMs } catch { return
 function readSegments(id: string, dir: string): SegmentInfo[] {
   const segDir = join(dir, 'work', 'segments')
   const statusFile = join(segDir, 'status.json')
-  const st = readJson<{ segments?: { n: number; a: number; b: number; state: SegmentInfo['state'] }[] } | null>(statusFile, null)
+  const st = readJson<{ segments?: { n: number; a: number; b: number; state: SegmentInfo['state']; file?: string | null }[] } | null>(statusFile, null)
   const inputs = [join(dir, 'work', 'plan.json'), join(dir, 'work', 'assets', 'manifest.json'), join(dir, 'work', 'render.json')]
   if (!st || Math.max(...inputs.map(mtime)) > mtime(statusFile)) scheduleCheck(id, dir, 300, true)
-  const mp4 = (n: number) => existsSync(join(segDir, `seg_${String(n).padStart(3, '0')}.mp4`))
-  if (st?.segments) return st.segments.map((x) => ({ n: x.n, a: x.a, b: x.b, state: x.state, rendered: mp4(x.n) }))
-  // no status yet (older project): fall back to the last render's list
-  const list = existsSync(join(segDir, 'list.txt')) ? readFileSync(join(segDir, 'list.txt'), 'utf-8').split('\n').filter(Boolean) : []
-  return list.map((_, n) => {
-    const m = readJson<{ a?: number; b?: number } | null>(join(segDir, `seg_${String(n).padStart(3, '0')}.json`), null)
-    return { n, rendered: !!m && mp4(n), a: m?.a, b: m?.b }
+  const has = (f?: string | null) => !!f && existsSync(join(segDir, f))
+  if (st?.segments && st.segments.every((x) => 'file' in x)) {
+    return st.segments.map((x) => ({ n: x.n, a: x.a, b: x.b, state: x.state, file: x.file ?? undefined, rendered: has(x.file) }))
+  }
+  // no status yet, or one from before content-named segments: the last render's list
+  if (st?.segments) scheduleCheck(id, dir, 300, false)
+  const list = existsSync(join(segDir, 'list.txt'))
+    ? readFileSync(join(segDir, 'list.txt'), 'utf-8').split('\n').map((l) => /^file '(.+)'$/.exec(l.trim())?.[1]).filter((f): f is string => !!f) : []
+  return list.map((file, n) => {
+    const m = readJson<{ a?: number; b?: number } | null>(join(segDir, file.replace(/\.mp4$/, '.json')), null)
+    return { n, file, rendered: !!m && has(file), a: m?.a, b: m?.b }
   })
 }
 

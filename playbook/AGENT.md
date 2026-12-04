@@ -33,7 +33,7 @@ work/assets/manifest.json    asset library: id, keys, file, source, title, page,
 work/assets/enhanced/        sharpened copies (manifest "enhanced"; render uses them), quality.json
 work/gen/maps.json           map specs → work/gen/<id>.jpg
 work/clips/specs.json        film clip specs → work/clips/<id>.mp4
-work/structure.json          title, subtitle, chapters (cue index), per-chapter default keys
+work/structure.json          title, subtitle, chapters (cue index + its text), per-chapter default keys
 work/keywords.json           narration phrase → asset keys (+ optional name label)
 work/plan.json               shot list (the human edits this in the app; "locked" shots are theirs)
 work/render.json             optional render settings
@@ -68,7 +68,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    SRT covers the audio duration. If there is no SRT, stop and tell the human
    (MVP limitation). Read the script fully.
 2. **analyze** — Identify the structure: opening, chapters (find the SRT cue index
-   where each chapter title is spoken), people, places, events, dates. Decide the
+   where each chapter title is spoken, and put that cue's text in `"text"`: if the SRT is
+   edited later, `plan.py` finds the chapter again by it or stops and tells you), people,
+   places, events, dates. Decide the
    visual language for each chapter. Write `work/structure.json`.
 3. **research** — Write `work/research/queries.json` and run `fetch_assets.py`.
    - Prefer **public-domain archives**: `loc` (Library of Congress photos/prints, use
@@ -130,7 +132,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    or missing, refuses a narration that changed after planning (re-run `plan.py`),
    and measures the joined picture and sound against the plan (±0.1 s) before it
    replaces `output/final.mp4`; if it stops, read its message instead of retrying.
-   Fix content by editing keywords/plan — only changed segments re-render.
+   Fix content by editing keywords/plan — only changed segments re-render. Re-running
+   `plan.py` keeps the picture of every shot whose timing did not change, except where the
+   keyword now matching there points elsewhere or its keys gained new assets (new material
+   is used where it belongs); `plan.py . --fresh` picks everything again (re-renders it all).
 8. **deliver** — Background music: pick the mood that fits the narration (`somber` for
    war/loss, `tense` for conflict, `hopeful` for progress, `calm` for reflective or
    sleep/work-listening content) and write `work/audio.json`, e.g.

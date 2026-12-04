@@ -85,7 +85,7 @@ export interface Asset {
 }
 
 export interface Shot {
-  id: string
+  id: string               // "t" + start time in 1/100 s (plan.py, M2); older plans: "sh0000"
   kind: 'opening' | 'chapter' | 'image' | 'clip'
   s: number
   e: number
@@ -97,6 +97,8 @@ export interface Shot {
   subtitle?: string
   num?: string
   locked?: boolean
+  cue_text?: string        // chapter cards: the subtitle the chapter starts at (plan.py re-finds it after SRT edits)
+  cue?: number             // chapter cards: the "cue" structure.json gave (a changed one is a deliberate move)
 }
 
 /** A shot edit made in the app. `base_s` is the shot's start time when it was edited:
@@ -122,8 +124,9 @@ export interface Plan {
   title: string
   subtitle: string
   duration: number
-  chapters: { num: string; title: string; s: number }[]
+  chapters: { num: string; title: string; s: number; cue_text?: string; cue?: number }[]
   shots: Shot[]
+  assets_seen?: string[]   // asset ids plan.py knew: keys that gain assets since get their shots re-picked (M2)
   orphaned_locked?: OrphanShot[]   // plan.py: locked shots that fit nowhere after a rebuild
 }
 
@@ -285,6 +288,8 @@ export interface NewProjectInput {
 export interface SegmentInfo {
   n: number
   rendered: boolean
+  /** file in work/segments to preview (named by content, M2): the fresh render, or the older one for a stale segment */
+  file?: string
   a?: number
   b?: number
   state?: 'fresh' | 'stale' | 'missing'

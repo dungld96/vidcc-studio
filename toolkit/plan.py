@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn subtitles + structure + keyword map + asset library into a shot list.
 
-  python plan.py <project>
+  python plan.py <project> [--fresh]
 
 Inputs
   input/*.srt                 narration subtitles (timing source of truth)
@@ -9,7 +9,11 @@ Inputs
       {"title": "日露戦争の真実", "subtitle": "大国ロシアに挑んだ明治日本、その勝利の代償",
        "chapters": [{"cue": 3, "num": "序章", "title": "勝ったはずの戦争", "defaults": ["portsmouth", "hibiya"]}, ...],
        "fallback_keys": ["rjw_general"]}
-     "cue" is the index of the subtitle cue where the chapter title is spoken.
+     "cue" is the index of the subtitle cue where the chapter title is spoken; "text" (optional,
+     recommended) is that cue's text: when the SRT is edited (a cue split or merged) and "cue"
+     no longer points at it, the chapter is found again by its text (nearest match), and
+     plan.py stops with an error if no cue reads like that any more. Without "text", the cue
+     text recorded in the previous plan is used the same way (a warning instead of an error).
      "defaults" are asset keys used when no keyword matches inside that chapter.
   work/keywords.json          written by the agent, ordered by priority:
       [{"match": "東郷", "keys": ["togo"], "label": "東郷平八郎 連合艦隊司令長官"},
@@ -20,6 +24,12 @@ Inputs
 Output
   work/plan.json  {"shots": [...], "chapters": [...], "title", "subtitle", "duration"}
   Shot: {id, kind: opening|chapter|image|clip, s, e, asset, file, label, text, locked}
+  "id" is "t" + the start time in 1/100 s (stable while the shot keeps its start, M2).
+
+Re-planning keeps what did not change (M2): a shot that keeps its exact start and end keeps
+its picture, unless that picture was rejected, no longer fits the keyword now matching
+there, or the keys it is chosen from gained new assets since the last plan (so newly found
+material gets used where it belongs). --fresh picks everything again.
 
 Shots the human edited in the app carry "locked": true and are preserved when the
 plan is rebuilt: a locked chapter card follows its chapter (num + title, else start
@@ -50,18 +60,63 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--fresh", action="store_true", help="pick every picture again instead of keeping unchanged shots")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
     # Hold the plan lock from reading the old plan (locked shots) to writing the new one,
     # so a shot edit saved in the app can neither be lost nor land half-way.
     try:
         with project_lock(p, "plan", wait=20):
-            build(p, a.seed)
+            build(p, a.seed, a.fresh)
     except LockBusy as e:
         sys.exit(f"work/plan.json is being written by {e.info.get('owner')} (pid {e.info.get('pid')}); try again shortly")
 
 
-def build(p, seed: int):
+def _norm(t: str) -> str:
+    return re.sub(r"\s+", "", t or "")
+
+
+def resolve_chapters(chapters: list, cues: list, old: dict) -> list:
+    """Chapter "cue" numbers checked against the subtitle text: an edited SRT (a cue split or
+    merged) shifts cue numbers. The text is structure.json "text", else (when "cue" is the
+    same as in the previous plan) the cue text that plan recorded. A "cue" the agent changed
+    on purpose is trusted, and must agree with its "text"."""
+    prev = {(c.get("num", ""), c.get("title", "")): c for c in old.get("chapters", [])}
+    out = []
+    for ch in chapters:
+        i, given = int(ch["cue"]), ch.get("text")
+        name = f"{ch.get('num', '')} {ch.get('title', '')}".strip()
+        last = prev.get((ch.get("num", ""), ch.get("title", ""))) or {}
+        moved = "cue" in last and last["cue"] != i          # the agent changed it
+        want = _norm(given) if given else (_norm(last.get("cue_text", "")) if not moved else "")
+        if want:
+            def fits(j):
+                return 0 <= j < len(cues) and (_norm(cues[j]["t"]).startswith(want) if given else _norm(cues[j]["t"]) == want)
+            if not fits(i):
+                hits = [j for j in range(len(cues)) if fits(j)]
+                if given and moved:
+                    sys.exit(f"work/structure.json: chapter {name} now has \"cue\": {i}, but that subtitle does not read "
+                             f"{given[:30]!r} (its \"text\"). Make \"cue\" and \"text\" agree, then run plan.py again.")
+                if hits:
+                    j = min(hits, key=lambda j: abs(j - i))
+                    print(f"NOTE: chapter {name}: cue {i} no longer reads {want[:30]!r}; using cue {j} (the subtitles "
+                          "changed). Update \"cue\" in work/structure.json.")
+                    i = j
+                elif given:
+                    sys.exit(f"work/structure.json: chapter {name} starts at cue {i} with {given[:30]!r}, but no subtitle "
+                             "reads like that any more (input/*.srt changed). Fix its \"cue\" and \"text\", then run plan.py again.")
+                else:
+                    print(f"WARNING: chapter {name}: cue {i} no longer reads {want[:30]!r} as in the last plan and no other cue "
+                          "does; check its \"cue\" in work/structure.json (add \"text\" to catch this next time).")
+        if not 0 <= i < len(cues):
+            sys.exit(f"work/structure.json: chapter cue {i} is outside the subtitles (0..{len(cues) - 1})")
+        out.append({**ch, "cue": i, "_given_cue": int(ch["cue"])})
+    if any(b["cue"] <= a["cue"] for a, b in zip(out, out[1:])):
+        sys.exit("work/structure.json: chapter cues must increase: " + ", ".join(str(c["cue"]) for c in out))
+    return out
+
+
+def build(p, seed: int, fresh: bool = False):
     rnd = random.Random(seed)
     srt = p.find_input(".srt")
     audio = p.find_input(".mp3", ".wav", ".m4a", ".aac", ".flac")
@@ -125,7 +180,7 @@ def build(p, seed: int):
                 return kw
         return None
 
-    chapters = structure.get("chapters") or []
+    chapters = resolve_chapters(structure.get("chapters") or [], cues, old)
     if not chapters:  # fallback: Japanese-style chapter headings
         for c in cues:
             mm = re.match(r"^(序章|終章|第.+?章|Chapter \d+|Chương \w+)[\s　:：]*(.*)$", c["t"])
@@ -156,7 +211,8 @@ def build(p, seed: int):
             c = cues[c0]
             t_end = cues[c0 + 1]["s"] if c0 + 1 < c1 else c["e"] + 1
             t_end = max(t_end, c["s"] + 4.5)
-            slot("chapter", c["s"], t_end, num=ch.get("num", ""), title=ch.get("title", ""), defaults=defaults, section=si)
+            slot("chapter", c["s"], t_end, num=ch.get("num", ""), title=ch.get("title", ""), defaults=defaults, section=si,
+                 cue_text=c["t"], cue=ch.get("_given_cue", c0))
             body = [x for x in cues[c0 + 1:c1] if x["s"] >= t_end - 0.01]
             body_start = t_end
         else:
@@ -184,11 +240,31 @@ def build(p, seed: int):
     # 2. put the human's locked shots back (one per slot), the rest become orphans
     orphans = place_locked(slots, keep)
 
-    # 3. pick assets for everything the human did not lock
-    shots, recent = [], []
+    # 3. pick assets for everything the human did not lock; unchanged shots keep theirs (M2)
+    alive = {x["id"]: x for x in man["assets"] if x.get("status") != "rejected" and x.get("kind") in ("image", "clip")}
+    new_keys: set = set()
+    if old.get("assets_seen") is not None:          # keys that gained assets since the last plan
+        seen = set(old["assets_seen"])
+        for x in alive.values():
+            if x["id"] not in seen:
+                new_keys.update(x["keys"])
+    cls = lambda k: "body" if k in ("image", "clip", "body") else k  # noqa: E731
+    before = {} if fresh else {(cls(o["kind"]), round(o["s"], 2), round(o["e"], 2)): o
+                               for o in old.get("shots", []) if not o.get("locked")}
+
+    def keep_prev(sl, keys) -> dict | None:
+        """The previous plan's picture for this exact slot, if it may stay."""
+        o = before.get((cls(sl["kind"]), round(sl["s"], 2), round(sl["e"], 2)))
+        x = alive.get(o.get("asset")) if o else None
+        if not x or not keys or not set(x["keys"]) & set(keys) or set(keys) & new_keys:
+            return None
+        use[x["id"]] = use.get(x["id"], 0) + 1
+        return x
+
+    shots, recent, kept_picks = [], [], 0
     for sl in slots:
         si = sl.get("section")
-        base = {"id": f"sh{len(shots):04d}", "kind": sl["kind"], "s": sl["s"], "e": sl["e"]}
+        base = {"id": f"t{round(sl['s'] * 100):07d}", "kind": sl["kind"], "s": sl["s"], "e": sl["e"]}
         lk = sl.get("locked")
         if sl["kind"] == "opening":
             shots.append({**base, "title": sl["title"], "subtitle": sl["subtitle"],
@@ -198,11 +274,13 @@ def build(p, seed: int):
             if lk:   # the human's background; number and title stay the agent's
                 bg = {"asset": lk.get("asset"), "file": lk.get("file"), "locked": True}
             else:
-                b = pick(sl["defaults"], recent) or pick(fallback, recent)
+                b = keep_prev(sl, list(sl["defaults"]) + list(fallback))
+                kept_picks += bool(b)
+                b = b or pick(sl["defaults"], recent) or pick(fallback, recent)
                 bg = {"asset": b and b["id"], "file": b and b["file"]}
             if bg.get("asset"):
                 use[bg["asset"]] = use.get(bg["asset"], 0) + (1 if lk else 0)
-            shots.append({**base, "num": sl["num"], "title": sl["title"], **bg})
+            shots.append({**base, "num": sl["num"], "title": sl["title"], "cue_text": sl["cue_text"], "cue": sl["cue"], **bg})
         elif lk:
             shot = {k: v for k, v in lk.items() if k not in ("id", "s", "e", "text", "oid", "orphanedAt")}
             shots.append({**base, **shot, "text": sl["text"], "locked": True})
@@ -212,8 +290,15 @@ def build(p, seed: int):
         else:
             txt, defaults = sl["text"], sl["defaults"]
             kw = kw_match(txt)
-            asset = pick(kw["keys"], recent) if kw else None
-            label = kw.get("label") if (kw and asset) else None
+            kw_pool = kw and any(pools.get(k) for k in kw["keys"])
+            prev = keep_prev(sl, kw["keys"] if kw_pool else list(defaults) + list(fallback))
+            kept_picks += bool(prev)
+            if prev:
+                asset = prev
+                label = kw.get("label") if (kw_pool and set(prev["keys"]) & set(kw["keys"])) else None
+            else:
+                asset = pick(kw["keys"], recent) if kw else None
+                label = kw.get("label") if (kw and asset) else None
             if not asset:
                 asset = pick(defaults, recent, ordered=False) or pick(fallback, recent, ordered=False)
             if not asset:
@@ -227,14 +312,17 @@ def build(p, seed: int):
         if si is not None:
             update_stage(p, "plan", progress=0.1 + 0.9 * (si + 1) / len(sections))
     plan = {"title": structure.get("title", ""), "subtitle": structure.get("subtitle", ""), "duration": duration,
-            "chapters": [{"num": s["num"], "title": s["title"], "s": s["s"]} for s in shots if s["kind"] == "chapter"],
-            "shots": shots}
+            "chapters": [{"num": s["num"], "title": s["title"], "s": s["s"], "cue_text": s.get("cue_text", ""), "cue": s.get("cue")}
+                         for s in shots if s["kind"] == "chapter"],
+            "shots": shots, "assets_seen": sorted(alive)}
     if orphans:
         plan["orphaned_locked"] = orphans
     write_json(p.work / "plan.json", plan)
     n_img = sum(1 for s in shots if s["kind"] in ("image", "clip"))
     uniq = len({s.get("asset") for s in shots if s.get("asset")})
     update_stage(p, "plan", "done", 1.0, f"{len(shots)} shots, {uniq} distinct assets{note}")
+    if kept_picks:
+        print(f"{kept_picks} unchanged shot(s) kept their picture (--fresh picks all again)")
     print(f"{len(shots)} shots ({n_img} visual), {uniq} distinct assets, max reuse "
           f"{max(use.values()) if use else 0}")
     kept = sum(1 for sh in shots if sh.get("locked"))
