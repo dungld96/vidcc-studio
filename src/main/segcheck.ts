@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { toolEnv, toolkitDir, toolkitPython } from './env'
+import { toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 
 const timers = new Map<string, NodeJS.Timeout>()
 const running = new Set<string>()
@@ -49,6 +49,7 @@ function run(projectId: string, dir: string): void {
     again.add(projectId) // changed again while checking: check once more afterwards
     return
   }
+  if (!toolkitReady()) return // nothing to check with yet (M11)
   running.add(projectId)
   const p = spawn(toolkitPython(), [join(toolkitDir(), 'render.py'), dir, '--check'],
     { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true, stdio: 'ignore' })

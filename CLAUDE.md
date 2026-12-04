@@ -64,6 +64,9 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Project files reach the renderer through the `vidcc://p/<projectId>/<path>` protocol (Range-capable).
 - Render cache is content-based (size + head/tail sha1), so moving a project doesn't re-render.
 - Paths passed to the agent and toolkit are forward-slash for Git Bash on Windows.
+- The toolkit runs only with the app's venv (`toolkitPython()`), never the Python from Settings (that one only
+  builds the venv and runs the stdlib-only hooks). Without the venv, toolkit jobs fail with `TOOLKIT_MISSING` and
+  the agent does not start: what it was sent waits in `.vidcc/toolkit_wait.json` until "Cài bộ công cụ" succeeds.
 
 ## Notes
 

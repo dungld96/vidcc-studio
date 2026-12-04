@@ -6,7 +6,7 @@ import { isSafeToOpen } from '@shared/types'
 import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
-import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython } from './env'
+import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as google from './google'
@@ -235,6 +235,7 @@ async function addInputs(id: string, files: string[]): Promise<void> {
 /** music.py --status (quick, read-only). null when there is no plan yet. */
 async function musicStatus(id: string): Promise<MusicStatus | null> {
   const dir = projectDir(id)
+  if (!toolkitReady()) return null
   try {
     const { stdout } = await pexec(toolkitPython(), [join(toolkitDir(), 'music.py'), dir, '--status'],
       { cwd: dir, env: toolEnv(), windowsHide: true, timeout: 30000 })
@@ -273,6 +274,7 @@ function registerIpc() {
     const log: string[] = []
     const ok = await setupToolkit((l) => { log.push(l); push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: 'running', message: l, startedAt: Date.now() } }) })
     push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: ok ? 'done' : 'failed', message: log.slice(-3).join('\n'), startedAt: Date.now() } })
+    if (ok) agent.toolkitInstalled(listProjects().map((m) => m.id))
     return { ok, log: log.slice(-40).join('\n') }
   })
   h('google:status', () => ({ configured: !!getSettings().googleClientId, connected: google.isConnected() }))

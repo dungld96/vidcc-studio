@@ -9,7 +9,8 @@ import { app } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { pythonCommand, toolkitDir, toolkitPython, venvDir } from './env'
+import { pythonCommand, toolkitDir, toolkitPython, toolkitReady, venvDir } from './env'
+import { getSettings } from './settings'
 
 const HOME_SECRETS = ['.claude', '.claude.json', '.ssh', '.aws', '.gnupg', '.config/gcloud', '.netrc', '.git-credentials', '.docker/config.json', '.kube']
 
@@ -36,7 +37,7 @@ export function agentSettingsFile(): string {
         hooks: [{
           type: 'command',
           // exec form (command + args): no shell, so paths with spaces need no quoting
-          command: toolkitPython(),
+          command: '',
           args: [join(toolkitDir(), 'guard.py'), '--home', home, '--appdata', app.getPath('appData'),
             '--protect', userData, '--allow', venvDir()],
           timeout: 10
@@ -44,7 +45,8 @@ export function agentSettingsFile(): string {
       }]
     }
   }
-  const [py, pre] = pythonCommand(toolkitPython())   // "py -3.13" before the toolkit venv exists
+  // guard.py / notes.py need only the standard library: the Python from Settings will do before the venv exists
+  const [py, pre] = toolkitReady() ? [toolkitPython(), [] as string[]] : pythonCommand(getSettings().pythonPath)
   settings.hooks.PreToolUse[0].hooks[0].command = py
   settings.hooks.PreToolUse[0].hooks[0].args.unshift(...pre)
   // H9: what the human did in the app reaches the agent as context of the turn in progress

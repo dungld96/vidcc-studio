@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { JobInfo } from '@shared/types'
 import { push } from './bus'
-import { toolEnv, toolkitDir, toolkitPython } from './env'
+import { TOOLKIT_MISSING, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { killTree, spawnTree } from './proctree'
 import { lineReader } from './lines'
@@ -62,7 +62,12 @@ export function runToolkit(projectId: string, dir: string, script: string, args:
 export function runPython(projectId: string, dir: string, scriptPath: string, args: string[], kind: JobInfo['kind'],
   label: string, onLine?: (l: string) => void): Promise<boolean> {
   const job = startJob(projectId, kind, label)
+  if (!toolkitReady()) {
+    updateJob(projectId, job, { status: 'failed', message: TOOLKIT_MISSING })
+    return Promise.resolve(false)
+  }
   return new Promise((resolve) => {
+    let spawnError = ''
     const p = spawnTree(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true })
     procs.set(job.id, { p, projectId, dir, kind })
     let tail = ''
@@ -91,14 +96,14 @@ export function runPython(projectId: string, dir: string, scriptPath: string, ar
     p.stderr!.on('data', err.push)
     p.stdout!.on('end', out.end)
     p.stderr!.on('end', err.end)
-    p.on('error', (e) => { updateJob(projectId, job, { status: 'failed', message: e.message }); resolve(false) })
+    p.on('error', (e) => { spawnError = `Không chạy được Python của bộ công cụ: ${e.message}` })   // 'close' follows
     p.on('close', (code) => {
       procs.delete(job.id)
       log?.close(code)
       const wasCancelled = cancelled.delete(job.id)
       updateJob(projectId, job, code === 0
         ? { status: 'done', progress: 1 }
-        : { status: 'failed', message: wasCancelled ? 'Đã huỷ.' : tail.split('\n').slice(-6).join('\n') })
+        : { status: 'failed', message: wasCancelled ? 'Đã huỷ.' : spawnError || tail.split('\n').slice(-6).join('\n') || `Thoát với mã ${code}` })
       resolve(code === 0)
     })
   })

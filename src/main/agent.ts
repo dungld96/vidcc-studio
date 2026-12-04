@@ -3,12 +3,12 @@
 // messages written to stdin, every event parsed into the activity feed.
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentStatus, FeedEvent } from '@shared/types'
 import { push } from './bus'
 import { descendants, killPids, spawnTree } from './proctree'
-import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir } from './env'
+import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
@@ -227,7 +227,30 @@ function notDelivered(id: string, m: Pending, why: string): void {
   record(id, { type: 'error', text: `Tin nhắn chưa gửi được: «${short(m.text, 120)}». ${why}`.trim() })
 }
 
+// M11: the agent never starts without the toolkit's Python environment: it would find no
+// libraries and could try to pip-install them into the user's own Python. What it was asked
+// waits in .vidcc/toolkit_wait.json (kept across app restarts) and goes out, in order, as soon
+// as "Cài bộ công cụ" succeeds.
+const waitFile = (id: string) => join(projectDir(id), '.vidcc', 'toolkit_wait.json')
+const waiting = (id: string): string[] => readJson<string[]>(waitFile(id), [])
+
+export function toolkitInstalled(projectIds: string[]): void {
+  for (const id of projectIds) {
+    const texts = waiting(id)
+    if (!texts.length) continue
+    rmSync(waitFile(id), { force: true })
+    for (const text of texts) sendMessage(id, text, { silent: true })
+  }
+}
+
 export function sendMessage(id: string, text: string, opts: { silent?: boolean; app?: boolean; retried?: boolean } = {}): void {
+  if (!toolkitReady() && !sessions.get(id)?.proc) {
+    if (!opts.silent) record(id, { type: 'user', text })
+    const q = [...waiting(id), text]
+    writeJson(waitFile(id), q)
+    if (q.length === 1) record(id, { type: 'app', text: 'Agent đang chờ bộ công cụ Python: vào Cài đặt → “Cài bộ công cụ”. Cài xong agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.' })
+    return
+  }
   const s = ensureProcess(id)
   if (!opts.silent) record(id, { type: 'user', text })
   // Queued even if this write fails: the process is about to close and 'close' re-sends it.
@@ -247,6 +270,13 @@ export function interrupt(id: string): void {
  * close its input, give it 5 s, then stop it and everything it started (Bash commands such as
  * a render.py it is running). Resolves when all of it is gone. */
 export async function stop(id: string, graceMs = 5000): Promise<void> {
+  if (waiting(id).length) {
+    rmSync(waitFile(id), { force: true })
+    const dir = projectDir(id)
+    const meta = readMeta(dir)
+    if (meta?.autoStart) writeJson(join(dir, 'project.json'), { ...meta, autoStart: false })   // nor after "Cài bộ công cụ"
+    record(id, { type: 'app', text: 'Đã bỏ các tin nhắn đang chờ bộ công cụ; agent sẽ không tự bắt đầu.' })
+  }
   const s = sessions.get(id)
   if (!s?.proc) return
   const p = s.proc

@@ -25,10 +25,16 @@ export function venvPython(): string {
   return isWin ? join(venvDir(), 'Scripts', 'python.exe') : join(venvDir(), 'bin', 'python')
 }
 
-/** Python used to run toolkit scripts: the private venv once it exists. */
+/**
+ * Python used to run toolkit scripts: only the private venv (M11). The Python in Settings only
+ * builds it: running the toolkit with it would fail ("py -3.13" is not a program), miss the
+ * libraries, or render with other versions than the pinned ones while the cache calls it fresh.
+ */
 export function toolkitPython(): string {
-  return existsSync(venvPython()) ? venvPython() : getSettings().pythonPath
+  return venvPython()
 }
+export const toolkitReady = () => existsSync(venvPython())
+export const TOOLKIT_MISSING = 'Bộ công cụ Python chưa được cài. Vào Cài đặt → “Cài bộ công cụ”.'
 
 export function ffmpegPath(): string {
   try {

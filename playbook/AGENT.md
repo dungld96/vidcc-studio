@@ -15,6 +15,10 @@ your tool calls and the stage board, so don't narrate every command.
 - Toolkit scripts live in `$VIDCC_TOOLKIT`; run them with `"$VIDCC_PY"`:
   `"$VIDCC_PY" "$VIDCC_TOOLKIT/plan.py" .`
 - `ffmpeg` is at `$VIDCC_FFMPEG` (toolkit scripts already use it).
+- `$VIDCC_PY` is the app's private environment with the exact library versions renders are made
+  with. Never install or upgrade Python packages (no `pip install`, in it or anywhere else) and never run
+  the toolkit with another Python: if a script fails on a missing or broken library, stop that step and
+  tell the human to run "Cài bộ công cụ" in Settings.
 - On Windows your Bash tool is Git Bash: use forward slashes, quote paths.
 - You can look at images with the Read tool. Use this to vet assets and check renders.
 - Never ask for, read, or store passwords, tokens, or API keys. Uploading to

@@ -26,7 +26,7 @@
 4. Cài **VidCC Studio**:
    - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts), hoặc
    - tự build (mục bên dưới).
-5. Mở app → **Cài đặt** → bấm **Kiểm tra lại** → **Cài bộ công cụ Python**. App tạo một môi trường Python riêng và cài numpy, pillow, opencv đúng phiên bản. Sau khi cập nhật app, nếu mục Kiểm tra máy báo *Bộ công cụ cần cập nhật* thì bấm cài lại.
+5. Mở app → **Cài đặt** → bấm **Kiểm tra lại** → **Cài bộ công cụ Python**. App tạo một môi trường Python riêng và cài numpy, pillow, opencv đúng phiên bản. Sau khi cập nhật app, nếu mục Kiểm tra máy báo *Bộ công cụ cần cập nhật* thì bấm cài lại. Bộ công cụ chỉ chạy bằng môi trường riêng này: khi chưa cài, các thao tác cần nó báo lỗi rõ ràng và agent chờ (dự án *Tạo & bắt đầu* tự chạy ngay khi cài xong).
 6. (Tuỳ chọn) **Google Drive**: xem mục bên dưới.
 
 ### Tự build
