@@ -36,7 +36,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   `render` (render/assemble/music/mix) fails fast instead of waiting; children of a holder
   inherit its lock (`VIDCC_HELD_LOCKS`), and a forked child never releases its parent's lock.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
-  bump its `"v"` when renderer output changes.
+  bump its `"v"` when renderer output changes. It covers the files, cues (plus the `SUB_TAIL` they linger), the
+  default card background and the font files (`font_signature`); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
 - Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its
   `style.json`, and every thumbnail must pass its `check.py`. A picture from another image AI
   enters only through `make.py --background` (text and brand are always ours).

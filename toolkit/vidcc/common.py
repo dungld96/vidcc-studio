@@ -392,14 +392,17 @@ _font_cache: dict = {}
 
 
 def font(role: str, size: int):
-    """Return a PIL font for role 'serif' or 'sans'. Project-local fonts in
-    <toolkit>/fonts (NotoSerifJP-Bold.otf / NotoSansJP-Bold.otf) win if present."""
+    """Return a PIL font for role 'serif' or 'sans': VIDCC_FONT_SERIF / VIDCC_FONT_SANS if set,
+    else the fonts shipped in <toolkit>/fonts (Noto Serif/Sans JP Bold, copied there by
+    `npm install`: the same look on every machine), else what the system has."""
     from PIL import ImageFont
     key = (role, size)
     if key in _font_cache:
         return _font_cache[key]
     local = Path(__file__).resolve().parent.parent / "fonts"
-    cands = [(str(p), None) for p in sorted(local.glob(f"*{'Serif' if role == 'serif' else 'Sans'}*"))]
+    env = os.environ.get("VIDCC_FONT_SERIF" if role == "serif" else "VIDCC_FONT_SANS", "")
+    cands = [(env, None)] + [(str(p), None) for p in sorted(local.glob(f"*{'Serif' if role == 'serif' else 'Sans'}*"))
+                             if p.suffix.lower() in (".otf", ".ttf", ".ttc")]
     cands += _FONT_CANDIDATES[role] + _FONT_CANDIDATES["sans" if role == "serif" else "serif"]
     for path, face in cands:
         if not path or not Path(path).exists():
@@ -419,6 +422,27 @@ def font(role: str, size: int):
     f = ImageFont.load_default(size=size)
     _font_cache[key] = f
     return f
+
+
+def font_signature() -> dict:
+    """Which font files text is drawn with, for the segment hash (M3): another machine, another
+    installed font or VIDCC_FONT_* re-renders instead of mixing two typefaces in one video."""
+    import hashlib
+    out = {}
+    for role in ("serif", "sans"):
+        f = font(role, 40)
+        path = getattr(f, "path", None)
+        if not path:
+            out[role] = "pil-default"
+            continue
+        pth = Path(path)
+        st = pth.stat()
+        with open(pth, "rb") as fh:
+            head = fh.read(65536)
+            fh.seek(max(0, st.st_size - 65536))
+            tail = fh.read()
+        out[role] = [pth.name, getattr(f, "index", 0), st.st_size, hashlib.sha1(head + tail).hexdigest()[:16]]
+    return out
 
 
 def is_cjk(text: str) -> bool:

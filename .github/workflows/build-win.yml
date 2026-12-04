@@ -17,6 +17,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: Fonts are in place (postinstall copies them into toolkit/fonts)
+        run: node -e "for (const f of ['NotoSerifJP-Bold.ttf','NotoSansJP-Bold.ttf','OFL.txt']) require('fs').statSync('toolkit/fonts/'+f)"
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

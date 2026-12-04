@@ -8,3 +8,4 @@ __pycache__/
 *.pyc
 toolkit/fonts/*.otf
 toolkit/fonts/*.ttf
+toolkit/fonts/OFL.txt

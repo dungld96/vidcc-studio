@@ -10,7 +10,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 ### 0.1 Sửa lỗi chạy thật trên Windows `[ ]`
 - [x] Gọi `claude` / `py` / `python` qua `.exe` thật (không qua shell), trích dẫn đối số khi đường dẫn có dấu cách hoặc tiếng Việt
 - [ ] Git Bash: tự phát hiện, báo rõ khi thiếu
-- [ ] Font Nhật trên Windows (Yu Mincho/Yu Gothic), cân nhắc tự tải Noto JP khi cài bộ công cụ
+- [x] Font Nhật trên mọi máy: app kèm Noto Serif/Sans JP Bold (`scripts/fonts.mjs`), font nằm trong hash đoạn
 - [ ] Render multiprocessing (spawn) trên Windows
 - **Xong khi:** tạo dự án → video hoàn chỉnh trên máy Windows sạch, theo đúng README.
 

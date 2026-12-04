@@ -40,11 +40,11 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
 FONT_CANDIDATES = {
-    "serif": [os.environ.get("VIDCC_FONT_SERIF", ""), "{toolkit}/fonts/NotoSerifJP-Bold.otf",
+    "serif": [os.environ.get("VIDCC_FONT_SERIF", ""), "{toolkit}/fonts/NotoSerifJP-Bold.ttf", "{toolkit}/fonts/NotoSerifJP-Bold.otf",
               "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc", "C:/Windows/Fonts/NotoSerifJP-Bold.otf",
               "C:/Windows/Fonts/yumindb.ttf", "C:/Windows/Fonts/YuMincho.ttc", "C:/Windows/Fonts/msmincho.ttc",
               "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc"],
-    "sans": [os.environ.get("VIDCC_FONT_SANS", ""), "{toolkit}/fonts/NotoSansJP-Bold.otf",
+    "sans": [os.environ.get("VIDCC_FONT_SANS", ""), "{toolkit}/fonts/NotoSansJP-Bold.ttf", "{toolkit}/fonts/NotoSansJP-Bold.otf",
              "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "C:/Windows/Fonts/NotoSansJP-Bold.otf",
              "C:/Windows/Fonts/YuGothB.ttc", "C:/Windows/Fonts/meiryob.ttc", "C:/Windows/Fonts/msgothic.ttc",
              "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc"],

@@ -31,11 +31,12 @@ from multiprocessing import Pool
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (Project, emit, ffmpeg_bin, font, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
+from vidcc.common import (Project, emit, ffmpeg_bin, font, font_signature, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
                           read_json, update_stage, write_json)
 
 W, H = 1920, 1080
 CW, CH = 2304, 1296          # working canvas (1.2x) so Ken Burns never upsamples past it
+SUB_TAIL = 0.15              # a subtitle stays this long after its cue ends
 SEG_TARGET = 75.0            # seconds per segment (parallelism + cheap partial re-render)
 
 G: dict = {}                 # per-process globals set by init()
@@ -68,8 +69,17 @@ def init(project_root: str):
     G["vig"] = np.clip(1 - 0.55 * r / 2, 0.3, 1)[..., None]
     G["grain"] = np.random.default_rng(3).normal(0, cfg["grain"], (CH, CW, 1)).astype(np.float32)
     G["canvas"], G["readers"], G["cache"] = {}, {}, {}
-    G["open_bg"] = next((s.get("file") for s in G["shots"] if s["kind"] in ("image", "chapter") and s.get("file")
-                         and not str(s.get("file")).endswith(".mp4")), None)
+    G["open_bg"] = default_card_bg(plan)
+
+
+def default_card_bg(plan):
+    """Background of opening/chapter cards that have no picture of their own: the plan's first picture."""
+    return next((s.get("file") for s in plan["shots"] if s["kind"] in ("image", "chapter") and s.get("file")
+                 and not str(s.get("file")).endswith(".mp4")), None)
+
+
+def uses_default_bg(sh) -> bool:
+    return sh["kind"] in ("chapter", "opening") and (not sh.get("file") or str(sh["file"]).endswith(".mp4"))
 
 
 def enhanced_files(p) -> dict:
@@ -393,7 +403,7 @@ def frame_at(T):
         f = cv2.addWeighted(f, a, prev, 1 - a, 0)
     if G["cfg"]["subtitles"] and sh["kind"] in ("image", "clip"):
         ci = bisect.bisect_right(G["cstarts"], T) - 1
-        if ci >= 0 and G["cues"][ci]["s"] <= T < G["cues"][ci]["e"] + 0.15 and not G["cues"][ci]["t"].startswith("――"):
+        if ci >= 0 and G["cues"][ci]["s"] <= T < G["cues"][ci]["e"] + SUB_TAIL and not G["cues"][ci]["t"].startswith("――"):
             arr = sub_layer(ci)
             blend(f, arr, 0, H - arr.shape[0] - 48)
     end = G["duration"]
@@ -449,6 +459,15 @@ def _canon(x):
     return x
 
 
+_font_sig: dict = {}
+
+
+def _fonts() -> dict:
+    if not _font_sig:
+        _font_sig.update(font_signature())
+    return _font_sig
+
+
 def seg_hash(p, plan, cues, cfg, a, b, swap):
     xf = cfg["crossfade"]
     used = [s for s in plan["shots"] if s["e"] > a - xf - 0.01 and s["s"] < b + 0.01]
@@ -457,8 +476,13 @@ def seg_hash(p, plan, cues, cfg, a, b, swap):
         f = swap.get(s.get("file"), s.get("file"))
         if f and p.abs(f).exists():
             files.append((f, file_fingerprint(p.abs(f))))
-    sub = [c for c in cues if c["e"] > a and c["s"] < b]
+    sub = [c for c in cues if c["e"] + SUB_TAIL > a and c["s"] < b]   # M3: a cue lingers SUB_TAIL past its end
     extra = {"clips": 2} if any(s["kind"] == "clip" for s in used) else {}   # M4: clips read by timestamp
+    if any(uses_default_bg(s) for s in used):   # M3: a card without its own picture shows the plan's first one
+        bg = default_card_bg(plan)
+        bgf = swap.get(bg, bg) if bg else None
+        extra["card_bg"] = [bg, file_fingerprint(p.abs(bgf)) if bgf and p.abs(bgf).exists() else None]
+    extra["fonts"] = _fonts()                    # M3: the typeface text is drawn with
     blob = json.dumps({**extra, "v": 4, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
                        "title": [plan.get("title"), plan.get("subtitle")], "dur": plan["duration"]},
                       sort_keys=True, ensure_ascii=False)
