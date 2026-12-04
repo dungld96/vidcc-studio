@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, FeedEvent, ProjectSummary } from '@shared/types'
+import { autoRunning } from '@shared/types'
 import { api, errMsg, fmtWhen } from '../lib'
 import { PlanLimitsLine, ProjectUsage, useUsageOverview } from './Usage'
 
@@ -8,6 +9,8 @@ const TOOL_ICON: Record<string, string> = { Bash: '⌘', Read: '👁', Write: '�
 export default function Activity(props: { id: string; feed: FeedEvent[]; status: AgentStatus; notesDelivered: number; summary: ProjectSummary }) {
   const overview = useUsageOverview()
   const wait = props.summary.limitWait
+  const auto = autoRunning(props.summary)
+  const blocked = !auto && props.summary.mode === 'auto'   // waiting for "Thử lại" / guided mode (banner)
   const [text, setText] = useState('')
   const [showTools, setShowTools] = useState(true)
   const [err, setErr] = useState('')
@@ -41,7 +44,9 @@ export default function Activity(props: { id: string; feed: FeedEvent[]; status:
           : working ? 'Agent đang làm việc…' : props.status === 'idle' ? 'Agent đang chờ bạn' : props.status === 'error' ? 'Agent gặp lỗi' : 'Agent chưa chạy'}</span>
         <div className="grow" />
         <label className="check small"><input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> Hiện thao tác công cụ</label>
-        {props.status === 'limited' && wait
+        {auto || blocked
+          ? <span className="small muted">{auto ? 'Chế độ tự động: chỉ xem' : 'Chọn “Thử lại” hoặc chuyển sang chế độ có duyệt ở trên'}</span>
+          : props.status === 'limited' && wait
           ? <>
               <button title="Hạn mức đã đặt lại sớm hơn (hoặc bạn đã đổi gói): làm tiếp ngay" onClick={() => api.agent.resumeNow(props.id)}>▶ Tiếp tục ngay</button>
               <button className="ghost" onClick={() => api.agent.stop(props.id)}>Tắt agent</button>
@@ -101,12 +106,12 @@ export default function Activity(props: { id: string; feed: FeedEvent[]; status:
         <div ref={end} />
       </div>
       {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
-      <div className="composer">
+      {!auto && !blocked && <div className="composer">
         <textarea rows={2} value={text} placeholder="Nhắn cho agent: chỉnh hướng, yêu cầu sửa, hỏi tiến độ… (Ctrl+Enter để gửi)"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() } }} />
         <button className="primary" onClick={send} disabled={!text.trim()}>Gửi</button>
-      </div>
+      </div>}
     </div>
   )
 }

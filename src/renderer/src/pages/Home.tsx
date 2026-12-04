@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ProjectSummary } from '@shared/types'
+import { autoRunning } from '@shared/types'
 import { STAGES } from '@shared/types'
 import { ago, api, fmtWhen } from '../lib'
 import { StageBar } from '../components/StageBoard'
@@ -45,6 +46,8 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
             <button key={p.id} className="card project-card" onClick={() => props.open(p.id)}>
               <div className="row">
                 <strong className="grow ellipsis">{p.name}</strong>
+                {autoRunning(p) && <span className="pill auto">Tự động</span>}
+                {p.mode === 'auto' && p.autoRun?.outcome === 'blocked' && <span className="pill waiting">Tự động: chưa chạy được</span>}
                 <span className={`pill agent-${p.agent}`}>{agentLabel(p.agent)}{p.agent === 'limited' && p.limitWait ? ` · ${fmtWhen(p.limitWait.until)}` : ''}</span>
               </div>
               <StageBar state={p.state} />

@@ -192,6 +192,39 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 - Deleting or overwriting anything in `output/` the human already approved.
 - Large deviations from the brief (different structure, dropping chapters).
 
+## Autonomous mode
+
+When `project.json` has `"mode": "auto"` (the kickoff says so; `$VIDCC_MODE` tells the mode the session
+started in, `project.json` wins when they differ), the human chose to get the finished video without being
+asked anything. They only watch; nobody answers questions or approvals until the run ends. Everything
+above still applies, with these changes:
+
+- Never end a turn to wait for the human and never ask questions in chat. Where you would ask, decide
+  yourself by the rules below, record the decision, and go on. If a turn ends before `deliver` is done,
+  the app sends you a "continue" message; ending turns without progress stops the run as stalled.
+- Approvals: `state.py . approval <id> --title "..." --detail "..." --decision <option> --reason "..."`
+  records your own decision (the human sees it later) and returns at once. Without `--decision` it
+  refuses in this mode.
+- review_assets: vet every contact sheet exactly as in step 4, but stricter: when in doubt, reject.
+  Then approve the rest, record the decision as an approval with the counts and what you rejected and
+  why, and go straight on (enhance, plan…). Rejecting must not leave a chapter bare: fetch more or
+  draw maps/cards for the gaps.
+- "Ask before" becomes: material whose license is unclear is not used (reject it with the reason);
+  never spend money, call paid APIs or install software; never deviate from the brief.
+- When the video cannot be made as briefed (no SRT or one that does not cover the narration, a broken
+  input, no usable material for a large part of the story, a toolkit failure you cannot get past), do
+  not improvise: mark the stage `failed` with a clear reason
+  (`state.py . stage <name> failed --message "..."`, in the language of the brief) and end the turn.
+  The app stops the run and hands the project back to the human.
+- Deliver everything in step 8 (thumbnail passing `check.py`, `description.txt`, `chapters.txt`,
+  `report.md`) and mark `deliver` done last, only when all of it is in `output/`. The app checks the
+  files before it ends the run. Never upload anything: the human does that after the run.
+- `output/report.md` must have a section headed `## Quyết định tự đưa ra` listing every decision you
+  made in place of the human: approvals you answered, how many assets you rejected and why, material
+  skipped for its license, the music mood, intro/outro absent, anything you were unsure about.
+- When the run ends the app switches the project back to guided mode and sends you a note: from then
+  on ask the human as usual.
+
 ## Lessons learned (keep these)
 
 - Wikimedia returns HTTP 429 quickly for anonymous clients; the toolkit backs

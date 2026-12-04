@@ -48,6 +48,10 @@ npm run dist:win   # tạo bộ cài trong release/<version>/
 5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
 6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
 
+### Chế độ tự động hoàn toàn
+
+Khi tạo dự án, chọn **Cách làm → Tự động hoàn toàn** nếu không muốn duyệt từng bước. App kiểm tra máy (Claude Code, bộ công cụ…) và đầu vào (audio, phụ đề .srt) trước khi chạy; thiếu thứ gì thì báo rõ, sửa xong bấm **Thử lại**. Trong lúc chạy, agent tự duyệt tư liệu theo tiêu chí chặt hơn, không dùng tư liệu giấy phép chưa rõ, không tốn tiền, và ghi mọi quyết định thay bạn vào `output/report.md` (mục *Quyết định tự đưa ra*) và tab **Duyệt** (nhãn *Agent tự quyết*). Bạn **chỉ xem được**: không nhắn, không duyệt, không sửa. Muốn can thiệp thì bấm **Dừng & chuyển sang thủ công**. Agent hết lượt giữa chừng thì app tự nhắc làm tiếp; hết hạn mức thì chờ rồi làm tiếp; agent báo không làm được hoặc nhiều lần không có tiến triển thì dừng và trả dự án cho bạn kèm lý do. Xong, dự án về chế độ có duyệt; tải lên Drive / YouTube vẫn do bạn bấm.
+
 ### Hạn mức gói Claude
 
 Trang **Dự án** hiện phần trăm hạn mức 5 giờ và hạn mức tuần của gói Claude đã dùng, và (sau khi bàn giao video đầu tiên) một video thường tốn bao nhiêu lượt agent, token và thời gian. Tab **Hoạt động** hiện con số của từng dự án và dự kiến cho cả video. Khi hết hạn mức, agent không báo lỗi mà chuyển sang **Chờ hạn mức** và tự làm tiếp khi hạn mức được đặt lại (kể cả khi bạn thoát app rồi mở lại); bấm **Tiếp tục ngay** nếu muốn làm tiếp sớm hơn. Chi phí "nếu tính theo giá API" chỉ để so sánh: gói Pro/Max không tính tiền theo token.

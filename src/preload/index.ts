@@ -38,6 +38,11 @@ const api = {
     stop: (id: string) => inv<void>('agent:stop', id),
     resumeNow: (id: string) => inv<void>('agent:resumeNow', id)
   },
+  auto: {
+    handover: (id: string) => inv<void>('auto:handover', id),
+    start: (id: string) => inv<void>('auto:start', id),
+    toGuided: (id: string) => inv<void>('auto:toGuided', id)
+  },
   answerApproval: (id: string, approvalId: string, answer: string, note: string) =>
     inv<void>('approvals:answer', id, approvalId, answer, note),
   setAssetStatus: (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>

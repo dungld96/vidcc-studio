@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { CheckResult, ProjectMode } from '@shared/types'
 import { api, errMsg } from '../lib'
 import ClipPicker from '../components/ClipPicker'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from '../components/ConfirmModal'
@@ -19,6 +20,11 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [drive, setDrive] = useState({ configured: false, connected: false })
+  const [mode, setMode] = useState<ProjectMode>('guided')
+  const [checks, setChecks] = useState<CheckResult[] | null>(null)
+  // autonomous mode starts with nobody watching: the machine must be ready first
+  useEffect(() => { if (mode === 'auto' && !checks) api.checks().then(setChecks).catch(() => setChecks([])) }, [mode, checks])
+  const notReady = mode === 'auto' ? (checks ?? []).filter((c) => !c.ok && (c.name !== 'Google Drive' || kind === 'drive')) : []   // Drive is optional
 
   useEffect(() => {
     api.google.status().then(setDrive)
@@ -43,6 +49,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
     if (!name.trim()) return setErr('Đặt tên dự án')
     if (kind === 'local' && !path) return setErr('Chọn thư mục đầu vào')
     if (kind === 'drive' && !url) return setErr('Dán link thư mục Google Drive')
+    if (mode === 'auto' && (!checks || notReady.length)) return setErr('Máy chưa sẵn sàng cho chế độ tự động (xem bên dưới).')
     const warn = introOutroWarning(intro, outro, 'tạo dự án', () => doCreate())
     if (warn) return setConfirm(warn)
     return doCreate()
@@ -52,7 +59,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
     setBusy(true)
     try {
       const id = await api.projects.create({
-        name: name.trim(), brief, light, intro, outro, autoStart: true, deliverToSourceFolder: kind === 'drive' && deliver,
+        name: name.trim(), brief, light, intro, outro, autoStart: true, mode, deliverToSourceFolder: kind === 'drive' && deliver,
         source: kind === 'local' ? { kind: 'local', path } : { kind: 'drive', url }
       })
       props.onCreated(id)
@@ -106,9 +113,30 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
         Tạo thêm bản nhẹ để xem trước <span className="small muted">(720p, nén tối đa — tiện gửi duyệt hoặc xem trên điện thoại)</span>
       </label>
 
+      <div className="field">
+        <span>Cách làm</span>
+        <div className="seg">
+          <button className={mode === 'guided' ? 'on' : ''} onClick={() => setMode('guided')}>Có duyệt</button>
+          <button className={mode === 'auto' ? 'on' : ''} onClick={() => setMode('auto')}>Tự động hoàn toàn</button>
+        </div>
+        {mode === 'guided'
+          ? <p className="small muted">Agent làm và hỏi bạn ở những chỗ cần quyết định (duyệt tư liệu…). Bạn nhắn, sửa cảnh, duyệt bất cứ lúc nào.</p>
+          : <>
+              <p className="small muted">Agent tự làm từ đầu vào tới bộ file sẵn sàng đăng YouTube (video, thumbnail, mô tả, chương, báo cáo), tự duyệt tư liệu và ghi lại mọi quyết định trong báo cáo. <b>Trong lúc chạy bạn chỉ xem được</b>: không nhắn, không duyệt, không sửa; muốn can thiệp thì bấm “Dừng & chuyển sang thủ công”. Hết hạn mức gói Claude thì agent chờ rồi tự làm tiếp. Xong, dự án về chế độ có duyệt; tải lên Drive / YouTube vẫn do bạn bấm.</p>
+              {!checks && <p className="small muted">Đang kiểm tra máy…</p>}
+              {notReady.length > 0 && (
+                <div className="banner warn small">Chưa chạy tự động được vì máy còn thiếu:
+                  <ul>{notReady.map((c) => <li key={c.name}><b>{c.name}</b>: {c.detail}{c.fix ? ` — ${c.fix}` : ''}</li>)}</ul>
+                  <button className="ghost small" onClick={() => setChecks(null)}>Kiểm tra lại</button>
+                </div>
+              )}
+            </>}
+      </div>
+
       {err && <div className="banner error">{err}</div>}
       <div className="row">
-        <button className="primary" disabled={busy} onClick={create}>{busy ? 'Đang nhập dữ liệu…' : 'Tạo & bắt đầu'}</button>
+        <button className="primary" disabled={busy || (mode === 'auto' && (!checks || notReady.length > 0))} onClick={create}>
+          {busy ? 'Đang nhập dữ liệu…' : mode === 'auto' ? 'Tạo & chạy tự động' : 'Tạo & bắt đầu'}</button>
         <button className="ghost" onClick={props.onCancel}>Huỷ</button>
       </div>
       <ConfirmModal state={confirm} close={() => setConfirm(null)} />

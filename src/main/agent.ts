@@ -45,6 +45,13 @@ interface Pending { text: string; app: boolean; retried: boolean }
 
 const sessions = new Map<string, Session>()
 
+const turnEndListeners: ((id: string) => void)[] = []
+/** Called after a turn ends (idle or error, not a limit wait) or Claude Code exits on its own. */
+export function onTurnEnd(cb: (id: string) => void): void { turnEndListeners.push(cb) }
+function turnEnded(id: string): void {
+  setTimeout(() => { for (const cb of turnEndListeners) { try { cb(id) } catch (e) { console.error(e) } } }, 0)
+}
+
 /** A Claude Code process is running for the project (whatever its turn is doing). */
 export function agentAlive(id: string): boolean {
   return !!sessions.get(id)?.proc
@@ -129,7 +136,7 @@ function ensureProcess(id: string): Session {
   const args = buildArgs(id, s, resume)
   setStatus(id, s, 'starting')
   const proc = spawnTree(cmd, shell ? args.map(quoteArg) : args, {
-    cwd: dir, env: toolEnv(), windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
+    cwd: dir, env: { ...toolEnv(), VIDCC_MODE: readMeta(dir)?.mode ?? 'guided' }, windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
   })
   s.proc = proc
   s.inTurn = false
@@ -200,6 +207,7 @@ function ensureProcess(id: string): Session {
     } else {
       setStatus(id, s!, 'stopped')
     }
+    if (!wanted) turnEnded(id)
   })
   return s
 }
@@ -527,6 +535,12 @@ export function kickoffPrompt(id: string): string {
     meta.brief || '(không có mô tả thêm — hãy làm video tài liệu khớp với kịch bản và audio)',
     '',
     `Bàn giao: output/final.mp4 khớp audio${meta.light ? ', kèm bản nhẹ 720p để xem trước' : ''}, thumbnail, mô tả YouTube, báo cáo.`,
+    ...(meta.mode === 'auto' ? [
+      '',
+      'Chế độ TỰ ĐỘNG: tôi không xem và không trả lời trong lúc bạn làm. Làm trọn từ đầu tới bàn giao theo mục "Autonomous mode" trong playbook:',
+      'không hỏi, không chờ duyệt, tự quyết và ghi lại quyết định (report.md có mục "## Quyết định tự đưa ra"); không làm được như yêu cầu thì đánh dấu công đoạn failed kèm lý do.',
+      `Intro/outro: ${meta.intro || meta.outro ? 'đã chọn sẵn' : 'tôi đã chọn không dùng'}.`
+    ] : []),
     'Làm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi.'
   ].join('\n')
 }
@@ -646,6 +660,7 @@ function handleLine(id: string, s: Session, line: string) {
         text: (m.is_error ? `Lượt kết thúc với lỗi: ${m.subtype ?? ''} ${short(m.result ?? '', 400)}` : 'Agent đã xong lượt này') + dur + cost
       })
       setStatus(id, s, m.is_error ? 'error' : 'idle')
+      turnEnded(id)
       break
     }
     default:

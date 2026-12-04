@@ -72,6 +72,15 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   status `limited`, a wait until the reset (+1 min; 15 min when unknown) kept in `agent_run.json` `limit`, then
   `limitResumePrompt`. A message or "Tiếp tục ngay" ends the wait; "Tắt agent" cancels it. An `api_retry` 429 is
   Claude Code waiting by itself: `limited` until the next assistant event.
+- Autonomous mode (0.5, `src/main/auto.ts`): `project.json` `mode: "auto"` + `autoRun` (no `outcome` = running).
+  `startAuto` runs `preflight` (inputs, toolkit, intro/outro files) then the kickoff; failing it leaves the run
+  `blocked` (retry or guided). Every turn end (`agent.onTurnEnd`) goes to `auto.onTurnEnd`: a `failed` stage ends the
+  run as failed, `deliver` done + complete `output/` (`missingOutputs`, incl. report.md's `## Quyết định tự đưa ra`)
+  as delivered, otherwise a "continue" nudge (3 in a row with nothing changed on disk, or 40 in all: stalled). Any
+  end switches back to `mode: "guided"` and leaves the agent a note. While it runs the main process refuses edits
+  (`hp`/`ha` handlers in `index.ts`) and the UI is read-only; "Dừng & chuyển sang thủ công" is `auto.handover`.
+  The agent learns the mode from the kickoff, `VIDCC_MODE` and `project.json`; `state.py approval` needs
+  `--decision`/`--reason` in auto mode and records `answered_by: "agent"`.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

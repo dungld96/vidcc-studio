@@ -13,6 +13,7 @@ export default function Approvals(props: { id: string; items: Approval[]; goAsse
       {done.length > 0 && <h3 className="muted">Đã trả lời</h3>}
       {done.map((a) => (
         <div key={a.id} className="card dim">
+          {a.answered_by === 'agent' && <span className="pill auto" title="Chế độ tự động: agent tự quyết thay bạn">Agent tự quyết</span>}{' '}
           <strong>{a.title}</strong> → <b>{a.answer}</b>{a.note ? ` — ${a.note}` : ''}
         </div>
       ))}

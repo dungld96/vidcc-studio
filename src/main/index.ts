@@ -6,6 +6,7 @@ import { isSafeToOpen } from '@shared/types'
 import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
+import * as auto from './auto'
 import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -120,7 +121,8 @@ async function createProject(input: NewProjectInput): Promise<string> {
   }
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
-    intro: clipRef(input.intro), outro: clipRef(input.outro), autoStart: input.autoStart,
+    intro: clipRef(input.intro), outro: clipRef(input.outro), autoStart: input.autoStart || input.mode === 'auto',
+    mode: input.mode === 'auto' ? 'auto' : 'guided',
     import: { status: 'running', at: Date.now() }
   }
   writeJson(join(dir, 'project.json'), meta)
@@ -176,7 +178,8 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     updateJob(id, job, { status: 'done', progress: 1, message: `${got.length} file${kept ? `, giữ ${kept} file đã có` : ''}` })
     setImport(id, { status: 'done', at: Date.now() })
     agent.record(id, { type: 'app', text: `${again ? 'Đã nhập lại' : 'Đã nhập'} ${got.length} file đầu vào${got.length ? ': ' + got.join(', ') : ''}${kept ? ` (giữ ${kept} file đã có)` : ''}.` })
-    if (meta.autoStart && !existsSync(join(dir, '.vidcc', 'session.json'))) agent.sendMessage(id, agent.kickoffPrompt(id))
+    if (meta.mode === 'auto' && !meta.autoRun) auto.startAuto(id)   // 0.5: checks the project, then kicks off
+    else if (meta.autoStart && meta.mode !== 'auto' && !existsSync(join(dir, '.vidcc', 'session.json'))) agent.sendMessage(id, agent.kickoffPrompt(id))
   } catch (e) {
     const cancelled = signal.aborted
     const msg = cancelled ? 'Đã huỷ.' : (e as Error).message
@@ -268,6 +271,12 @@ function registerIpc() {
         throw e instanceof LockBusyError ? new Error(lockMessage(e)) : e
       }
     })
+  /** A handler that changes a project (its first argument is the id): refused while it runs in autonomous mode (0.5). */
+  const hp = <A extends unknown[], R>(ch: string, fn: (id: string, ...a: A) => R | Promise<R>) =>
+    h(ch, (id: string, ...a: A) => { auto.assertNotAuto(id); return fn(id, ...a) })
+  /** Talking to the agent: also refused while an autonomous run waits to be retried. */
+  const ha = <A extends unknown[], R>(ch: string, fn: (id: string, ...a: A) => R | Promise<R>) =>
+    h(ch, (id: string, ...a: A) => { auto.assertAgentAllowed(id); return fn(id, ...a) })
 
   h('settings:get', () => getSettings())
   h('settings:save', (p: Partial<Settings>) => saveSettings(p))
@@ -290,33 +299,36 @@ function registerIpc() {
   h('projects:create', (input: NewProjectInput) => createProject(input))
   h('project:snapshot', (id: string) => { watchProject(id); return snapshot(id) })
   h('project:history', (id: string) => agent.history(id))
-  h('project:addInputs', (id: string, files: string[]) => addInputs(id, files))
-  h('project:reimport', (id: string) => { if (importing.has(id)) throw new Error('Đang nhập đầu vào cho dự án này'); void importInputs(id, true) })
-  h('project:updateMeta', (id: string, patch: Partial<ProjectMeta>) => {
+  hp('project:addInputs', (id: string, files: string[]) => addInputs(id, files))
+  hp('project:reimport', (id: string) => { if (importing.has(id)) throw new Error('Đang nhập đầu vào cho dự án này'); void importInputs(id, true) })
+  hp('project:updateMeta', (id: string, patch: Partial<ProjectMeta>) => {
     const dir = projectDir(id)
     writeJson(join(dir, 'project.json'), { ...readMeta(dir), ...patch })
     push({ kind: 'projects-changed' })
   })
 
-  h('agent:start', (id: string) => {
+  ha('agent:start', (id: string) => {
     const started = existsSync(join(projectDir(id), '.vidcc', 'session.json'))
     agent.sendMessage(id, started ? 'Tiếp tục công việc từ chỗ đã dừng. Kiểm tra .vidcc/state.json và các file trong work/ trước.' : agent.kickoffPrompt(id))
   })
-  h('agent:send', (id: string, text: string) => agent.sendMessage(id, text))
-  h('agent:interrupt', (id: string) => agent.interrupt(id))
-  h('agent:stop', (id: string) => agent.stop(id))
+  ha('agent:send', (id: string, text: string) => agent.sendMessage(id, text))
+  ha('agent:interrupt', (id: string) => agent.interrupt(id))
+  hp('agent:stop', (id: string) => agent.stop(id))
   h('agent:resumeNow', (id: string) => agent.resumeNow(id))
+  h('auto:handover', (id: string) => auto.handover(id))
+  h('auto:start', (id: string) => auto.startAuto(id))
+  h('auto:toGuided', (id: string) => auto.toGuided(id))
   h('usage:overview', () => ({ limits: getLimits(), estimate: estimate(listProjects()) }))
 
-  h('approvals:answer', (id: string, approvalId: string, answer: string, note: string) => {
+  ha('approvals:answer', (id: string, approvalId: string, answer: string, note: string) => {
     const a = answerApproval(id, approvalId, answer, note)
     if (a) agent.sendMessage(id, `[APPROVAL ${approvalId}] ${answer}${note ? ' — ' + note : ''}`)
   })
-  h('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
+  hp('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     setAssetStatus(id, ids, status, reason))
-  h('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
-  h('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
-  h('plan:resolveOrphan', (id: string, oid: string, apply: boolean) => resolveOrphan(id, oid, apply))
+  hp('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
+  hp('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
+  hp('plan:resolveOrphan', (id: string, oid: string, apply: boolean) => resolveOrphan(id, oid, apply))
 
   h('stock:list', () => listStock())
   h('stock:add', async (kind: StockKind) => {
@@ -325,7 +337,7 @@ function registerIpc() {
   })
   h('stock:rename', (clipId: string, name: string) => renameStock(clipId, name))
   h('stock:remove', (clipId: string) => removeStock(clipId))
-  h('project:setClip', (id: string, kind: StockKind, clipId: string | null) => {
+  hp('project:setClip', (id: string, kind: StockKind, clipId: string | null) => {
     const dir = projectDir(id)
     writeJson(join(dir, 'project.json'), { ...readMeta(dir), [kind]: clipRef(clipId) })
     push({ kind: 'projects-changed' })
@@ -333,8 +345,8 @@ function registerIpc() {
 
   h('audio:get', (id: string) => readAudioConfig(id))
   h('audio:musicStatus', (id: string) => musicStatus(id))
-  h('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))
-  h('audio:pickTrack', async (id: string) => {
+  hp('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))
+  hp('audio:pickTrack', async (id: string) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }] })
     if (!r.filePaths[0]) return null
     const rel = await importMusicTrack(id, r.filePaths[0])
@@ -343,6 +355,7 @@ function registerIpc() {
   })
 
   h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => {
+    if (what !== 'still' && what !== 'preview') auto.assertNotAuto(id)   // looking (a frame, a listen) is fine while it runs
     if (busy(id) && what !== 'still') throw new Error('Đang có tác vụ khác chạy cho dự án này')
     const dir = projectDir(id)
     // The agent's own render/assemble/music run holds the render lock: never start a second one.
@@ -397,20 +410,20 @@ function registerIpc() {
     return false
   })
   h('thumb:prompt', (id: string, thumb: string) => thumbPrompt(id, thumb))
-  h('thumb:importAi', async (id: string, thumb: string): Promise<ThumbImport | null> => {
+  hp('thumb:importAi', async (id: string, thumb: string): Promise<ThumbImport | null> => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })
     if (!r.filePaths[0]) return null
     const res = await importAiThumb(id, thumb, r.filePaths[0])
     if (res.file) agent.notifyAgent(id, `Người dùng đã đưa vào một ảnh tạo bằng AI khác; app đã chèn chữ theo spec của ${thumb} thành ${res.file} (check.py: ${res.ok ? 'đạt' : 'chưa đạt'}). Không cần làm lại thumbnail.`)
     return res
   })
-  h('thumb:setMain', (id: string, thumb: string) => {
+  hp('thumb:setMain', (id: string, thumb: string) => {
     setMainThumb(id, thumb)
     agent.notifyAgent(id, `Người dùng đã chọn ${thumb} làm output/thumbnail.jpg (bản cũ giữ ở output/thumbnail_A.jpg).`)
   })
-  h('tools:cancel', (id: string) => cancelJobs(id))
+  hp('tools:cancel', (id: string) => cancelJobs(id))
 
-  h('deliver:upload', async (id: string, files: string[]) => {
+  hp('deliver:upload', async (id: string, files: string[]) => {
     const dir = projectDir(id)
     const meta = readMeta(dir)!
     const parent = meta.deliverTo?.folderId ?? null
@@ -467,6 +480,7 @@ app.whenReady().then(() => {
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
   onJobEnd(settleStages)
+  agent.onTurnEnd(auto.onTurnEnd)
   void recoverAfterRestart()
 })
 
@@ -480,7 +494,9 @@ async function recoverAfterRestart(): Promise<void> {
   for (const id of ids) {
     try { await stopOrphanJobs(projectDir(id)) } catch { /* keep going */ }
   }
-  try { await agent.resumeInterrupted(ids) } catch (e) { console.error('resume failed', e) }
+  let resumed: string[] = []
+  try { resumed = await agent.resumeInterrupted(ids) } catch (e) { console.error('resume failed', e) }
+  try { auto.afterRestart(ids, resumed) } catch (e) { console.error('auto after restart failed', e) }
   for (const id of ids) {
     try { settleStages(id) } catch { /* project folder gone */ }
   }

@@ -197,3 +197,9 @@ button.unsafe { border-color: #6a5420; color: var(--warn); }
 .usage-line { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 6px; }
 .usage-box { padding: 4px 12px 0; }
 .usage-box:empty { display: none; }
+
+fieldset.readonly { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.readonly:disabled button, fieldset.readonly:disabled input, fieldset.readonly:disabled select, fieldset.readonly:disabled textarea { cursor: not-allowed; }
+.pill.auto { background: #1d2a40; border-color: #2e4f7d; color: #a9c8ff; }
+.banner.auto { border-color: #2e4f7d; background: #141e2e; }
+.banner.ok-banner { border-color: #2c5a40; background: #13241b; }

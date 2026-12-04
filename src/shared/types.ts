@@ -50,8 +50,31 @@ export interface ProjectMeta {
   outro?: ChannelClipRef | null
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
+  /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the
+   * human can only watch; when the run ends (delivered, failed, handed over) the project is 'guided' again. */
+  mode?: ProjectMode
+  autoRun?: AutoRun
   import?: { status: 'running' | 'done' | 'failed' | 'cancelled'; at: number; message?: string }
 }
+
+export type ProjectMode = 'guided' | 'auto'
+
+/** One fully autonomous run (project.json "autoRun", written by the app). No `outcome` = running. */
+export interface AutoRun {
+  startedAt: number
+  /** blocked: the pre-flight check failed (nothing started) · delivered · failed: the agent marked a stage failed ·
+   * stalled: it kept stopping without progress · handed_over: the human switched to guided mode */
+  outcome?: 'blocked' | 'delivered' | 'failed' | 'stalled' | 'handed_over'
+  endedAt?: number
+  reason?: string
+  nudges: number        // "continue" messages the app sent when a turn ended early
+  idle: number          // of those, in a row without any progress on disk
+  sig?: string          // progress signature at the last nudge
+}
+
+/** Running in autonomous mode right now: the app refuses the human's edits. */
+export const autoRunning = (m: Pick<ProjectMeta, 'mode' | 'autoRun'> | null | undefined): boolean =>
+  m?.mode === 'auto' && !!m.autoRun && !m.autoRun.outcome
 
 export interface ProjectSummary extends ProjectMeta {
   dir: string
@@ -155,6 +178,8 @@ export interface Approval {
   files: string[]
   stage?: StageName
   status: 'open' | 'answered'
+  /** 'agent': decided by the agent itself in autonomous mode (state.py approval --decision) */
+  answered_by?: 'human' | 'agent'
   answer?: string
   note?: string
   createdAt: number
@@ -318,6 +343,7 @@ export interface NewProjectInput {
   intro: string | null   // StockClip id, null = none
   outro: string | null
   autoStart: boolean
+  mode: ProjectMode
 }
 
 /** One segment of the current plan. `state` comes from work/segments/status.json

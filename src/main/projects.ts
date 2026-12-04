@@ -312,6 +312,7 @@ export function answerApproval(id: string, approvalId: string, answer: string, n
     const a = items.find((x) => x.id === approvalId)
     if (!a) return null
     a.status = 'answered'
+    a.answered_by = 'human'
     a.answer = answer
     a.note = note
     a.answeredAt = Date.now() / 1000
