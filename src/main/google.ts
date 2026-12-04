@@ -3,11 +3,12 @@
 // encrypted with Electron safeStorage.
 import { safeStorage, shell, app } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
+import { createWriteStream, existsSync, readFileSync, renameSync, rmSync, writeFileSync, unlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { open } from 'node:fs/promises'
 import type { DriveFile } from '@shared/types'
 import { getSettings } from './settings'
 
@@ -163,51 +164,122 @@ export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (
   return dest
 }
 
-/** Resumable upload in 16 MiB chunks; returns the new file's id and link. */
-export async function uploadFile(file: string, name: string, parentId: string | null,
-  onProgress?: (frac: number) => void): Promise<{ id: string; webViewLink?: string }> {
-  const size = statSync(file).size
-  const mime = file.endsWith('.mp4') ? 'video/mp4' : file.endsWith('.jpg') ? 'image/jpeg' : file.endsWith('.txt') || file.endsWith('.md') ? 'text/plain' : 'application/octet-stream'
-  const init = await api('/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': mime, 'x-upload-content-length': String(size) },
-    body: JSON.stringify({ name, ...(parentId ? { parents: [parentId] } : {}) })
+/** Delete a file the app created (an upload that turned out wrong). */
+export async function deleteFile(fileId: string): Promise<void> {
+  await api(`/drive/v3/files/${fileId}?supportsAllDrives=true`, { method: 'DELETE' })
+}
+
+const UPLOAD_PATIENCE_MS = 10 * 60 * 1000   // without any progress, then the upload fails
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
+    const t = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve() }, ms)
+    const stop = () => { clearTimeout(t); reject(signal!.reason) }
+    signal?.addEventListener('abort', stop, { once: true })
   })
-  const loc = init.headers.get('location')
-  if (!loc) throw new Error('Drive không trả URL upload')
-  const CHUNK = 16 * 1024 * 1024
-  let off = 0
-  while (off < size) {
-    const end = Math.min(off + CHUNK, size)
-    const chunk = await new Promise<Buffer>((resolve, reject) => {
-      const parts: Buffer[] = []
-      createReadStream(file, { start: off, end: end - 1 }).on('data', (d) => parts.push(d as Buffer)).on('end', () => resolve(Buffer.concat(parts))).on('error', reject)
+}
+
+/** Bytes Drive holds from a 308 answer: no Range header means none (M10). */
+function persisted(res: Response): number {
+  const m = /bytes=0-(\d+)/.exec(res.headers.get('range') || '')
+  return m ? Number(m[1]) + 1 : 0
+}
+
+/**
+ * Resumable upload in 16 MiB chunks (M10); returns the new file's id and link.
+ * - After a network error, a 5xx or a 429 it waits (2 s, doubling to 60 s), asks Drive how far it
+ *   got (a status query: empty PUT with `Content-Range: bytes *` + size) and goes on from there; it gives up only after
+ *   UPLOAD_PATIENCE_MS without progress.
+ * - The MD5 of the bytes read is compared with Drive's md5Checksum at the end: a file that does
+ *   not match is deleted from Drive and the upload fails. Read from one open handle; the caller
+ *   passes a snapshot (hard link) so a re-assembled output cannot mix into the upload.
+ */
+export async function uploadFile(file: string, name: string, parentId: string | null,
+  onProgress?: (frac: number) => void, signal?: AbortSignal): Promise<{ id: string; webViewLink?: string }> {
+  const fd = await open(file, 'r')
+  try {
+    const size = (await fd.stat()).size
+    const mime = file.endsWith('.mp4') ? 'video/mp4' : file.endsWith('.jpg') ? 'image/jpeg' : file.endsWith('.txt') || file.endsWith('.md') ? 'text/plain' : 'application/octet-stream'
+    const init = await api('/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink,md5Checksum,size', {
+      method: 'POST', signal,
+      headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': mime, 'x-upload-content-length': String(size) },
+      body: JSON.stringify({ name, ...(parentId ? { parents: [parentId] } : {}) })
     })
-    let res: Response | null = null
-    for (let attempt = 0; attempt < 5; attempt++) {
+    const loc = init.headers.get('location')
+    if (!loc) throw new Error('Drive không trả URL upload')
+    const CHUNK = 16 * 1024 * 1024
+    const md5 = createHash('md5')
+    let hashed = 0                         // every byte hashed once, in order, as it is first read
+    let off = 0
+    let query = false                      // after a failure: ask where Drive is before sending
+    let wait = 2000
+    let lastProgress = Date.now()
+    let authRetry = false
+    for (;;) {
+      signal?.throwIfAborted()
+      let res: Response | null = null
+      let failure = ''
       try {
-        res = await fetch(loc, {
-          method: 'PUT',
-          headers: { authorization: `Bearer ${await token()}`, 'content-length': String(chunk.length), 'content-range': `bytes ${off}-${end - 1}/${size}` },
-          body: new Uint8Array(chunk)
-        })
-        if (res.status < 500) break
-      } catch {
-        /* network blip: retry */
+        if (query) {
+          res = await fetch(loc, { method: 'PUT', signal, headers: { authorization: `Bearer ${await token()}`, 'content-length': '0', 'content-range': `bytes */${size}` } })
+        } else {
+          const end = Math.min(off + CHUNK, size)
+          const chunk = Buffer.alloc(end - off)
+          const { bytesRead } = await fd.read(chunk, 0, chunk.length, off)
+          if (bytesRead !== chunk.length) throw new Error('File ngắn lại trong lúc tải lên')
+          if (off <= hashed && end > hashed) { md5.update(chunk.subarray(hashed - off)); hashed = end }
+          res = await fetch(loc, {
+            method: 'PUT', signal,
+            headers: { authorization: `Bearer ${await token()}`, 'content-length': String(chunk.length), 'content-range': size ? `bytes ${off}-${end - 1}/${size}` : 'bytes */0' },
+            body: new Uint8Array(chunk)
+          })
+        }
+      } catch (e) {
+        if (signal?.aborted) throw e
+        if ((e as Error).message === 'File ngắn lại trong lúc tải lên') throw e
+        failure = 'mất kết nối'
       }
-      await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)))
+      if (res) {
+        if (res.status === 308) {
+          const got = persisted(res)
+          if (got > off) { lastProgress = Date.now(); wait = 2000 }
+          off = got
+          query = false
+          onProgress?.(size ? off / size : 1)
+          continue
+        }
+        if (res.ok) {
+          const r = (await res.json()) as { id: string; webViewLink?: string; md5Checksum?: string; size?: string }
+          if (hashed < size) {             // Drive finished from a status query: hash what is left
+            const rest = Buffer.alloc(1024 * 1024)
+            for (let p = hashed; p < size;) {
+              const { bytesRead } = await fd.read(rest, 0, Math.min(rest.length, size - p), p)
+              md5.update(rest.subarray(0, bytesRead)); p += bytesRead
+            }
+          }
+          const local = md5.digest('hex')
+          if ((r.size && Number(r.size) !== size) || (r.md5Checksum && r.md5Checksum !== local)) {
+            await deleteFile(r.id).catch(() => {})
+            throw new Error('File trên Drive không khớp với file gốc (MD5); đã xoá bản hỏng trên Drive. Hãy tải lại.')
+          }
+          onProgress?.(1)
+          return { id: r.id, webViewLink: r.webViewLink }
+        }
+        if (res.status === 401 && !authRetry) { access = null; authRetry = true; continue }
+        if (res.status === 404 || res.status === 410) throw new Error('Phiên tải lên của Drive đã hết hạn; hãy tải lại.')
+        if (res.status < 500 && res.status !== 429) throw new Error(`Upload lỗi ${res.status}: ${(await res.text()).slice(0, 200)}`)
+        failure = `Drive trả ${res.status}`
+      }
+      authRetry = false
+      if (Date.now() - lastProgress > UPLOAD_PATIENCE_MS) {
+        throw new Error(`Tải lên dừng: ${failure} quá ${UPLOAD_PATIENCE_MS / 60000} phút. Drive đã nhận ${Math.round(100 * off / (size || 1))}%; hãy tải lại khi mạng ổn.`)
+      }
+      await sleep(wait, signal)
+      wait = Math.min(wait * 2, 60_000)
+      query = true
     }
-    if (!res) throw new Error('Upload thất bại')
-    if (res.status === 308) {
-      const range = res.headers.get('range')
-      off = range ? Number(range.split('-')[1]) + 1 : end
-    } else if (res.ok) {
-      onProgress?.(1)
-      return (await res.json()) as { id: string; webViewLink?: string }
-    } else {
-      throw new Error(`Upload lỗi ${res.status}: ${(await res.text()).slice(0, 200)}`)
-    }
-    onProgress?.(off / size)
+  } finally {
+    await fd.close()
   }
-  throw new Error('Upload kết thúc không có phản hồi')
 }

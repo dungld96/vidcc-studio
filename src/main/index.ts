@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
-import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, linkSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
@@ -186,6 +186,33 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     importing.delete(id)
   }
 }
+
+/**
+ * What an upload reads (M10): a hard link to the output taken when the upload starts, in
+ * .vidcc/upload/ (same volume, no copy). The agent may re-assemble output/final.mp4 meanwhile
+ * (written to .part then renamed over it): the link keeps the old file whole, so Drive never gets
+ * half of each. Where hard links fail (FAT/exFAT, some network drives) the file is read in place
+ * and changed() tells the caller to throw the upload away.
+ */
+function uploadSnapshot(dir: string, src: string) {
+  const sig = (f: string) => { const st = statSync(f); return `${st.size}:${st.mtimeMs}:${st.ino}` }
+  const before = sig(src)
+  const box = join(dir, '.vidcc', 'upload')
+  mkdirSync(box, { recursive: true })
+  for (const n of readdirSync(box)) if (!liveSnaps.has(join(box, n))) rmSync(join(box, n), { force: true })   // left by a crash
+  const link = join(box, `${Date.now()}-${basename(src)}`)
+  let linked = false
+  try { linkSync(src, link); linked = true; liveSnaps.add(link) } catch { /* read in place */ }
+  return {
+    path: linked ? link : src,
+    linked,
+    changed: () => { try { return sig(src) !== before } catch { return true } },
+    release: () => { if (linked) { liveSnaps.delete(link); rmSync(link, { force: true }) } }
+  }
+}
+const liveSnaps = new Set<string>()
+// quitting mid-upload: drop the links now (each can hold a whole old cut on disk)
+app.on('will-quit', () => { for (const l of liveSnaps) rmSync(l, { force: true }) })
 
 /** "+ Thêm file" in the Inputs tab: copied without blocking, as a cancellable job. */
 async function addInputs(id: string, files: string[]): Promise<void> {
@@ -383,16 +410,29 @@ function registerIpc() {
     const parent = meta.deliverTo?.folderId ?? null
     const links: string[] = []
     for (const rel of files) {
-      const job = startJob(id, 'upload', `Tải lên Drive: ${rel}`)
+      const { job, signal, end } = startAbortableJob(id, 'upload', `Tải lên Drive: ${rel}`)
+      const src = safeJoin(dir, rel)
+      const snap = uploadSnapshot(dir, src)
       try {
-        const r = await google.uploadFile(safeJoin(dir, rel), `${meta.name}_${rel.split('/').pop()}`, parent,
-          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }))
-        updateJob(id, job, { status: 'done', progress: 1, message: r.webViewLink })
+        const r = await google.uploadFile(snap.path, `${meta.name}_${rel.split('/').pop()}`, parent,
+          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal)
+        const changed = snap.changed()
+        if (changed && !snap.linked) {   // read in place and the file moved under us: not trustworthy
+          await google.deleteFile(r.id).catch(() => {})
+          throw new Error(`${rel} đã được ghép lại trong lúc tải lên; đã xoá bản tải dở trên Drive. Hãy tải lại.`)
+        }
+        const note = changed ? ` (bản lúc bắt đầu tải; ${rel} đã được ghép lại sau đó, bản mới chưa tải lên)` : ''
+        updateJob(id, job, { status: 'done', progress: 1, message: (r.webViewLink || '') + note })
         if (r.webViewLink) links.push(r.webViewLink)
-        agent.record(id, { type: 'app', text: `Đã tải ${rel} lên Google Drive${r.webViewLink ? ': ' + r.webViewLink : ''}` })
+        agent.record(id, { type: 'app', text: `Đã tải ${rel} lên Google Drive${r.webViewLink ? ': ' + r.webViewLink : ''}${note}` })
       } catch (e) {
-        updateJob(id, job, { status: 'failed', message: (e as Error).message })
-        throw e
+        const msg = signal.aborted ? 'Đã huỷ.' : (e as Error).message
+        updateJob(id, job, { status: 'failed', message: msg })
+        if (signal.aborted) break        // the rest of the batch is cancelled too
+        throw new Error(msg)
+      } finally {
+        snap.release()
+        end()
       }
     }
     return links
