@@ -91,7 +91,8 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
   work/assets/manifest.json    thư viện tư liệu + trạng thái duyệt + nguồn/giấy phép
   work/structure.json          tiêu đề, chương (cue SRT), chủ đề mặc định từng chương
   work/keywords.json           cụm từ trong lời thoại → chủ đề tư liệu → chú thích tên
-  work/audio.json              nhạc nền: bật/tắt, tâm trạng hoặc file nhạc, độ to
+  work/audio.json              nhạc nền: bật/tắt, tâm trạng hoặc file nhạc, độ to, biến tấu (seed)
+  work/audio/music.json        nhạc nền đang có được soạn từ cài đặt nào (lệch thì tự soạn lại)
   work/plan.json               danh sách cảnh (bạn sửa trong app; cảnh "locked" là của bạn)
   work/segments/               đoạn video đã render + mã băm nội dung (chỉ render lại đoạn đổi); status.json: đoạn nào còn khớp kế hoạch
   output/                      final.mp4, final_light.mp4, thumbnail.jpg, description.txt, chapters.txt, report.md
@@ -113,7 +114,7 @@ python toolkit/maps.py <dự án>                  # vẽ bản đồ theo work/
 python toolkit/enhance.py <dự án> scan|run       # tìm ảnh sẽ bị mờ, lấy bản gốc độ phân giải cao / AI làm nét (giữ ảnh gốc)
 python toolkit/plan.py <dự án>                  # lập danh sách cảnh
 python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay đổi) / xuất khung hình; --check: đoạn nào đã cũ
-python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc (piano + dàn dây) theo chương (work/audio.json)
+python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc (piano + dàn dây) theo chương (work/audio.json); --status / --if-stale
 python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ khi có lời) + chuẩn hoá -14 LUFS
 python toolkit/assemble.py <dự án> [--light]       # tự render đoạn cũ, ghép, kiểm tra độ dài hình/tiếng, gọi music.py/mix.py; --light thêm bản 720p
 python toolkit/state.py <dự án> stage render running --progress 0.4

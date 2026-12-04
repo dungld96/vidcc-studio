@@ -167,8 +167,8 @@ def main():
     if not a.raw_audio:
         # Background music + loudness normalisation (cached when nothing changed).
         cfg = audio_config(p)
-        if cfg["music"] and cfg["source"] == "generated" and not (p.work / "audio" / "music.wav").exists():
-            subprocess.run([sys.executable, str(Path(__file__).with_name("music.py")), str(p.root)], check=True)
+        if cfg["music"] and cfg["source"] == "generated":   # recomposed when mood, seed or timing changed
+            subprocess.run([sys.executable, str(Path(__file__).with_name("music.py")), str(p.root), "--if-stale"], check=True)
         subprocess.run([sys.executable, str(Path(__file__).with_name("mix.py")), str(p.root)], check=True)
         audio = p.work / "audio" / "mix.m4a"
         audio_codec = ["-c:a", "copy"]

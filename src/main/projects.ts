@@ -166,6 +166,7 @@ export function snapshot(id: string): ProjectSnapshot {
     jobs: jobsFor(id),
     segments,
     segmentsChecking: isChecking(id),
+    audio: readAudioConfig(id),
     locks: liveLocks(dir)
   }
 }

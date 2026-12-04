@@ -414,6 +414,7 @@ AUDIO_DEFAULTS = {
     "duck_db": 8.0,            # extra reduction while someone is speaking
     "chapter_accents": True,   # piano motif + gentle string swell at chapter cards (generated music only)
     "target_lufs": -14.0,      # final loudness (YouTube normalises to about -14)
+    "seed": None,              # variation of the generated score (None = the default one)
 }
 
 

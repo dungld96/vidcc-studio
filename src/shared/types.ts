@@ -210,10 +210,21 @@ export interface AudioConfig {
   duck_db: number
   chapter_accents: boolean
   target_lufs: number
+  seed: number | null      // variation of the generated score; null = the default one
 }
 export const AUDIO_DEFAULTS: AudioConfig = {
   music: true, source: 'generated', file: null, mood: 'somber', level_db: -10, duck_db: 8,
-  chapter_accents: true, target_lufs: -14
+  chapter_accents: true, target_lufs: -14, seed: null
+}
+
+/** toolkit/music.py --status: does work/audio/music.wav match the current settings? */
+export interface MusicSettings { v: number; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
+export interface MusicStatus {
+  exists: boolean
+  fresh: boolean
+  changed: ('missing' | 'v' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
+  have: MusicSettings | null
+  want: MusicSettings
 }
 
 /** output/thumbnail_prompt/ written by skills/yt-thumbnail/scripts/prompt.py */
@@ -275,6 +286,7 @@ export interface ProjectSnapshot {
   jobs: JobInfo[]
   segments: SegmentInfo[]
   segmentsChecking: boolean          // render.py --check is recomputing status.json
+  audio: AudioConfig                 // work/audio.json with defaults (the agent may change it too)
   locks: Record<string, LockInfo>   // live locks only
 }
 

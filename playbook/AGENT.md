@@ -127,8 +127,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    war/loss, `tense` for conflict, `hopeful` for progress, `calm` for reflective or
    sleep/work-listening content) and write `work/audio.json`, e.g.
    `{"music": true, "source": "generated", "mood": "somber", "level_db": -10}`. If the human
-   already changed `work/audio.json` in the app, keep their choices. `assemble.py` composes
-   the score (`music.py`), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
+   already changed `work/audio.json` in the app (mood, level, a chosen variation `"seed"`),
+   keep their choices. `assemble.py` composes the score (`music.py`; recomposed by itself
+   whenever mood, variation, accents or the plan's timing changed — `music.py . --status`
+   tells), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
    Check with `mix.py . --preview <start> 60` if unsure. Then
    `assemble.py .` (it also writes a 720p preview copy when `project.json` has
    `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write

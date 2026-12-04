@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { AudioConfig, JobInfo, MusicMood, ProjectSnapshot } from '@shared/types'
-import { agentRendering, api, errMsg, fileUrl, fmtTime } from '../lib'
+import type { AudioConfig, JobInfo, MusicMood, MusicStatus, ProjectSnapshot } from '@shared/types'
+import { agentRendering, ago, api, errMsg, fileUrl, fmtTime } from '../lib'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
 
 const MOODS: [MusicMood, string, string][] = [
@@ -20,7 +20,16 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
   const running = jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
   const agentRun = !!agentRendering(snap.locks)
 
+  const [musicSt, setMusicSt] = useState<MusicStatus | null>(null)
   useEffect(() => { api.audio.get(id).then(setCfg) }, [id])
+  // work/audio.json changed on disk (the agent set a mood, or another tab saved): follow it
+  const diskKey = JSON.stringify(snap.audio)
+  useEffect(() => { setCfg(snap.audio) }, [diskKey])
+  // Re-check whether music.wav matches the settings when they, the plan's timing, or a job change.
+  const planKey = snap.plan ? `${snap.plan.duration}|${snap.plan.chapters.map((c) => c.s).join(',')}` : ''
+  const lastJob = Math.max(0, ...jobs.map((j) => j.endedAt ?? 0))
+  const cfgKey = cfg ? `${cfg.mood}|${cfg.seed}|${cfg.chapter_accents}|${cfg.source}|${cfg.music}` : ''
+  useEffect(() => { if (snap.plan) api.audio.musicStatus(id).then(setMusicSt) }, [id, planKey, lastJob, cfgKey])
   if (!cfg) return null
 
   const save = async (patch: Partial<AudioConfig>) => {
@@ -62,7 +71,8 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
                   ))}
                 </div>
                 <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> Câu piano ngắn và dàn dây dâng nhẹ ở đầu mỗi chương</label>
-                <p className="small muted">Nhạc được soạn riêng cho video này bằng thuật toán (không dùng nhạc có sẵn) nên không lo bản quyền hay Content ID. Đổi tâm trạng xong bấm “Soạn lại nhạc”.</p>
+                <p className="small muted">Nhạc được soạn riêng cho video này bằng thuật toán (không dùng nhạc có sẵn) nên không lo bản quyền hay Content ID. Đổi tâm trạng xong, nhạc tự soạn lại khi nghe thử hoặc ghép video.</p>
+                {musicSt && <MusicLine st={musicSt} />}
               </>
             ) : (
               <div className="row">
@@ -88,7 +98,12 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
         {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
 
         <div className="row" style={{ marginTop: 8 }}>
-          {cfg.music && cfg.source === 'generated' && <button disabled={running || agentRun || !snap.plan} onClick={() => run(() => api.runTool(id, 'music'))}>Soạn lại nhạc</button>}
+          {cfg.music && cfg.source === 'generated' && <>
+            <button disabled={running || agentRun || !snap.plan} title="Soạn một bản khác cùng tâm trạng; lần ghép sau dùng bản này"
+              onClick={() => run(() => api.runTool(id, 'music', 1).then(() => api.audio.get(id).then(setCfg)))}>Biến tấu khác</button>
+            {cfg.seed != null && <button className="ghost" disabled={running || agentRun || !snap.plan}
+              onClick={() => run(() => api.runTool(id, 'music', 0).then(() => api.audio.get(id).then(setCfg)))}>Về bản mặc định</button>}
+          </>}
           <select value={start} onChange={(e) => setStart(Number(e.target.value))}>
             <option value={0}>Nghe thử từ đầu</option>
             {chapters.map((c) => <option key={c.s} value={Math.max(0, Math.floor(c.s - 3))}>Từ {fmtTime(c.s)} · {c.num} {c.title}</option>)}
@@ -114,4 +129,20 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
       <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </div>
   )
+}
+
+const WHY: Record<MusicStatus['changed'][number], string> = {
+  missing: 'chưa soạn', v: 'có thuật toán nhạc mới', mood: 'đã đổi tâm trạng', seed: 'đã đổi biến tấu',
+  accents: 'đã bật/tắt câu mở chương', duration: 'thời lượng video đã đổi', chapters: 'mốc chương đã đổi'
+}
+
+/** Which score is in work/audio/music.wav, and whether it still matches the settings. */
+function MusicLine({ st }: { st: MusicStatus }) {
+  if (st.fresh && st.have) {
+    const label = MOODS.find(([k]) => k === st.have!.mood)?.[1] ?? st.have.mood
+    return <p className="small">♪ Đang dùng: <strong>{label}</strong>, {st.have.seed === 1905 ? 'bản mặc định' : `biến tấu #${st.have.seed}`}
+      {st.have.composedAt ? `, soạn ${ago(st.have.composedAt * 1000)}` : ''}.</p>
+  }
+  const why = [...new Set(st.changed.map((c) => WHY[c]))].join(', ')
+  return <p className="small warn-text">♪ Nhạc nền chưa theo cài đặt hiện tại ({why}): sẽ tự soạn lại khi nghe thử hoặc ghép video (khoảng 20 giây cho video 45 phút).</p>
 }

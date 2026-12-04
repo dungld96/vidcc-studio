@@ -2,10 +2,12 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { AudioConfig, ChannelClipRef, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
-import { runChecks, setupToolkit } from './env'
+import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython } from './env'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import * as google from './google'
 import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
 import { importAiThumb, setMainThumb, thumbPrompt } from './thumbs'
@@ -21,6 +23,8 @@ import { getSettings, saveSettings } from './settings'
 protocol.registerSchemesAsPrivileged([
   { scheme: 'vidcc', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }
 ])
+
+const pexec = promisify(execFile)
 
 const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg',
@@ -133,6 +137,18 @@ async function createProject(input: NewProjectInput): Promise<string> {
 }
 
 // ------------------------------------------------------------------ IPC
+/** music.py --status (quick, read-only). null when there is no plan yet. */
+async function musicStatus(id: string): Promise<MusicStatus | null> {
+  const dir = projectDir(id)
+  try {
+    const { stdout } = await pexec(toolkitPython(), [join(toolkitDir(), 'music.py'), dir, '--status'],
+      { cwd: dir, env: toolEnv(), windowsHide: true, timeout: 30000 })
+    return JSON.parse(stdout.trim().split('\n').pop() || 'null') as MusicStatus
+  } catch {
+    return null
+  }
+}
+
 /** Someone else (usually the agent's toolkit run) owns the file: say so, never write over it. */
 function lockMessage(e: LockBusyError): string {
   const who = e.holder.owner === 'app' ? 'App' : 'Agent'
@@ -214,6 +230,7 @@ function registerIpc() {
   })
 
   h('audio:get', (id: string) => readAudioConfig(id))
+  h('audio:musicStatus', (id: string) => musicStatus(id))
   h('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))
   h('audio:pickTrack', async (id: string) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }] })
@@ -228,8 +245,7 @@ function registerIpc() {
     const dir = projectDir(id)
     // The agent's own render/assemble/music run holds the render lock: never start a second one.
     const renderLock = lockInfo(dir, 'render')
-    const needsRender = what === 'render' || what === 'assemble' || what === 'music' ||
-      (what === 'preview' && !existsSync(join(dir, 'work', 'audio', 'music.wav')))
+    const needsRender = what === 'render' || what === 'assemble' || what === 'music'
     if (renderLock && needsRender) {
       throw new Error('Agent đang render / ghép video cho dự án này (xem tiến độ ở bảng công đoạn). Thao tác lại khi agent xong.')
     }
@@ -250,14 +266,22 @@ function registerIpc() {
       return ok
     }
     if (what === 'music') {
-      const ok = await runToolkit(id, dir, 'music.py', [], 'music', 'Soạn nhạc nền')
-      if (ok) agent.notifyAgent(id, 'Người dùng đã tạo lại nhạc nền từ app (work/audio/music.wav).')
+      // arg 1: another variation of the same mood (new seed); arg 0: back to the default one
+      if (arg === 1) saveAudioConfig(id, { seed: Math.floor(Math.random() * 999_999) + 1 })
+      else if (arg === 0) saveAudioConfig(id, { seed: null })
+      const ok = await runToolkit(id, dir, 'music.py', ['--if-stale'], 'music', arg === 1 ? 'Soạn biến tấu nhạc nền' : 'Soạn nhạc nền')
+      if (ok) agent.notifyAgent(id, `Người dùng đã đổi nhạc nền từ app (work/audio/music.wav, seed ${readAudioConfig(id).seed ?? 'mặc định'} trong work/audio.json). Giữ lựa chọn này.`)
       return ok
     }
     if (what === 'preview') {
       const cfg = readAudioConfig(id)
-      if (cfg.music && cfg.source === 'generated' && !existsSync(join(dir, 'work', 'audio', 'music.wav'))) {
-        if (!(await runToolkit(id, dir, 'music.py', [], 'music', 'Soạn nhạc nền'))) return null
+      if (cfg.music && cfg.source === 'generated') {
+        // the score is recomposed only when it no longer matches mood / variation / timing
+        const st = await musicStatus(id)
+        if (st && !st.fresh) {
+          if (renderLock) throw new Error('Nhạc nền cần soạn lại theo cài đặt mới, nhưng agent đang render / ghép video. Nghe thử lại khi agent xong.')
+          if (!(await runToolkit(id, dir, 'music.py', ['--if-stale'], 'music', 'Soạn lại nhạc nền theo cài đặt mới'))) return null
+        }
       }
       const start = Number(arg || 0)
       const ok = await runToolkit(id, dir, 'mix.py', ['--preview', String(start), '75'], 'mix', 'Trộn đoạn nghe thử')

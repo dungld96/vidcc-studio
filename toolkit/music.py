@@ -2,10 +2,14 @@
 """Compose an original background score for the project (procedural, no samples,
 so there is nothing to license and nothing for Content ID to match).
 
-  python music.py <project> [--mood somber|tense|hopeful|calm] [--seed N]
+  python music.py <project> [--mood somber|tense|hopeful|calm] [--seed N] [--if-stale | --status]
 
-Reads   work/plan.json (duration, chapter times), work/audio.json (mood, accents)
-Writes  work/audio/music.wav (48 kHz stereo, reverb applied)
+Reads   work/plan.json (duration, chapter times), work/audio.json (mood, accents, seed)
+Writes  work/audio/music.wav (48 kHz stereo, reverb applied) and work/audio/music.json,
+        the settings it was composed from. When those no longer match the current
+        audio.json / plan the music is stale: --if-stale composes only then (assemble.py
+        and the app's listening preview use it), --status prints the comparison as JSON.
+        "seed" in audio.json picks a variation of the same mood (null = the default one).
 
 Sound: a soft felt piano and a warm string pad in the middle register, built to sit
 under a voice for 45 minutes without fatigue: nothing below ~70 Hz (no drone, no
@@ -18,13 +22,17 @@ Memory use is constant: events are rendered into a rolling buffer.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import subprocess
+import time
 import sys
 import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import audio_config, ffmpeg_bin, hold_lock, project_from_argv, read_json, replace_file, update_stage  # noqa: E402
+from vidcc.common import (audio_config, ffmpeg_bin, hold_lock, project_from_argv, read_json, replace_file,  # noqa: E402
+                          update_stage, write_json)
 
 SR = 32000
 WINDOW = 30.0
@@ -201,32 +209,65 @@ def render(kind, p):
     raise ValueError(kind)
 
 
+MUSIC_V = 2            # bump when the composition changes: older music.wav files become stale
+DEFAULT_SEED = 1905
+
+
+def wanted(p, mood: str | None = None, seed: int | None = None) -> dict:
+    """The settings the music must be composed from now (current audio.json + plan)."""
+    plan = read_json(p.work / "plan.json")
+    if not plan:
+        sys.exit("run plan.py first (music follows the chapter timing)")
+    cfg = audio_config(p)
+    mood = mood or cfg["mood"]
+    if mood not in MOODS:
+        sys.exit(f"unknown mood {mood}; choose from {', '.join(MOODS)}")
+    return {"v": MUSIC_V, "mood": mood,
+            "seed": int(seed if seed is not None else (cfg.get("seed") if cfg.get("seed") is not None else DEFAULT_SEED)),
+            "duration": round(float(plan["duration"]), 3),
+            "chapters": [round(s["s"], 3) for s in plan["shots"] if s["kind"] == "chapter"],
+            "accents": bool(cfg.get("chapter_accents", mood != "calm"))}
+
+
+def status(p, want: dict) -> dict:
+    """Does work/audio/music.wav match `want`? `changed` names what differs."""
+    have = read_json(p.work / "audio" / "music.json", None) if (p.work / "audio" / "music.wav").exists() else None
+    if not have:
+        return {"exists": (p.work / "audio" / "music.wav").exists(), "fresh": False, "changed": ["missing"], "have": None, "want": want}
+    changed = [k for k in ("v", "mood", "seed", "accents", "duration", "chapters") if have.get(k) != want[k]]
+    return {"exists": True, "fresh": not changed, "changed": changed, "have": have, "want": want}
+
+
 def main():
     import numpy as np
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
     ap.add_argument("--mood")
-    ap.add_argument("--seed", type=int, default=1905)
+    ap.add_argument("--seed", type=int)
+    ap.add_argument("--if-stale", action="store_true", help="compose only if music.wav does not match the settings")
+    ap.add_argument("--status", action="store_true", help="print whether music.wav matches the settings (JSON)")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    want = wanted(p, a.mood, a.seed)
+    if a.status:
+        print(json.dumps(status(p, want), ensure_ascii=False))
+        return
+    if a.if_stale and status(p, want)["fresh"]:
+        print(f"work/audio/music.wav up to date (mood={want['mood']}, seed={want['seed']})")
+        return
+    # Part of a delivery only when assemble.py runs us (it holds the render lock for us);
+    # composing for a listening preview or a variation must not move the stage board.
+    in_assemble = "render:" in os.environ.get("VIDCC_HELD_LOCKS", "")
+    stage = update_stage if in_assemble else (lambda *_a, **_k: None)
     hold_lock(p, "render", wait=0)
-    plan = read_json(p.work / "plan.json")
-    if not plan:
-        sys.exit("run plan.py first (music follows the chapter timing)")
-    cfg = audio_config(p)
-    mood = a.mood or cfg["mood"]
-    if mood not in MOODS:
-        sys.exit(f"unknown mood {mood}; choose from {', '.join(MOODS)}")
-    dur = float(plan["duration"])
-    chapters = [s["s"] for s in plan["shots"] if s["kind"] == "chapter"]
-    accents = cfg.get("chapter_accents", mood != "calm")
-    events = schedule(mood, dur, chapters, accents, np.random.default_rng(a.seed))
+    mood, dur, chapters, accents = want["mood"], want["duration"], want["chapters"], want["accents"]
+    events = schedule(mood, dur, chapters, accents, np.random.default_rng(want["seed"]))
     swells = [t for t, k, _ in events if k == "swell"]
     events = [e for e in events if e[1] != "swell"]
     out_dir = p.work / "audio"
     out_dir.mkdir(parents=True, exist_ok=True)
     dry = out_dir / "music_dry.wav"
-    update_stage(p, "deliver", message=f"Composing background music ({mood})")
+    stage(p, "deliver", message=f"Composing background music ({mood})")
     w = wave.open(str(dry), "wb")
     w.setnchannels(2)
     w.setsampwidth(2)
@@ -257,7 +298,7 @@ def main():
         out = buf[:, :n] * gain * scale
         w.writeframes((out.T * 32000).clip(-32767, 32767).astype("<i2").tobytes())
         buf = np.concatenate([buf[:, n:], np.zeros((2, n))], axis=1)
-        update_stage(p, "deliver", progress=0.5 * w1 / n_total)
+        stage(p, "deliver", progress=0.5 * w1 / n_total)
     w.close()
 
     # Reverb with a synthetic hall impulse response; keep the band clear of rumble and hiss.
@@ -281,8 +322,9 @@ def main():
                     "volume=9dB,alimiter=limit=0.9:level=false,aresample=48000",
                     "-c:a", "pcm_s16le", str(part)], check=True)
     replace_file(part, out)
+    write_json(out_dir / "music.json", {**want, "composedAt": time.time()})
     dry.unlink(missing_ok=True)
-    print(f"{p.rel(out)}  mood={mood} duration={dur:.1f}s chapters={len(chapters)} accents={accents}")
+    print(f"{p.rel(out)}  mood={mood} seed={want['seed']} duration={dur:.1f}s chapters={len(chapters)} accents={accents}")
 
 
 if __name__ == "__main__":

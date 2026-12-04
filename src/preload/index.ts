@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanSaveResult, PushEvent, Settings, ShotEdit, ThumbImport, ThumbPrompt
+  AudioConfig, CheckResult, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanSaveResult, PushEvent, Settings, ShotEdit, ThumbImport, ThumbPrompt
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -53,7 +53,8 @@ const api = {
   audio: {
     get: (id: string) => inv<AudioConfig>('audio:get', id),
     save: (id: string, p: Partial<AudioConfig>) => inv<AudioConfig>('audio:save', id, p),
-    pickTrack: (id: string) => inv<string | null>('audio:pickTrack', id)
+    pickTrack: (id: string) => inv<string | null>('audio:pickTrack', id),
+    musicStatus: (id: string) => inv<MusicStatus | null>('audio:musicStatus', id)
   },
   cancelTools: (id: string) => inv<void>('tools:cancel', id),
   upload: (id: string, files: string[]) => inv<string[]>('deliver:upload', id, files),

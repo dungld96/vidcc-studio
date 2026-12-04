@@ -108,6 +108,11 @@ báo**. **Sửa:** áp dụng `locked` cho mọi loại cảnh; in và ghi vào 
 được (`"orphaned_locked": [...]`) để app hiện cho người dùng.
 
 ### C6. Nhạc nền cũ được dùng sau khi đổi tâm trạng hoặc thời lượng
+> **Đã sửa.** `music.py` ghi `work/audio/music.json` (tâm trạng, seed, thời lượng, mốc chương, accents, phiên bản);
+> `--status` so với cài đặt hiện tại, `--if-stale` chỉ soạn khi lệch. `assemble.py` và "Nghe thử" tự soạn lại khi nhạc
+> cũ (~20 s cho 45 phút). Nút "Soạn lại nhạc" thành "Biến tấu khác" (seed mới lưu trong `audio.json`) + "Về bản mặc
+> định"; tab Âm thanh hiện bản nhạc đang dùng hoặc lý do sẽ soạn lại, và theo kịp khi agent đổi `audio.json`.
+> Soạn nhạc cho nghe thử / biến tấu không còn làm nhảy công đoạn Bàn giao.
 `assemble.py:119` và `tools:run preview` (`src/main/index.ts:233`) chỉ soạn nhạc khi `music.wav` **chưa tồn tại**.
 `music.py` không có khoá nội dung. Đổi tâm trạng trong tab Âm thanh rồi bấm "Nghe thử" hoặc "Áp dụng: ghép lại
 video" → vẫn là nhạc cũ (mix.py chạy lại vì `cfg` đổi, nhưng trộn với `music.wav` cũ). Khi plan đổi thời lượng
