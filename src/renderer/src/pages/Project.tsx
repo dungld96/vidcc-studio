@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AgentStatus, FeedEvent, JobInfo, ProjectSnapshot } from '@shared/types'
+import type { AgentStatus, FeedEvent, JobInfo, ProjectSnapshot, ShotEdit } from '@shared/types'
 import { api, fmtBytes } from '../lib'
 import Activity from '../components/Activity'
 import Approvals from '../components/Approvals'
@@ -19,6 +19,8 @@ export default function ProjectView({ id }: { id: string }) {
   const [status, setStatus] = useState<AgentStatus>('stopped')
   const [jobs, setJobs] = useState<JobInfo[]>([])
   const [tab, setTab] = useState<Tab>('activity')
+  // Unsaved shot edits live here, not in the Shots tab, so switching tabs keeps them.
+  const [shotEdits, setShotEdits] = useState<Record<string, ShotEdit>>({})
   const refreshTimer = useRef<NodeJS.Timeout | null>(null)
 
   const refresh = useCallback(() => {
@@ -26,6 +28,7 @@ export default function ProjectView({ id }: { id: string }) {
   }, [id])
 
   useEffect(() => {
+    setShotEdits({})
     refresh()
     api.project.history(id).then(setFeed)
     const off = api.onPush((ev) => {
@@ -58,7 +61,7 @@ export default function ProjectView({ id }: { id: string }) {
     ['activity', 'Hoạt động'],
     ['approvals', `Duyệt${open ? ` (${open})` : ''}`],
     ['assets', `Tư liệu (${snap.assets.length}${pending ? `, ${pending} chờ` : ''})`],
-    ['shots', `Cảnh${snap.plan ? ` (${snap.plan.shots.length})` : ''}`],
+    ['shots', `Cảnh${snap.plan ? ` (${snap.plan.shots.length})` : ''}${Object.keys(shotEdits).length ? ' •' : ''}`],
     ['audio', 'Âm thanh'],
     ['preview', 'Xem trước'],
     ['delivery', 'Bàn giao'],
@@ -99,7 +102,8 @@ export default function ProjectView({ id }: { id: string }) {
         {tab === 'activity' && <Activity id={id} feed={feed} status={status} />}
         {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
         {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} jobs={jobs} />}
-        {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments} />}
+        {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments}
+          locks={snap.locks} edits={shotEdits} setEdits={setShotEdits} />}
         {tab === 'audio' && <AudioPanel snap={snap} jobs={jobs} />}
         {tab === 'preview' && <Preview snap={snap} />}
         {tab === 'delivery' && <Delivery snap={{ ...snap, jobs }} />}

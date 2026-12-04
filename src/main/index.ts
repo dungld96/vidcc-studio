@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { AudioConfig, ChannelClipRef, NewProjectInput, ProjectMeta, Settings, Shot, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelClipRef, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
 import { runChecks, setupToolkit } from './env'
@@ -15,6 +15,7 @@ import {
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
+import { LockBusyError } from './locks'
 import { getSettings, saveSettings } from './settings'
 
 protocol.registerSchemesAsPrivileged([
@@ -178,7 +179,16 @@ function registerIpc() {
   h('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     setAssetStatus(id, ids, status, reason))
   h('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
-  h('plan:save', (id: string, edits: Partial<Shot>[]) => savePlanEdits(id, edits))
+  h('plan:save', (id: string, edits: ShotEdit[]) => {
+    try {
+      return savePlanEdits(id, edits)
+    } catch (e) {
+      if (e instanceof LockBusyError) {
+        throw new Error(`${e.holder.owner === 'app' ? 'App' : 'Agent'} đang lập lại kế hoạch cảnh. Sửa của bạn vẫn còn, lưu lại sau khi xong.`)
+      }
+      throw e
+    }
+  })
 
   h('stock:list', () => listStock())
   h('stock:add', async (kind: StockKind) => {

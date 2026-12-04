@@ -95,6 +95,23 @@ export interface Shot {
   locked?: boolean
 }
 
+/** A shot edit made in the app. `base_s` is the shot's start time when it was edited:
+ * the edit applies only while a shot with the same id still starts there, so an edit
+ * never lands on another shot after the plan was rebuilt. */
+export type ShotEdit = Partial<Omit<Shot, 'id'>> & { id: string; base_s: number }
+export interface PlanSaveResult {
+  applied: string[]   // shot ids written to work/plan.json
+  skipped: string[]   // ids of edits that no longer match a shot (plan changed meanwhile)
+}
+
+/** .vidcc/locks/<name>.lock, shared with toolkit/vidcc/common.py project_lock.
+ * "plan" guards work/plan.json. */
+export interface LockInfo {
+  pid: number
+  owner: string       // "app" or "agent" (VIDCC_OWNER of the toolkit run)
+  since: number       // seconds since epoch
+}
+
 export interface Plan {
   title: string
   subtitle: string
@@ -229,6 +246,7 @@ export interface ProjectSnapshot {
   inputs: { name: string; size: number }[]
   jobs: JobInfo[]
   segments: { n: number; rendered: boolean; a?: number; b?: number }[]
+  locks: Record<string, LockInfo>   // live locks only
 }
 
 export type PushEvent =

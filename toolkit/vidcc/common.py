@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -85,6 +86,101 @@ def write_json(path: Path, data) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------- project locks
+# .vidcc/locks/<name>.lock = {"pid", "owner", "since"}. Shared with the desktop app
+# (src/main/locks.ts): whoever holds a lock is the only writer of what it guards
+# ("plan" guards work/plan.json). A lock whose process is gone is stale and ignored.
+class LockBusy(RuntimeError):
+    def __init__(self, name: str, info: dict):
+        super().__init__(f"{name} is locked by pid {info.get('pid')} ({info.get('owner', '?')})")
+        self.name, self.info = name, info
+
+
+def pid_alive(pid) -> bool:
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        # os.kill(pid, 0) would TerminateProcess on Windows: ask the kernel instead.
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        h = k.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.get_last_error() == 5           # access denied: exists, not ours
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259             # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def lock_info(project: "Project", name: str) -> dict | None:
+    """The live holder of a lock, or None (missing, unreadable or stale)."""
+    path = project.meta / "locks" / f"{name}.lock"
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return info if pid_alive(info.get("pid")) else None
+
+
+def _remove_stale(path: Path) -> bool:
+    """Delete a lock whose holder is dead. A lock that is still empty is being written
+    right now (create, then write) and is only stale once it is a few seconds old."""
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+        if not raw and time.time() - path.stat().st_mtime < 3:
+            return False
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+@contextmanager
+def project_lock(project: "Project", name: str, wait: float = 0.0):
+    """Hold .vidcc/locks/<name>.lock for the duration of the block.
+    Waits up to `wait` seconds for a live holder, then raises LockBusy."""
+    d = project.meta / "locks"
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{name}.lock"
+    me = {"pid": os.getpid(), "owner": os.environ.get("VIDCC_OWNER", "agent"), "since": time.time()}
+    deadline = time.time() + wait
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            holder = lock_info(project, name)
+            if holder is None and _remove_stale(path):
+                continue
+            if time.time() >= deadline:
+                raise LockBusy(name, holder or {"pid": None, "owner": "?"})
+            time.sleep(0.2)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(me, f)
+        break
+    try:
+        yield
+    finally:
+        try:
+            if json.loads(path.read_text(encoding="utf-8")).get("pid") == me["pid"]:
+                path.unlink()
+        except (OSError, ValueError):
+            pass
 
 
 # --------------------------------------------------------------------------- progress / state

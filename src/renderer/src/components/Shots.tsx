@@ -1,33 +1,73 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Asset, JobInfo, Plan, Shot } from '@shared/types'
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import type { Asset, JobInfo, LockInfo, Plan, Shot, ShotEdit } from '@shared/types'
 import { api, errMsg, fileUrl, fmtTime } from '../lib'
 
-export default function Shots(props: { id: string; plan: Plan | null; assets: Asset[]; jobs: JobInfo[]; segments: { n: number; rendered: boolean; a?: number; b?: number }[] }) {
-  const [edits, setEdits] = useState<Record<string, Partial<Shot>>>({})
+type Edits = Record<string, ShotEdit>
+
+export default function Shots(props: {
+  id: string; plan: Plan | null; assets: Asset[]; jobs: JobInfo[]
+  segments: { n: number; rendered: boolean; a?: number; b?: number }[]
+  locks: Record<string, LockInfo>
+  edits: Edits; setEdits: Dispatch<SetStateAction<Edits>>
+}) {
+  const { edits, setEdits } = props
   const [picking, setPicking] = useState<Shot | null>(null)
   const [still, setStill] = useState<{ t: number; src: string } | null>(null)
   const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
   const [onlyText, setOnlyText] = useState('')
   const running = props.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
+  // plan.py (agent or app) is rewriting work/plan.json: view only until it is done.
+  const planLock = props.locks.plan
+  const frozen = !!planLock
 
-  useEffect(() => { setEdits({}) }, [props.plan])
+  const run = (fn: () => Promise<unknown>) => fn().catch((e) => setErr(errMsg(e)))
+  if (!props.plan) return <p className="muted page-inner">Chưa có danh sách cảnh. Agent sẽ tạo ở công đoạn “Kế hoạch cảnh”, hoặc bấm <button disabled={frozen || running} onClick={() => run(() => api.runTool(props.id, 'plan'))}>Lập danh sách cảnh</button></p>
 
-  if (!props.plan) return <p className="muted page-inner">Chưa có danh sách cảnh. Agent sẽ tạo ở công đoạn “Kế hoạch cảnh”, hoặc bấm <button onClick={() => api.runTool(props.id, 'plan')}>Lập danh sách cảnh</button></p>
-
-  const shots = props.plan.shots.map((s) => ({ ...s, ...edits[s.id] }))
-  const dirty = Object.keys(edits).length
+  // An edit belongs to the shot that had its id *and* start time when it was made; after the
+  // plan is rebuilt it may match nothing (stale): kept aside, never applied to another shot.
+  const byShot = new Map(props.plan.shots.map((s) => [s.id, s]))
+  const matches = (e: ShotEdit) => { const s = byShot.get(e.id); return !!s && Math.abs(s.s - e.base_s) <= 0.01 }
+  const all = Object.values(edits)
+  const live = all.filter(matches)
+  const stale = all.filter((e) => !matches(e))
+  const liveById = new Map(live.map((e) => [e.id, e]))
+  const shots = props.plan.shots.map((s) => {
+    const e = liveById.get(s.id)
+    if (!e) return s
+    const { base_s: _b, ...patch } = e
+    return { ...s, ...patch }
+  })
+  const dirty = live.length
   const byId = new Map(props.assets.map((a) => [a.id, a]))
   const segOf = (t: number) => props.segments.find((s) => s.a != null && s.b != null && t >= s.a! && t < s.b!)?.n
 
-  const edit = (s: Shot, patch: Partial<Shot>) => setEdits({ ...edits, [s.id]: { ...edits[s.id], id: s.id, ...patch, locked: true } })
+  const edit = (s: Shot, patch: Partial<Shot>) => {
+    if (frozen) return
+    setEdits((cur) => {
+      const prev = liveById.get(s.id)
+      return { ...cur, [s.id]: { ...prev, ...patch, id: s.id, base_s: prev?.base_s ?? s.s, locked: patch.locked ?? true } }
+    })
+  }
   const save = async (render: boolean) => {
     setErr('')
+    setNote('')
     try {
-      await api.savePlan(props.id, Object.values(edits))
-      setEdits({})
+      if (live.length) {
+        const sent = new Map(live.map((e) => [e.id, e]))
+        const r = await api.savePlan(props.id, live)
+        // drop what was written, unless it was edited again while saving
+        setEdits((cur) => {
+          const next = { ...cur }
+          for (const i of r.applied) if (next[i] === sent.get(i)) delete next[i]
+          return next
+        })
+        if (r.skipped.length) setNote(`${r.skipped.length} sửa không lưu được vì kế hoạch cảnh vừa thay đổi.`)
+      }
       if (render) await api.runTool(props.id, 'render')
     } catch (e) { setErr(errMsg(e)) }
   }
+  const dropStale = () => setEdits((cur) => Object.fromEntries(Object.entries(cur).filter(([, e]) => matches(e))))
   const showStill = async (t: number) => {
     try {
       const rel = (await api.runTool(props.id, 'still', t)) as string
@@ -43,23 +83,39 @@ export default function Shots(props: { id: string; plan: Plan | null; assets: As
         <input placeholder="Lọc theo lời thoại…" value={onlyText} onChange={(e) => setOnlyText(e.target.value)} />
         <div className="grow" />
         {dirty > 0 && <span className="small warn-text">{dirty} cảnh đã sửa chưa lưu</span>}
-        <button disabled={!dirty || running} onClick={() => save(false)}>Lưu</button>
-        <button className="primary" disabled={running} onClick={() => save(true)}>{running ? 'Đang chạy…' : 'Lưu & render phần thay đổi'}</button>
-        <button className="ghost" disabled={running} title="Lập lại toàn bộ từ từ khoá; giữ các cảnh bạn đã khoá" onClick={() => api.runTool(props.id, 'plan')}>Lập lại kế hoạch</button>
+        <button disabled={!dirty || running || frozen} onClick={() => save(false)}>Lưu</button>
+        <button className="primary" disabled={running || frozen} onClick={() => save(true)}>{running ? 'Đang chạy…' : 'Lưu & render phần thay đổi'}</button>
+        <button className="ghost" disabled={running || frozen || all.length > 0}
+          title={all.length ? 'Lưu hoặc bỏ các sửa chưa lưu trước khi lập lại kế hoạch' : 'Lập lại toàn bộ từ từ khoá; giữ các cảnh bạn đã khoá'}
+          onClick={() => run(() => api.runTool(props.id, 'plan'))}>Lập lại kế hoạch</button>
       </div>
+      {frozen && (
+        <div className="banner warn small">
+          <span className="spin" /> {planLock.owner === 'app' ? 'Đang lập lại kế hoạch cảnh' : 'Agent đang lập lại kế hoạch cảnh'}, tạm khoá sửa.
+          {all.length > 0 && ' Sửa chưa lưu của bạn vẫn được giữ.'}
+        </div>
+      )}
+      {stale.length > 0 && (
+        <div className="banner warn small">
+          Kế hoạch cảnh vừa thay đổi: {stale.length} sửa chưa lưu không còn khớp cảnh nào nên sẽ không được lưu
+          ({stale.slice(0, 5).map((e) => fmtTime(e.base_s) + (e.label ? ` “${e.label}”` : '')).join(', ')}{stale.length > 5 ? '…' : ''}).{' '}
+          <button className="ghost small" onClick={dropStale}>Bỏ các sửa này</button>
+        </div>
+      )}
+      {note && <div className="banner warn small" onClick={() => setNote('')}>{note}</div>}
       {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
       <div className="shot-list">
         {visible.map((s) => {
           const a = s.asset ? byId.get(s.asset) : undefined
           const seg = segOf(s.s)
           return (
-            <div key={s.id} className={`shot k-${s.kind} ${edits[s.id] ? 'dirty' : ''} ${s.locked ? 'locked' : ''}`}>
+            <div key={s.id} className={`shot k-${s.kind} ${liveById.has(s.id) ? 'dirty' : ''} ${s.locked ? 'locked' : ''}`}>
               <div className="time">
                 <div>{fmtTime(s.s)}</div>
                 <div className="muted small">{(s.e - s.s).toFixed(1)} s</div>
                 {seg != null && <div className="muted small">đoạn {seg}</div>}
               </div>
-              <div className="thumb" onClick={() => (s.kind === 'image' || s.kind === 'clip' || s.kind === 'chapter') && setPicking(s)} title="Bấm để đổi tư liệu">
+              <div className="thumb" onClick={() => !frozen && (s.kind === 'image' || s.kind === 'clip' || s.kind === 'chapter') && setPicking(s)} title="Bấm để đổi tư liệu">
                 {s.file && s.file.endsWith('.mp4') ? <video src={fileUrl(props.id, s.file)} muted preload="metadata" /> : s.file ? <img loading="lazy" src={fileUrl(props.id, s.file)} /> : <div className="ph">{s.kind === 'opening' ? 'Mở đầu' : '—'}</div>}
                 {s.kind === 'chapter' && <div className="badge">{s.num} {s.title}</div>}
               </div>
@@ -71,12 +127,12 @@ export default function Shots(props: { id: string; plan: Plan | null; assets: As
                 </div>
                 <div className="text">{s.kind === 'chapter' ? `${s.num}　${s.title}` : s.text}</div>
                 {(s.kind === 'image' || s.kind === 'clip') && (
-                  <input className="label-input" placeholder="Chú thích tên (vd: 東郷平八郎 連合艦隊司令長官)" value={s.label || ''} onChange={(e) => edit(s, { label: e.target.value || null })} />
+                  <input className="label-input" disabled={frozen} placeholder="Chú thích tên (vd: 東郷平八郎 連合艦隊司令長官)" value={s.label || ''} onChange={(e) => edit(s, { label: e.target.value || null })} />
                 )}
               </div>
               <div className="actions">
                 <button className="ghost small" onClick={() => showStill(s.s + Math.min(2, (s.e - s.s) / 2))}>Xem khung</button>
-                {s.locked && <button className="ghost small" onClick={() => edit(s, { locked: false })}>Mở khoá</button>}
+                {s.locked && <button className="ghost small" disabled={frozen} onClick={() => edit(s, { locked: false })}>Mở khoá</button>}
               </div>
             </div>
           )

@@ -6,12 +6,13 @@ import {
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS } from '@shared/types'
 import type {
-  Approval, Asset, AudioConfig, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Shot, Plan
+  Approval, Asset, AudioConfig, PlanSaveResult, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
 import { agentStatus } from './agent'
 import { jobsFor } from './jobs'
+import { liveLocks, withLock } from './locks'
 
 export function readJson<T>(file: string, fallback: T): T {
   try {
@@ -125,22 +126,35 @@ export function snapshot(id: string): ProjectSnapshot {
     outputs: listFiles(join(dir, 'output')),
     inputs: listFiles(join(dir, 'input')).map(({ name, size }) => ({ name, size })),
     jobs: jobsFor(id),
-    segments
+    segments,
+    locks: liveLocks(dir)
   }
 }
 
 // ----------------------------------------------------------------- edits from the UI
-export function savePlanEdits(id: string, edits: Partial<Shot>[]): void {
-  const file = join(projectDir(id), 'work', 'plan.json')
-  const plan = readJson<Plan | null>(file, null)
-  if (!plan) throw new Error('No plan yet')
-  const byId = new Map(plan.shots.map((s) => [s.id, s]))
-  for (const e of edits) {
-    const s = e.id ? byId.get(e.id) : undefined
-    if (!s) continue
-    Object.assign(s, e, { locked: e.locked ?? true })
-  }
-  writeJson(file, plan)
+/** Apply shot edits from the app under the plan lock. An edit applies only to the shot that
+ * still has its id and start time; the others are returned as skipped. Throws
+ * LockBusyError while plan.py (agent or app) is rewriting the plan. */
+export function savePlanEdits(id: string, edits: ShotEdit[]): PlanSaveResult {
+  const dir = projectDir(id)
+  const file = join(dir, 'work', 'plan.json')
+  return withLock(dir, 'plan', () => {
+    const plan = readJson<Plan | null>(file, null)
+    if (!plan) throw new Error('Chưa có danh sách cảnh')
+    const byId = new Map(plan.shots.map((s) => [s.id, s]))
+    const res: PlanSaveResult = { applied: [], skipped: [] }
+    for (const { base_s, ...e } of edits) {
+      const s = byId.get(e.id)
+      if (!s || Math.abs(s.s - base_s) > 0.01) {
+        res.skipped.push(e.id)
+        continue
+      }
+      Object.assign(s, e, { locked: e.locked ?? true })
+      res.applied.push(e.id)
+    }
+    if (res.applied.length) writeJson(file, plan)
+    return res
+  })
 }
 
 export function setAssetStatus(id: string, assetIds: string[], status: Asset['status'], reason?: string): void {
@@ -222,6 +236,7 @@ function classify(rel: string): string | null {
   if (r === 'project.json') return 'meta'
   if (r.startsWith('.vidcc/state')) return 'state'
   if (r.startsWith('.vidcc/approvals')) return 'approvals'
+  if (r.startsWith('.vidcc/locks')) return 'locks'
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
   if (r.startsWith('work/segments')) return 'segments'

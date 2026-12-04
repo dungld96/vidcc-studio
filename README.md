@@ -98,6 +98,7 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
   .vidcc/state.json            bảng 8 công đoạn
   .vidcc/approvals.json        việc chờ bạn duyệt
   .vidcc/events.jsonl          nhật ký hoạt động
+  .vidcc/locks/                ai đang ghi file nào (khoá dùng chung giữa app và toolkit, tự bỏ khi tiến trình chết)
 ```
 
 ### Toolkit (chạy được độc lập)

@@ -34,6 +34,11 @@ dự án") với những gì thực sự được cưỡng chế.
 ## 2. Nghiêm trọng
 
 ### C1. Sửa chưa lưu trong tab Cảnh bị xoá mỗi khi dự án có thay đổi
+> **Đã sửa.** Sửa dở nằm ở trang dự án (chuyển tab không mất), mỗi sửa gắn `id` + mốc bắt đầu
+> (`ShotEdit.base_s`); sửa không còn khớp được giữ riêng, báo bằng banner, không bao giờ áp vào cảnh khác.
+> Khoá dùng chung `.vidcc/locks/<tên>.lock` (`toolkit/vidcc/common.py` `project_lock`, `src/main/locks.ts`):
+> `plan.py` giữ khoá `plan` khi ghi plan, app lưu sửa dưới cùng khoá, tab Cảnh chỉ xem khi khoá đang bị giữ.
+> Sửa kèm: nút "Mở khoá" trước đây luôn khoá lại (`locked: true` ghi đè).
 `src/renderer/src/components/Shots.tsx:13`: `useEffect(() => { setEdits({}) }, [props.plan])`.
 `snapshot()` luôn trả về một object `plan` mới, và `Project.tsx` gọi `refresh()` mỗi lần có sự kiện
 `project-changed` (kể cả `state`, `segments`, `assets`) hoặc khi một job kết thúc. Khi agent đang chạy, `state.json`

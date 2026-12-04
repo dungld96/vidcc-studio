@@ -47,7 +47,7 @@ export function runPython(projectId: string, dir: string, scriptPath: string, ar
   label: string, onLine?: (l: string) => void): Promise<boolean> {
   const job = startJob(projectId, kind, label)
   return new Promise((resolve) => {
-    const p = spawn(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: toolEnv(), windowsHide: true })
+    const p = spawn(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true })
     procs.set(job.id, p)
     let tail = ''
     const handle = (chunk: Buffer) => {

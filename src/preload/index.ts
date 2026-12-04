@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PushEvent, Settings, Shot, ThumbImport, ThumbPrompt
+  AudioConfig, CheckResult, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanSaveResult, PushEvent, Settings, ShotEdit, ThumbImport, ThumbPrompt
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -40,7 +40,7 @@ const api = {
   setAssetStatus: (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     inv<void>('assets:setStatus', id, ids, status, reason),
   revertEnhance: (id: string, ids: string[]) => inv<void>('assets:revertEnhance', id, ids),
-  savePlan: (id: string, edits: Partial<Shot>[]) => inv<void>('plan:save', id, edits),
+  savePlan: (id: string, edits: ShotEdit[]) => inv<PlanSaveResult>('plan:save', id, edits),
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),
   stock: {
     list: () => inv<StockClip[]>('stock:list'),

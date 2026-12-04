@@ -23,6 +23,9 @@ Output
 
 Shots the human edited in the app carry "locked": true and are preserved when the
 plan is rebuilt (matched by start time).
+
+The whole read-old-plan → write-new-plan step holds .vidcc/locks/plan.lock (the app
+saves shot edits under the same lock), waiting up to 20 s for the other side.
 """
 import argparse
 import random
@@ -31,7 +34,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import media_duration, parse_srt, project_from_argv, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import (LockBusy, media_duration, parse_srt, project_from_argv, project_lock,  # noqa: E402
+                          read_json, update_stage, write_json)
 
 TARGET_MAX = 9.5   # seconds of narration per shot before cutting
 MIN_SHOT = 3.5
@@ -43,7 +47,17 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
-    rnd = random.Random(a.seed)
+    # Hold the plan lock from reading the old plan (locked shots) to writing the new one,
+    # so a shot edit saved in the app can neither be lost nor land half-way.
+    try:
+        with project_lock(p, "plan", wait=20):
+            build(p, a.seed)
+    except LockBusy as e:
+        sys.exit(f"work/plan.json is being written by {e.info.get('owner')} (pid {e.info.get('pid')}); try again shortly")
+
+
+def build(p, seed: int):
+    rnd = random.Random(seed)
     srt = p.find_input(".srt")
     audio = p.find_input(".mp3", ".wav", ".m4a", ".aac", ".flac")
     if not srt or not audio:

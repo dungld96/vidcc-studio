@@ -39,6 +39,7 @@ work/segments/               rendered segments (hash-checked; only changed ones 
 output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
 .vidcc/approvals.json        open questions for the human (state.py approval)
+.vidcc/locks/<name>.lock     who is writing what right now (toolkit and app take these; never edit)
 ```
 
 ## Stages and how to report them
@@ -131,6 +132,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 
 - The human edits shots in the app (swap asset, change label, lock). Shots with
   `"locked": true` are theirs: never change them; `plan.py` preserves them.
+- To change shots, prefer editing `work/keywords.json` / `work/structure.json` and
+  re-running `plan.py` over hand-editing `work/plan.json`: `plan.py` holds the `plan`
+  lock while it rewrites the plan, so the app pauses shot editing instead of racing you.
+  If `plan.py` says the plan is being written by the app, wait a few seconds and retry.
 - Chat messages may start with `[APPROVAL <id>] <choice> — <note>`: act on it.
 - Messages starting with `[APP]` are status notes from the app (e.g. "the human
   re-rendered segments 3–4"). No reply needed unless it changes your plan.
