@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
@@ -9,11 +9,13 @@ import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython } from './e
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as google from './google'
-import { runToolkit, startJob, updateJob, busy, cancelJobs, cancelAllJobs, runningJobs } from './jobs'
+import { runToolkit, startAbortableJob, startJob, updateJob, busy, cancelJobs, cancelAllJobs, runningJobs } from './jobs'
+import { alreadyThere, copyFiles, folderFiles } from './copy'
+import { stat } from 'node:fs/promises'
 import { importAiThumb, setMainThumb, thumbPrompt } from './thumbs'
 import {
-  answerApproval, resolveOrphan, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
-  setAssetStatus, revertEnhanced, snapshot, unwatchAll, watchProject, writeJson, importExtraInput,
+  answerApproval, resolveOrphan, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
+  setAssetStatus, revertEnhanced, snapshot, unwatchAll, watchProject, writeJson,
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
@@ -93,6 +95,8 @@ function clipRef(id: string | null | undefined): ChannelClipRef | null {
 }
 
 // ------------------------------------------------------------------ project creation
+/** Create the project folder and return at once; the inputs are imported by a background job
+ * (a large folder used to freeze the app while it was copied). */
 async function createProject(input: NewProjectInput): Promise<string> {
   const { id, dir } = createProjectDir(input.name)
   let source: ProjectMeta['source']
@@ -107,35 +111,90 @@ async function createProject(input: NewProjectInput): Promise<string> {
   }
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
-    intro: clipRef(input.intro), outro: clipRef(input.outro)
+    intro: clipRef(input.intro), outro: clipRef(input.outro), autoStart: input.autoStart,
+    import: { status: 'running', at: Date.now() }
   }
   writeJson(join(dir, 'project.json'), meta)
   push({ kind: 'projects-changed' })
-
-  const job = startJob(id, input.source.kind === 'local' ? 'setup' : 'download', 'Nhập dữ liệu đầu vào')
-  try {
-    if (input.source.kind === 'local') {
-      const names = copyLocalInputs(input.source.path, dir)
-      agent.record(id, { type: 'app', text: `Đã sao chép ${names.length} file đầu vào: ${names.join(', ')}` })
-    } else {
-      const files = (await google.listFolder((source as { folderId: string }).folderId)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
-      let i = 0
-      for (const f of files) {
-        updateJob(id, job, { progress: i / files.length, message: `Tải ${f.name}` })
-        await google.downloadFile(f, join(dir, 'input'), (n) => updateJob(id, job, { message: `Tải ${f.name} · ${(n / 1e6).toFixed(1)} MB` }))
-        i++
-      }
-      agent.record(id, { type: 'app', text: `Đã tải ${files.length} file từ Google Drive: ${files.map((f) => f.name).join(', ')}` })
-    }
-    updateJob(id, job, { status: 'done', progress: 1 })
-  } catch (e) {
-    updateJob(id, job, { status: 'failed', message: (e as Error).message })
-    agent.record(id, { type: 'error', text: `Nhập đầu vào thất bại: ${(e as Error).message}` })
-    return id
-  }
   watchProject(id)
-  if (input.autoStart) agent.sendMessage(id, agent.kickoffPrompt(id))
+  void importInputs(id, false)
   return id
+}
+
+const importing = new Set<string>()
+const mb = (n: number) => `${(n / 1e6).toFixed(n < 1e8 ? 1 : 0)} MB`
+
+function setImport(id: string, state: NonNullable<ProjectMeta['import']>): void {
+  const dir = projectDir(id)
+  writeJson(join(dir, 'project.json'), { ...readMeta(dir), import: state })
+  push({ kind: 'projects-changed' })
+}
+
+/** Copy (local folder) or download (Drive) the project's inputs into input/, as a cancellable job.
+ * `again`: "Nhập lại từ nguồn": files already there with the same size are kept. When it succeeds
+ * and the agent never ran, the agent starts if the project was created with "Tạo & bắt đầu". */
+async function importInputs(id: string, again: boolean): Promise<void> {
+  if (importing.has(id)) throw new Error('Đang nhập đầu vào cho dự án này')
+  importing.add(id)
+  const dir = projectDir(id)
+  const meta = readMeta(dir)!
+  const inputDir = join(dir, 'input')
+  const { job, signal, end } = startAbortableJob(id, meta.source.kind === 'local' ? 'setup' : 'download',
+    again ? 'Nhập lại đầu vào từ nguồn' : 'Nhập dữ liệu đầu vào')
+  setImport(id, { status: 'running', at: Date.now() })
+  try {
+    let got: string[] = []
+    let kept = 0
+    if (meta.source.kind === 'local') {
+      if (!existsSync(meta.source.path)) throw new Error(`Không tìm thấy thư mục nguồn ${meta.source.path}`)
+      const items = await folderFiles(meta.source.path, inputDir)
+      for (const it of items) if (again && await alreadyThere(it.dest, it.size)) kept++
+      got = await copyFiles(items, signal, (d, t, name) => updateJob(id, job, { progress: t ? d / t : 1, message: `${name} · ${mb(d)} / ${mb(t)}` }), again)
+    } else {
+      const files = (await google.listFolder(meta.source.folderId)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
+      const total = files.reduce((a, f) => a + Number(f.size || 0), 0)
+      let before = 0
+      for (const f of files) {
+        signal.throwIfAborted()
+        if (again && f.size && await alreadyThere(google.driveDest(f, inputDir), Number(f.size))) { kept++; before += Number(f.size); continue }
+        await google.downloadFile(f, inputDir, (n) => updateJob(id, job, {
+          progress: total ? (before + n) / total : undefined, message: `Tải ${f.name} · ${mb(before + n)}${total ? ' / ' + mb(total) : ''}`
+        }), signal)
+        before += Number(f.size || 0)
+        got.push(f.name)
+      }
+    }
+    updateJob(id, job, { status: 'done', progress: 1, message: `${got.length} file${kept ? `, giữ ${kept} file đã có` : ''}` })
+    setImport(id, { status: 'done', at: Date.now() })
+    agent.record(id, { type: 'app', text: `${again ? 'Đã nhập lại' : 'Đã nhập'} ${got.length} file đầu vào${got.length ? ': ' + got.join(', ') : ''}${kept ? ` (giữ ${kept} file đã có)` : ''}.` })
+    if (meta.autoStart && !existsSync(join(dir, '.vidcc', 'session.json'))) agent.sendMessage(id, agent.kickoffPrompt(id))
+  } catch (e) {
+    const cancelled = signal.aborted
+    const msg = cancelled ? 'Đã huỷ.' : (e as Error).message
+    updateJob(id, job, { status: 'failed', message: msg })
+    setImport(id, { status: cancelled ? 'cancelled' : 'failed', at: Date.now(), message: msg })
+    agent.record(id, { type: 'error', text: `Nhập đầu vào ${cancelled ? 'đã bị huỷ' : 'thất bại: ' + msg}. Bấm “Nhập lại từ nguồn” ở tab Đầu vào để thử lại.` })
+  } finally {
+    end()
+    importing.delete(id)
+  }
+}
+
+/** "+ Thêm file" in the Inputs tab: copied without blocking, as a cancellable job. */
+async function addInputs(id: string, files: string[]): Promise<void> {
+  const dir = projectDir(id)
+  const items = await Promise.all(files.map(async (f) => ({ src: f, dest: join(dir, 'input', basename(f)), size: (await stat(f)).size })))
+  const { job, signal, end } = startAbortableJob(id, 'setup', 'Thêm file đầu vào')
+  try {
+    const got = await copyFiles(items, signal, (d, t, name) => updateJob(id, job, { progress: t ? d / t : 1, message: `${name} · ${mb(d)} / ${mb(t)}` }))
+    updateJob(id, job, { status: 'done', progress: 1 })
+    agent.notifyAgent(id, `Người dùng đã thêm file vào input/: ${got.join(', ')}`)
+  } catch (e) {
+    updateJob(id, job, { status: 'failed', message: signal.aborted ? 'Đã huỷ.' : (e as Error).message })
+    if (!signal.aborted) throw e
+  } finally {
+    end()
+  }
 }
 
 // ------------------------------------------------------------------ IPC
@@ -193,7 +252,8 @@ function registerIpc() {
   h('projects:create', (input: NewProjectInput) => createProject(input))
   h('project:snapshot', (id: string) => { watchProject(id); return snapshot(id) })
   h('project:history', (id: string) => agent.history(id))
-  h('project:addInputs', (id: string, files: string[]) => importExtraInput(id, files))
+  h('project:addInputs', (id: string, files: string[]) => addInputs(id, files))
+  h('project:reimport', (id: string) => { if (importing.has(id)) throw new Error('Đang nhập đầu vào cho dự án này'); void importInputs(id, true) })
   h('project:updateMeta', (id: string, patch: Partial<ProjectMeta>) => {
     const dir = projectDir(id)
     writeJson(join(dir, 'project.json'), { ...readMeta(dir), ...patch })
@@ -221,7 +281,7 @@ function registerIpc() {
   h('stock:list', () => listStock())
   h('stock:add', async (kind: StockKind) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] })
-    return r.filePaths[0] ? addStock(kind, r.filePaths[0]) : null
+    return r.filePaths[0] ? await addStock(kind, r.filePaths[0]) : null
   })
   h('stock:rename', (clipId: string, name: string) => renameStock(clipId, name))
   h('stock:remove', (clipId: string) => removeStock(clipId))
@@ -237,7 +297,7 @@ function registerIpc() {
   h('audio:pickTrack', async (id: string) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }] })
     if (!r.filePaths[0]) return null
-    const rel = importMusicTrack(id, r.filePaths[0])
+    const rel = await importMusicTrack(id, r.filePaths[0])
     saveAudioConfig(id, { source: 'file', file: rel, music: true })
     return rel
   })

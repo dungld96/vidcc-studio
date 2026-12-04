@@ -47,6 +47,8 @@ export interface ProjectMeta {
   intro?: ChannelClipRef | null
   outro?: ChannelClipRef | null
   model?: string
+  autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
+  import?: { status: 'running' | 'done' | 'failed' | 'cancelled'; at: number; message?: string }
 }
 
 export interface ProjectSummary extends ProjectMeta {

@@ -2,9 +2,10 @@
 // <userData>/stock/files so projects keep working if the original is moved.
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import type { StockClip, StockKind } from '@shared/types'
+import { copyOne } from './copy'
 
 const root = () => join(app.getPath('userData'), 'stock')
 const libFile = () => join(root(), 'library.json')
@@ -23,12 +24,12 @@ function save(items: StockClip[]) {
   writeFileSync(libFile(), JSON.stringify(items.map(({ missing: _m, ...c }) => c), null, 1), 'utf-8')
 }
 
-export function addStock(kind: StockKind, src: string, name?: string): StockClip {
+export async function addStock(kind: StockKind, src: string, name?: string): Promise<StockClip> {
   const id = randomUUID()
   const dir = join(root(), 'files')
   mkdirSync(dir, { recursive: true })
   const dest = join(dir, `${kind}_${id.slice(0, 8)}${extname(src).toLowerCase() || '.mp4'}`)
-  copyFileSync(src, dest)
+  await copyOne(src, dest)   // intros can be large: never block the app
   const clip: StockClip = {
     id, kind, name: name || basename(src, extname(src)), path: dest, size: statSync(dest).size, addedAt: Date.now()
   }

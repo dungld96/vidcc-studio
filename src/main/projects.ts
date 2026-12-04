@@ -13,6 +13,7 @@ import { push } from './bus'
 import { agentStatus } from './agent'
 import { jobsFor } from './jobs'
 import { liveLocks, withLock } from './locks'
+import { copyOne } from './copy'
 import { isChecking, onChecked, scheduleCheck } from './segcheck'
 
 export function readJson<T>(file: string, fallback: T): T {
@@ -108,17 +109,6 @@ export function createProjectDir(name: string): { id: string; dir: string } {
   return { id, dir }
 }
 
-export function copyLocalInputs(src: string, dir: string): string[] {
-  const copied: string[] = []
-  for (const name of readdirSync(src)) {
-    const f = join(src, name)
-    if (!statSync(f).isFile()) continue
-    copyFileSync(f, join(dir, 'input', name))
-    copied.push(name)
-  }
-  return copied
-}
-
 export function listProjects(): ProjectSummary[] {
   const root = getSettings().projectsRoot
   if (!existsSync(root)) return []
@@ -145,7 +135,7 @@ function summary(meta: ProjectMeta, dir: string): ProjectSummary {
 
 function listFiles(d: string) {
   if (!existsSync(d)) return []
-  return readdirSync(d).filter((n) => !n.endsWith('.part.mp4')).map((n) => {
+  return readdirSync(d).filter((n) => !/\.part(\.\w+)?$/.test(n)).map((n) => {   // half-copied / half-rendered
     const st = statSync(join(d, n))
     return st.isFile() ? { name: n, size: st.size, mtime: st.mtimeMs } : null
   }).filter(Boolean) as { name: string; size: number; mtime: number }[]
@@ -308,17 +298,12 @@ export function saveAudioConfig(id: string, patch: Partial<AudioConfig>): AudioC
   })
 }
 
-/** Copy a music track into input/music/ and return its project-relative path. */
-export function importMusicTrack(id: string, file: string): string {
+/** Copy a music track into input/music/ (without blocking) and return its project-relative path. */
+export async function importMusicTrack(id: string, file: string): Promise<string> {
   const dir = join(projectDir(id), 'input', 'music')
   mkdirSync(dir, { recursive: true })
-  copyFileSync(file, join(dir, basename(file)))
+  await copyOne(file, join(dir, basename(file)))
   return `input/music/${basename(file)}`
-}
-
-export function importExtraInput(id: string, files: string[]): void {
-  const dir = projectDir(id)
-  for (const f of files) copyFileSync(f, join(dir, 'input', basename(f)))
 }
 
 export function isMediaInput(name: string): boolean {

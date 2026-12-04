@@ -3,7 +3,7 @@
 // encrypted with Electron safeStorage.
 import { safeStorage, shell, app } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync, readFileSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -124,12 +124,20 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
   return out
 }
 
+/** Where a Drive file lands in input/ (Google Docs/Sheets get their export extension). */
+export function driveDest(f: DriveFile, destDir: string): string {
+  const exp = EXPORTS[f.mimeType]
+  const name = exp && !f.name.endsWith(exp[1]) ? f.name + exp[1] : f.name
+  return join(destDir, name.replace(/[\\/:*?"<>|]/g, '_'))
+}
+
 const EXPORTS: Record<string, [string, string]> = {
   'application/vnd.google-apps.document': ['text/plain', '.txt'],
   'application/vnd.google-apps.spreadsheet': ['text/csv', '.csv']
 }
 
-export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (bytes: number) => void): Promise<string> {
+/** Download into `<dest>.part`, renamed when complete; aborting removes the partial file. */
+export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (bytes: number) => void, signal?: AbortSignal): Promise<string> {
   let path = `/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`
   let name = f.name
   const exp = EXPORTS[f.mimeType]
@@ -139,12 +147,19 @@ export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (
   } else if (f.mimeType.startsWith('application/vnd.google-apps')) {
     throw new Error(`Không tải được loại Google ${f.mimeType}`)
   }
-  const res = await api(path)
-  const dest = join(destDir, name.replace(/[\\/:*?"<>|]/g, '_'))
+  const res = await api(path, { signal })
+  const dest = driveDest(f, destDir)
+  const part = `${dest}.part`
   let n = 0
   const body = Readable.fromWeb(res.body as any)
   body.on('data', (c: Buffer) => { n += c.length; onProgress?.(n) })
-  await pipeline(body, createWriteStream(dest))
+  try {
+    await pipeline(body, createWriteStream(part), { signal })
+    renameSync(part, dest)
+  } catch (e) {
+    rmSync(part, { force: true })
+    throw e
+  }
   return dest
 }
 

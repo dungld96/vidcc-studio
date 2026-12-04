@@ -13,6 +13,16 @@ import { killTree, spawnTree } from './proctree'
 const jobs = new Map<string, JobInfo[]>()
 const procs = new Map<string, { p: ChildProcess; projectId: string; dir: string; kind: JobInfo['kind'] }>()
 const cancelled = new Set<string>()
+/** Jobs that are not a child process (copying, Drive transfers): cancelled through an AbortSignal. */
+const aborts = new Map<string, { projectId: string; ctl: AbortController }>()
+
+/** Start a job that runs in this process and can be cancelled ("Huỷ", quitting). Call `end()` when it is over. */
+export function startAbortableJob(projectId: string, kind: JobInfo['kind'], label: string) {
+  const job = startJob(projectId, kind, label)
+  const ctl = new AbortController()
+  aborts.set(job.id, { projectId, ctl })
+  return { job, signal: ctl.signal, end: () => { aborts.delete(job.id) } }
+}
 
 export function jobsFor(projectId: string): JobInfo[] {
   return jobs.get(projectId) ?? []
@@ -98,6 +108,7 @@ function removePartials(dir: string): void {
 
 /** "Huỷ": stop the project's app jobs with everything they started (workers, ffmpeg). */
 export async function cancelJobs(projectId: string): Promise<void> {
+  for (const a of aborts.values()) if (a.projectId === projectId) a.ctl.abort()
   const runs = [...procs.entries()].filter(([, r]) => r.projectId === projectId)
   for (const [jobId] of runs) cancelled.add(jobId)
   await Promise.all(runs.map(([, r]) => killTree(r.p)))
@@ -111,5 +122,5 @@ export function runningJobs(): { projectId: string; job: JobInfo }[] {
 
 /** Quitting: stop every app job and what it started. */
 export async function cancelAllJobs(): Promise<void> {
-  await Promise.all([...new Set([...procs.values()].map((r) => r.projectId))].map(cancelJobs))
+  await Promise.all([...new Set([...procs.values(), ...aborts.values()].map((r) => r.projectId))].map(cancelJobs))
 }

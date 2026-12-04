@@ -60,6 +60,13 @@ export default function ProjectView({ id }: { id: string }) {
   const agentRun = agentRendering(snap.locks)
   const agentStage = agentRun ? (['render', 'deliver'] as const).map((k) => snap.summary.state.stages[k]).find((st) => st?.status === 'running') : undefined
   const pending = snap.assets.filter((a) => a.status === 'pending').length
+  // inputs: copied / downloaded by a background job; it may fail, be cancelled, or be cut short by a quit
+  const importing = runningJobs.some((j) => j.kind === 'setup' || j.kind === 'download')
+  const imp = snap.summary.import
+  const importProblem = importing || !imp || imp.status === 'done' ? null
+    : imp.status === 'running' ? 'Lần nhập đầu vào trước bị gián đoạn (app đã đóng giữa chừng).'
+    : imp.status === 'cancelled' ? 'Bạn đã huỷ việc nhập đầu vào; có thể chưa đủ file.'
+    : `Nhập đầu vào thất bại: ${imp.message ?? ''}`
 
   const tabs: [Tab, string][] = [
     ['activity', 'Hoạt động'],
@@ -69,7 +76,7 @@ export default function ProjectView({ id }: { id: string }) {
     ['audio', 'Âm thanh'],
     ['preview', 'Xem trước'],
     ['delivery', 'Bàn giao'],
-    ['inputs', 'Đầu vào']
+    ['inputs', importProblem ? 'Đầu vào ⚠' : 'Đầu vào']
   ]
 
   return (
@@ -124,8 +131,15 @@ export default function ProjectView({ id }: { id: string }) {
         {tab === 'inputs' && (
           <div className="page-inner">
             <div className="row"><h3 className="grow">Đầu vào</h3>
-              <button onClick={async () => { const f = await api.pickFiles(); if (f.length) { await api.project.addInputs(id, f); refresh() } }}>+ Thêm file</button>
+              <button disabled={importing} onClick={async () => { const f = await api.pickFiles(); if (f.length) api.project.addInputs(id, f).catch(() => undefined) }}>+ Thêm file</button>
+              <button className="ghost" disabled={importing} title={snap.summary.source.kind === 'local' ? `Chép lại từ ${snap.summary.source.path}; file đã đủ được giữ` : 'Tải lại từ thư mục Google Drive; file đã đủ được giữ'}
+                onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
               <button className="ghost" onClick={() => api.openPath(id, 'input')}>Mở thư mục</button></div>
+            {importProblem && (
+              <div className="banner warn small">
+                {importProblem} <button className="small" onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
+              </div>
+            )}
             {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
             <h3>Yêu cầu ban đầu</h3>
             <pre className="desc">{snap.summary.brief || '(trống)'}</pre>

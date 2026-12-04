@@ -162,6 +162,11 @@ lại, nên người dùng sẽ di chuyển).
 (`process.kill(-pid)`). Trong `before-quit` gọi `event.preventDefault()`, dừng mọi thứ rồi mới `app.exit()`.
 
 ### H4. Sao chép file đồng bộ làm đơ toàn bộ app
+> **Đã sửa** (cùng M9). Đo được: chép 2 GB đứng app 1,1 s trên đĩa rất nhanh của máy review (ước 7–20 s trên laptop có
+> antivirus). Giờ mọi bản chép là stream không chặn qua `.part` (`src/main/copy.ts`): tạo dự án trả về ngay, việc nhập
+> đầu vào (thư mục máy hoặc Drive) là job có tiến độ MB và Huỷ; bỏ file hệ thống; `project.json` ghi trạng thái nhập;
+> tab Đầu vào có "Nhập lại từ nguồn" (giữ file đã đủ) và cảnh báo khi nhập thất bại, bị huỷ hoặc bị gián đoạn; agent
+> tự chạy sau khi nhập đủ nếu dự án tạo bằng "Tạo & bắt đầu". "+ Thêm file", nhạc, intro/outro cũng không còn chặn.
 `copyLocalInputs`, `importExtraInput`, `importMusicTrack` (`src/main/projects.ts:72,201,207`) và `addStock`
 dùng `copyFileSync` trên main process. Audio 45 phút WAV, video tham khảo hay intro nhiều GB → cửa sổ "Not
 responding", mọi IPC treo. **Sửa:** `fs.promises.copyFile` (hoặc stream có tiến độ) trong một job `setup`.
@@ -218,7 +223,7 @@ nhắn khi thật sự cần agent hành động.
 | M6 | Giấy phép tư liệu không được thu thập: Commons ghi "see file page", LoC ghi "check rights advisory". Ảnh CC BY-SA cần ghi tác giả; playbook bảo "hỏi trước khi dùng tư liệu giấy phép không rõ" nhưng mọi tư liệu đều "không rõ" → hoặc hỏi mọi thứ, hoặc lờ đi. | `fetch_assets.py:90,148` | Lấy `extmetadata` (LicenseShortName, Artist) của Commons theo lô 50 file/lần; `rights_advisory` từ JSON item của LoC; ghi vào manifest và vào phần credits của `description.txt`. |
 | M7 | `description.txt` (agent viết, chứa mốc chương) không cập nhật khi người dùng đổi intro rồi ghép lại từ app; `chapters.txt` thì có dời. Mô tả YouTube sẽ sai mốc. | `assemble.py`, playbook bước deliver | Để `assemble.py` sinh khối chương trong description từ một template/placeholder, hoặc app cảnh báo khi `chapters.txt` mới hơn `description.txt`. |
 | M8 | Xoá intro/outro khỏi thư viện trong khi dự án đang tham chiếu → `assemble.py` chỉ in `WARNING … skipped`, video ra không có intro mà UI không báo. | `stock.ts:removeStock`, `assemble.py:74` | Kiểm tra tham chiếu trước khi xoá; `assemble.py` ghi cảnh báo vào `delivery.json` để UI hiện. |
-| M9 | Tải Drive thất bại khi tạo dự án → dự án tồn tại nhưng input rỗng, không có nút "tải lại". Tải Drive cũng không resume, trùng tên file thì ghi đè. | `index.ts:113-127`, `google.ts:323` | Nút "Nhập lại đầu vào" dùng lại `meta.source`; bỏ qua file đã đủ kích thước. |
+| M9 | **Đã sửa cùng H4.** Tải Drive thất bại khi tạo dự án → dự án tồn tại nhưng input rỗng, không có nút "tải lại". Tải Drive cũng không resume, trùng tên file thì ghi đè. | `index.ts:113-127`, `google.ts:323` | Nút "Nhập lại đầu vào" dùng lại `meta.source`; bỏ qua file đã đủ kích thước. |
 | M10 | Upload resumable: phản hồi 308 không có header `Range` nghĩa là **chưa nhận byte nào**, nhưng code nhảy `off = end`, bỏ qua chunk; sau lỗi mạng cũng gửi lại mù thay vì hỏi trạng thái. | `google.ts:188` | `off = range ? … : off` khi không có Range; sau lỗi gửi `PUT` với `Content-Range: bytes */size` để lấy offset. |
 | M11 | Khi venv chưa có, `toolkitPython()` trả về chuỗi cài đặt (`py`, `py -3.13`) và `spawn` dùng nguyên chuỗi đó → ENOENT; `VIDCC_PY` cho agent cũng là `py -3.13` trong ngoặc kép → "command not found". ROADMAP 0.1 đã tick mục này. | `env.ts:28-30,64`, `jobs.ts:50` | Dùng `pythonCommand()` ở mọi chỗ, hoặc từ chối chạy toolkit khi chưa có venv kèm thông báo rõ. |
 | M12 | Sao chép cùng một thư mục dự án → hai dự án cùng `meta.id`; `projectDirs` trỏ về một thư mục, React key trùng, thao tác có thể rơi vào nhầm dự án. | `projects.ts:78-90` | Phát hiện trùng id khi liệt kê, cấp id mới cho bản sao. |

@@ -27,6 +27,7 @@ const api = {
     snapshot: (id: string) => inv<ProjectSnapshot>('project:snapshot', id),
     history: (id: string) => inv<FeedEvent[]>('project:history', id),
     addInputs: (id: string, files: string[]) => inv<void>('project:addInputs', id, files),
+    reimport: (id: string) => inv<void>('project:reimport', id),
     updateMeta: (id: string, p: Partial<ProjectMeta>) => inv<void>('project:updateMeta', id, p)
   },
   agent: {
