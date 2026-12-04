@@ -34,7 +34,7 @@ export default function ProjectView({ id }: { id: string }) {
     const off = api.onPush((ev) => {
       if (!('projectId' in ev) || ev.projectId !== id) return
       if (ev.kind === 'feed') setFeed((f) => [...f.slice(-2500), ev.event])
-      else if (ev.kind === 'agent-status') setStatus(ev.status)
+      else if (ev.kind === 'agent-status') { setStatus(ev.status); refresh() }   // the limit wait and usage live in the summary
       else if (ev.kind === 'job') {
         setJobs((js) => [ev.job, ...js.filter((j) => j.id !== ev.job.id)].slice(0, 30))
         if (ev.job.status !== 'running') refresh()
@@ -121,7 +121,7 @@ export default function ProjectView({ id }: { id: string }) {
         ))}
       </div>
       <div className="tab-body">
-        {tab === 'activity' && <Activity id={id} feed={feed} status={status} notesDelivered={snap.notesDelivered} />}
+        {tab === 'activity' && <Activity id={id} feed={feed} status={status} notesDelivered={snap.notesDelivered} summary={snap.summary} />}
         {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
         {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} jobs={jobs} locks={snap.locks} />}
         {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments}

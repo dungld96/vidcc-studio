@@ -9,7 +9,7 @@
 | Khu vực | Làm gì |
 |---|---|
 | **Dự án** | Danh sách dự án, tiến độ 8 công đoạn, việc đang chờ bạn |
-| **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent |
+| **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent; agent đã dùng bao nhiêu lượt, token, thời gian |
 | **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
 | **Tư liệu** | Lưới ảnh/clip: lọc theo chủ đề/trạng thái, loại/giữ hàng loạt, xem nguồn & giấy phép |
 | **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi** |
@@ -47,6 +47,10 @@ npm run dist:win   # tạo bộ cài trong release/<version>/
 4. Khi agent xin duyệt tư liệu (tab **Duyệt** sáng lên), vào **Tư liệu** loại các ảnh không ưng, rồi bấm **Approve**.
 5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
 6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
+
+### Hạn mức gói Claude
+
+Trang **Dự án** hiện phần trăm hạn mức 5 giờ và hạn mức tuần của gói Claude đã dùng, và (sau khi bàn giao video đầu tiên) một video thường tốn bao nhiêu lượt agent, token và thời gian. Tab **Hoạt động** hiện con số của từng dự án và dự kiến cho cả video. Khi hết hạn mức, agent không báo lỗi mà chuyển sang **Chờ hạn mức** và tự làm tiếp khi hạn mức được đặt lại (kể cả khi bạn thoát app rồi mở lại); bấm **Tiếp tục ngay** nếu muốn làm tiếp sớm hơn. Chi phí "nếu tính theo giá API" chỉ để so sánh: gói Pro/Max không tính tiền theo token.
 
 ### Khi app bị tắt giữa chừng
 

@@ -24,9 +24,11 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Chạy thử trên Windows với agent thật: tắt app / tắt máy giữa từng công đoạn rồi mở lại
 - **Xong khi:** tắt app giữa mỗi công đoạn rồi mở lại, việc tiếp tục mà không làm lại phần đã xong.
 
-### 0.3 Hạn mức và chi phí `[ ]`
-- [ ] Hiện tổng số lượt/token/thời gian theo dự án (từ các `result` event)
-- [ ] Bắt `rate_limit_event` / `api_retry`: hiện trạng thái "đang chờ hạn mức", không coi là lỗi
+### 0.3 Hạn mức và chi phí `[x]`
+- [x] Hiện tổng số lượt/token/thời gian theo dự án (từ các `result` event)
+      (`.vidcc/usage.json`, phần riêng của từng lượt; ước tính một video theo phút từ các dự án đã bàn giao)
+- [x] Bắt `rate_limit_event` / `api_retry`: hiện trạng thái "đang chờ hạn mức", không coi là lỗi
+      (% hạn mức 5 giờ / tuần; hết hạn mức thì chờ tới giờ đặt lại rồi tự làm tiếp, giữ cả khi thoát app; nút "Tiếp tục ngay")
 - **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
 
 ### 0.4 Hoàn thiện đóng gói `[ ]`

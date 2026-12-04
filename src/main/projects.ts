@@ -10,7 +10,8 @@ import type {
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
-import { agentAlive, agentStatus } from './agent'
+import { agentAlive, agentStatus, limitWaitOf } from './agent'
+import { readUsage, videoMinutes } from './usage'
 import { busy, jobsFor } from './jobs'
 import { liveLocks, withLock } from './locks'
 import { copyOne } from './copy'
@@ -158,7 +159,8 @@ function summary(meta: ProjectMeta, dir: string): ProjectSummary {
   return {
     ...meta, dir, state, agent: agentStatus(meta.id),
     openApprovals: approvals.filter((a) => a.status === 'open').length,
-    hasOutput: existsSync(join(dir, 'output', 'final.mp4'))
+    hasOutput: existsSync(join(dir, 'output', 'final.mp4')),
+    usage: readUsage(dir), limitWait: limitWaitOf(meta.id), videoMinutes: videoMinutes(dir)
   }
 }
 

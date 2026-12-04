@@ -59,6 +59,9 @@ export interface ProjectSummary extends ProjectMeta {
   agent: AgentStatus
   openApprovals: number
   hasOutput: boolean
+  usage: UsageTotals | null
+  limitWait: LimitWait | null
+  videoMinutes: number | null   // work/plan.json duration, once planned
 }
 
 export interface Asset {
@@ -158,7 +161,40 @@ export interface Approval {
   answeredAt?: number
 }
 
-export type AgentStatus = 'stopped' | 'starting' | 'working' | 'idle' | 'error'
+/** 'limited': the Claude plan's usage limit was reached; the agent resumes by itself when it resets (0.3). */
+export type AgentStatus = 'stopped' | 'starting' | 'working' | 'idle' | 'error' | 'limited'
+
+/** What the agent has used on a project, from Claude Code's result events (.vidcc/usage.json, written by the app). */
+export interface UsageTotals {
+  turns: number                 // agent turns (one per result)
+  apiCalls: number              // model requests inside those turns (sum of num_turns)
+  durationMs: number            // time the agent was working
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  costUsd: number               // what the same tokens would cost on the API (an estimate; the plan is not billed per token)
+  limitWaits: number            // times it had to wait for the plan's usage limit
+  limitWaitMs: number
+  updatedAt: number
+}
+
+/** A usage window of the Claude plan, as the latest rate_limit_event reported it (account-wide). */
+export interface PlanWindow { type: string; utilization: number; resetsAt?: number; status?: string }
+export interface PlanLimits {
+  status: string                // allowed | allowed_warning | rejected
+  type?: string                 // the window this status is about (five_hour, seven_day…)
+  resetsAt?: number             // ms
+  windows: PlanWindow[]         // utilization 0..1, resetsAt in ms
+  at: number
+}
+
+/** The agent waits for the plan's usage limit to reset, then resumes (agent_run.json "limit"). */
+export interface LimitWait { until: number; type?: string; since: number }
+
+/** Average use per minute of finished video, over the projects that were delivered. */
+export interface UsageEstimate {
+  projects: number
+  minutes: number               // their total video length
+  perMinute: { turns: number; apiCalls: number; durationMs: number; tokens: number; costUsd: number }
+}
 
 // Normalised event shown in the activity feed (persisted to .vidcc/events.jsonl).
 export interface FeedEvent {
@@ -318,3 +354,4 @@ export type PushEvent =
   | { kind: 'project-changed'; projectId: string; what: string[] }
   | { kind: 'job'; projectId: string; job: JobInfo }
   | { kind: 'projects-changed' }
+  | { kind: 'limits'; limits: PlanLimits }

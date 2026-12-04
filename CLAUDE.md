@@ -65,6 +65,13 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   ("Tắt agent") does not resume. Half-written files are cleared by whoever takes the `render` lock (`clear_partials`
   in `vidcc/common.py`, same pattern as `removePartials` in `jobs.ts`); `fetch_assets.py` drops broken images
   (`check_library`) and reopens their queries; files are fsync'ed before the rename that makes them final.
+- Usage and plan limits (0.3, `src/main/usage.ts`): each `result` adds that turn's share to `.vidcc/usage.json`
+  (`model_usage_since_last_result`; `modelUsage` and `total_cost_usd` are per-process totals, so never add those).
+  `rate_limit_event` → `<userData>/limits.json` (the plan's windows, account-wide). A turn the plan refuses
+  (`rate_limit_event` status `rejected`, `api_error_status` 429 or Claude Code's limit text) is not an error: agent
+  status `limited`, a wait until the reset (+1 min; 15 min when unknown) kept in `agent_run.json` `limit`, then
+  `limitResumePrompt`. A message or "Tiếp tục ngay" ends the wait; "Tắt agent" cancels it. An `api_retry` 429 is
+  Claude Code waiting by itself: `limited` until the next assistant event.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

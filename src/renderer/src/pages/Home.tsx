@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { ProjectSummary } from '@shared/types'
 import { STAGES } from '@shared/types'
-import { ago, api } from '../lib'
+import { ago, api, fmtWhen } from '../lib'
 import { StageBar } from '../components/StageBoard'
+import { EstimateLine, PlanLimitsLine, useUsageOverview } from '../components/Usage'
 
 export default function Home(props: { open: (id: string) => void; onNew: () => void; needsSetup: boolean; onSetup: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const overview = useUsageOverview()
 
   useEffect(() => {
     const load = () => api.projects.list().then(setProjects)
@@ -27,6 +29,8 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
         <h1>Dự án</h1>
         <button className="primary" onClick={props.onNew}>+ Dự án mới</button>
       </div>
+      <PlanLimitsLine limits={overview.limits} />
+      {projects && projects.length > 0 && <EstimateLine estimate={overview.estimate} />}
       {projects && projects.length === 0 && (
         <div className="empty">
           <p>Chưa có dự án nào.</p>
@@ -41,7 +45,7 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
             <button key={p.id} className="card project-card" onClick={() => props.open(p.id)}>
               <div className="row">
                 <strong className="grow ellipsis">{p.name}</strong>
-                <span className={`pill agent-${p.agent}`}>{agentLabel(p.agent)}</span>
+                <span className={`pill agent-${p.agent}`}>{agentLabel(p.agent)}{p.agent === 'limited' && p.limitWait ? ` · ${fmtWhen(p.limitWait.until)}` : ''}</span>
               </div>
               <StageBar state={p.state} />
               <div className="row small muted">
@@ -58,5 +62,5 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
 }
 
 export function agentLabel(s: string): string {
-  return { stopped: 'Agent nghỉ', starting: 'Đang khởi động', working: 'Agent đang làm', idle: 'Agent chờ', error: 'Lỗi' }[s] || s
+  return { stopped: 'Agent nghỉ', starting: 'Đang khởi động', working: 'Agent đang làm', idle: 'Agent chờ', error: 'Lỗi', limited: 'Chờ hạn mức' }[s] || s
 }

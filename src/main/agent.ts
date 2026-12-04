@@ -5,7 +5,7 @@ import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentStatus, FeedEvent } from '@shared/types'
+import type { AgentStatus, FeedEvent, LimitWait } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
 import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
@@ -13,6 +13,7 @@ import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
 import { pidAlive } from './locks'
+import { addLimitWait, addTurn, diffUse, noteLimits, resetTime, sumModels, type RateInfo, type TurnUse } from './usage'
 
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite']
 
@@ -34,6 +35,10 @@ interface Session {
   inTurn: boolean
   /** The app is quitting: what .vidcc/agent_run.json says now is what the next start resumes. */
   quitting: boolean
+  /** This turn was refused by the plan's usage limit (a rate_limit_event with status "rejected"). */
+  limitHit: RateInfo | null
+  /** Claude Code's usage figures are per process: the totals at the last result, to take each turn's share. */
+  cum: TurnUse
 }
 
 interface Pending { text: string; app: boolean; retried: boolean }
@@ -46,7 +51,8 @@ export function agentAlive(id: string): boolean {
 }
 
 export function agentStatus(id: string): AgentStatus {
-  return sessions.get(id)?.status ?? 'stopped'
+  const st = sessions.get(id)?.status ?? 'stopped'
+  return waits.has(id) && st !== 'working' && st !== 'starting' ? 'limited' : st
 }
 
 function setStatus(id: string, s: Session, status: AgentStatus) {
@@ -113,7 +119,7 @@ function ensureProcess(id: string): Session {
   if (!s) {
     s = {
       proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true,
-      unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false
+      unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false, limitHit: null, cum: sumModels({})
     }
     sessions.set(id, s)
   }
@@ -127,6 +133,7 @@ function ensureProcess(id: string): Session {
   })
   s.proc = proc
   s.inTurn = false
+  s.cum = sumModels({})
   saveRun(id, s)
   s.buf = ''
   s.stderr = ''
@@ -263,6 +270,7 @@ export function toolkitInstalled(projectIds: string[]): void {
 }
 
 export function sendMessage(id: string, text: string, opts: { silent?: boolean; app?: boolean; retried?: boolean } = {}): void {
+  clearWait(id, true) // the human (or the app) goes on now: if the limit still holds, the turn says so again
   if (!toolkitReady() && !sessions.get(id)?.proc) {
     if (!opts.silent) record(id, { type: 'user', text })
     const q = [...waiting(id), text]
@@ -290,6 +298,10 @@ export function interrupt(id: string): void {
  * close its input, give it 5 s, then stop it and everything it started (Bash commands such as
  * a render.py it is running). Resolves when all of it is gone. */
 export async function stop(id: string, graceMs = 5000, quitting = false): Promise<void> {
+  if (!quitting && waits.has(id)) {
+    clearWait(id, true)
+    record(id, { type: 'app', text: 'Đã tắt agent: không tự làm tiếp khi hạn mức được đặt lại.' })
+  }
   if (waiting(id).length) {
     rmSync(waitFile(id), { force: true })
     const dir = projectDir(id)
@@ -321,7 +333,7 @@ export function stopAll(): Promise<void> {
 // .vidcc/agent_run.json: whether a turn was running and which of the human's messages no turn
 // had picked up yet, kept current while the agent runs. Quitting leaves it as it was; a crash
 // leaves it as it was by itself. At the next start such a project resumes on its own.
-interface RunFile { inTurn: boolean; queued: string[]; pid?: number; sessionId?: string; at?: number }
+interface RunFile { inTurn: boolean; queued: string[]; pid?: number; sessionId?: string; at?: number; limit?: LimitWait | null }
 const runFile = (id: string) => join(projectDir(id), '.vidcc', 'agent_run.json')
 
 function saveRun(id: string, s: Session): void {
@@ -329,7 +341,7 @@ function saveRun(id: string, s: Session): void {
   try {
     writeJson(runFile(id), {
       inTurn: s.inTurn, queued: s.unconfirmed.filter((m) => !m.app).map((m) => m.text),
-      pid: s.proc?.pid, sessionId: s.sessionId, at: Date.now()
+      pid: s.proc?.pid, sessionId: s.sessionId, at: Date.now(), limit: limitWaitOf(id)
     } satisfies RunFile)
   } catch { /* project folder gone */ }
 }
@@ -353,15 +365,24 @@ export async function resumeInterrupted(ids: string[]): Promise<string[]> {
     if (!r || sessions.get(id)?.proc) continue
     const orphan = await stopOrphan(r).catch(() => false)
     const queued = (r.queued ?? []).filter((t) => typeof t === 'string' && t.trim())
-    if (!r.inTurn && !queued.length) continue
-    writeJson(runFile(id), { ...r, inTurn: false, queued: [] }) // taken: sendMessage records what it sends
+    const limit = r.limit?.until ? r.limit : null
+    if (!r.inTurn && !queued.length && !limit) continue
     settleStages(id)
+    if (limit && !queued.length && limit.until > Date.now()) { // still waiting for the plan's limit (0.3)
+      waitForLimit(id, limit)
+      record(id, { type: 'app', text: `Agent đang chờ hạn mức gói Claude được đặt lại; tự làm tiếp lúc ${when(limit.until)}.` })
+      continue
+    }
+    writeJson(runFile(id), { ...r, inTurn: false, queued: [], limit: null }) // taken: sendMessage records what it sends
+    if (limit) addLimitWait(projectDir(id), Date.now() - limit.since)
     const started = !!readJson<{ started?: boolean }>(join(projectDir(id), '.vidcc', 'session.json'), {}).started
     record(id, {
       type: 'app',
-      text: `App đã đóng khi agent đang làm dở${orphan ? ' (đã dừng phiên Claude Code cũ còn chạy sót)' : ''}. Đang mở lại phiên để agent làm tiếp từ chỗ dừng.`
+      text: !r.inTurn && limit
+        ? 'Hạn mức gói Claude đã được đặt lại trong lúc app đóng. Đang mở lại phiên để agent làm tiếp.'
+        : `App đã đóng khi agent đang làm dở${orphan ? ' (đã dừng phiên Claude Code cũ còn chạy sót)' : ''}. Đang mở lại phiên để agent làm tiếp từ chỗ dừng.`
     })
-    if (started) sendMessage(id, resumePrompt(queued), { silent: true })
+    if (started) sendMessage(id, !r.inTurn && limit ? limitResumePrompt(queued) : resumePrompt(queued), { silent: true })
     else for (const t of queued) sendMessage(id, t, { silent: true }) // no turn ever started: send what was asked
     resumed.push(id)
   }
@@ -375,6 +396,97 @@ export function resumePrompt(queued: string[]): string {
     'Làm tiếp từ chỗ dừng: đọc lại .vidcc/state.json (công đoạn "interrupted" là bị ngắt giữa chừng) và các file trong work/, output/ để biết đã xong tới đâu,',
     'rồi chạy lại bước đang dở. render.py, assemble.py và fetch_assets.py tự bỏ qua phần đã xong và tự dọn file dở dang. Không làm lại phần đã xong.',
     ...(queued.length ? ['', 'Tin nhắn người dùng gửi trước khi app đóng mà bạn chưa nhận được:', ...queued] : [])
+  ].join('\n')
+}
+
+// ------------------------------------------------------------------ the plan's usage limit (0.3)
+// A turn refused by the Claude plan's usage limit is not an error: the agent waits until the
+// limit resets (the time comes with the rate_limit_event), then resumes by itself. The wait is
+// kept in agent_run.json "limit", so it survives quitting the app. A message ends it early.
+const waits = new Map<string, { timer: ReturnType<typeof setTimeout> | null; w: LimitWait }>()
+const RETRY_WITHOUT_RESET_MS = 15 * 60_000
+/** Claude Code's own words when the plan refuses a turn (the rate_limit_event is the main signal). */
+const LIMIT_TEXT = /usage limit reached|hit your (?:\w+ )?limit|out of (?:extra )?usage|limit will reset|claude ai usage limit/i
+
+export function limitWaitOf(id: string): LimitWait | null {
+  return waits.get(id)?.w ?? null
+}
+
+function when(t: number): string {
+  const d = new Date(t)
+  const sameDay = d.toDateString() === new Date().toDateString()
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (sameDay ? '' : ` ngày ${d.toLocaleDateString('vi-VN')}`)
+}
+
+const WINDOW_NAME: Record<string, string> = { five_hour: 'giới hạn 5 giờ', seven_day: 'giới hạn tuần', seven_day_opus: 'giới hạn tuần của Opus', seven_day_sonnet: 'giới hạn tuần của Sonnet' }
+
+/** Write the wait into agent_run.json (the session's own saveRun does it while one exists). */
+function persistLimit(id: string): void {
+  const s = sessions.get(id)
+  if (s?.quitting) return
+  if (s?.proc) return saveRun(id, s)
+  try {
+    const r = readJson<RunFile | null>(runFile(id), null) ?? { inTurn: false, queued: [] }
+    writeJson(runFile(id), { ...r, limit: limitWaitOf(id), at: Date.now() })
+  } catch { /* project folder gone */ }
+}
+
+function waitForLimit(id: string, w: LimitWait): void {
+  const old = waits.get(id)
+  if (old?.timer) clearTimeout(old.timer)
+  const entry: { timer: ReturnType<typeof setTimeout> | null; w: LimitWait } = { timer: null, w }
+  const arm = () => {
+    const left = Math.min(Math.max(0, w.until - Date.now()), 2 ** 31 - 1)
+    entry.timer = setTimeout(() => (Date.now() < w.until - 1000 ? arm() : resumeAfterLimit(id)), left)
+  }
+  arm()
+  waits.set(id, entry)
+  persistLimit(id)
+  push({ kind: 'agent-status', projectId: id, status: agentStatus(id) })
+}
+
+/** End the wait; `counted` adds the time waited to the project's usage. */
+function clearWait(id: string, counted: boolean): void {
+  const e = waits.get(id)
+  if (!e) return
+  if (e.timer) clearTimeout(e.timer)
+  waits.delete(id)
+  if (counted) { try { addLimitWait(projectDir(id), Date.now() - e.w.since) } catch { /* project folder gone */ } }
+  persistLimit(id)
+  push({ kind: 'agent-status', projectId: id, status: agentStatus(id) })
+}
+
+function resumeAfterLimit(id: string): void {
+  if (!waits.has(id)) return
+  clearWait(id, true)
+  record(id, { type: 'app', text: 'Hạn mức gói Claude đã được đặt lại: agent làm tiếp.' })
+  sendMessage(id, limitResumePrompt([]), { silent: true })
+}
+
+/** "Tiếp tục ngay": stop waiting (the human knows the limit is back, or switched plan). */
+export function resumeNow(id: string): void {
+  if (waits.has(id)) resumeAfterLimit(id)
+}
+
+function onLimit(id: string, s: Session, text: string): void {
+  const info = s.limitHit
+  const reset = resetTime(info, text)
+  const now = Date.now()
+  const until = reset && reset > now + 30_000 ? reset + 60_000 : now + RETRY_WITHOUT_RESET_MS
+  const type = info?.rateLimitType ?? Object.entries(info?.unifiedWindows ?? {}).find(([, w]) => w.status === 'rejected')?.[0]
+  record(id, {
+    type: 'system',
+    text: `Đã hết hạn mức gói Claude${type && WINDOW_NAME[type] ? ` (${WINDOW_NAME[type]})` : ''}. Đây không phải lỗi: agent tạm dừng và tự làm tiếp lúc ${when(until)}${reset ? '' : ' (chưa biết giờ đặt lại, sẽ thử lại)'}. Bạn vẫn có thể nhắn cho agent hoặc bấm “Tiếp tục ngay”.`
+  })
+  s.status = 'limited'
+  waitForLimit(id, { until, type, since: now })
+}
+
+export function limitResumePrompt(queued: string[]): string {
+  return [
+    'Hạn mức sử dụng gói Claude đã được đặt lại. Lượt trước của bạn dừng giữa chừng vì hết hạn mức.',
+    'Làm tiếp từ chỗ dừng: đọc lại .vidcc/state.json và các file trong work/, output/ để biết đã xong tới đâu, rồi chạy lại bước đang dở. Không làm lại phần đã xong.',
+    ...(queued.length ? ['', 'Tin nhắn người dùng gửi trong lúc chờ mà bạn chưa nhận được:', ...queued] : [])
   ].join('\n')
 }
 
@@ -460,17 +572,34 @@ function handleLine(id: string, s: Session, line: string) {
       if (m.subtype === 'init') {
         s.unconfirmed.shift() // a turn started: the oldest queued message reached Claude Code
         s.inTurn = true
+        s.limitHit = null
         saveRun(id, s)
         writeJson(join(projectDir(id), '.vidcc', 'session.json'), { sessionId: s.sessionId, started: true })
         setStatus(id, s, 'working')
         record(id, { type: 'system', text: `Phiên Claude Code sẵn sàng · ${m.model ?? ''}`, data: { session: m.session_id } })
       } else if (m.subtype === 'api_retry') {
-        record(id, { type: 'system', text: `API thử lại lần ${m.attempt}/${m.max_retries} (${m.error})` })
+        if (m.error_status === 429 || /rate.?limit/i.test(String(m.error ?? ''))) {
+          // Claude Code waits and retries by itself: a pause, not an error
+          const sec = Math.round(Number(m.retry_delay_ms ?? 0) / 1000)
+          record(id, { type: 'system', text: `Đang chờ hạn mức (429): Claude Code tự thử lại${sec ? ` sau ${sec} s` : ''} (lần ${m.attempt}/${m.max_retries}).` })
+          if (s.status === 'working') setStatus(id, s, 'limited')
+        } else {
+          record(id, { type: 'system', text: `API thử lại lần ${m.attempt}/${m.max_retries} (${m.error})` })
+        }
       } else if (m.subtype === 'permission_denied' || m.subtype === 'compact_boundary') {
         record(id, { type: 'system', text: `${m.subtype}: ${short(m, 300)}` })
       }
       break
+    case 'rate_limit_event': {
+      const info = m.rate_limit_info as RateInfo | undefined
+      if (info) {
+        noteLimits(info)
+        if (info.status === 'rejected') s.limitHit = info
+      }
+      break
+    }
     case 'assistant': {
+      if (s.status === 'limited' && !waits.has(id)) setStatus(id, s, 'working') // a 429 retry went through
       if (m.parent_tool_use_id) break // subagent internals: keep the feed readable
       for (const b of m.message?.content ?? []) {
         if (b.type === 'text' && b.text?.trim()) record(id, { type: 'assistant', text: b.text })
@@ -497,8 +626,20 @@ function handleLine(id: string, s: Session, line: string) {
       }
       s.unconfirmed = [] // the turn ended: everything queued before it was read
       s.inTurn = false
+      // usage (0.3): Claude Code reports totals per process; model_usage_since_last_result is this turn's share
+      const totals = m.modelUsage ? sumModels(m.modelUsage) : null
+      const turn = m.model_usage_since_last_result ? sumModels(m.model_usage_since_last_result) : totals ? diffUse(totals, s.cum) : sumModels({})
+      if (totals) s.cum = totals
+      try { addTurn(projectDir(id), Number(m.num_turns) || 0, Number(m.duration_ms) || 0, turn) } catch { /* project folder gone */ }
+      const text = String(m.result ?? '')
+      if (s.limitHit || m.api_error_status === 429 || (LIMIT_TEXT.test(text) && (m.is_error || text.length < 200))) {
+        onLimit(id, s, text)
+        s.limitHit = null
+        saveRun(id, s)
+        break
+      }
       saveRun(id, s)
-      const cost = typeof m.total_cost_usd === 'number' ? ` · ~$${m.total_cost_usd.toFixed(2)} (ước tính)` : ''
+      const cost = turn.costUsd ? ` · ~$${turn.costUsd.toFixed(2)} nếu tính theo giá API` : ''
       const dur = m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ''
       record(id, {
         type: 'result', isError: !!m.is_error,

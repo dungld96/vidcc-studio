@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AgentStatus, FeedEvent } from '@shared/types'
-import { api, errMsg } from '../lib'
+import type { AgentStatus, FeedEvent, ProjectSummary } from '@shared/types'
+import { api, errMsg, fmtWhen } from '../lib'
+import { PlanLimitsLine, ProjectUsage, useUsageOverview } from './Usage'
 
 const TOOL_ICON: Record<string, string> = { Bash: '⌘', Read: '👁', Write: '✎', Edit: '✎', WebFetch: '🌐', WebSearch: '🔎', TodoWrite: '☑', Glob: '⌕', Grep: '⌕' }
 
-export default function Activity(props: { id: string; feed: FeedEvent[]; status: AgentStatus; notesDelivered: number }) {
+export default function Activity(props: { id: string; feed: FeedEvent[]; status: AgentStatus; notesDelivered: number; summary: ProjectSummary }) {
+  const overview = useUsageOverview()
+  const wait = props.summary.limitWait
   const [text, setText] = useState('')
   const [showTools, setShowTools] = useState(true)
   const [err, setErr] = useState('')
@@ -33,15 +36,27 @@ export default function Activity(props: { id: string; feed: FeedEvent[]; status:
     <div className="activity">
       <div className="toolbar">
         <span className={`dot agent-${props.status}`} />
-        <span className="small">{working ? 'Agent đang làm việc…' : props.status === 'idle' ? 'Agent đang chờ bạn' : props.status === 'error' ? 'Agent gặp lỗi' : 'Agent chưa chạy'}</span>
+        <span className="small">{props.status === 'limited'
+          ? (wait ? `Hết hạn mức gói Claude: agent tự làm tiếp lúc ${fmtWhen(wait.until)}` : 'Đang chờ hạn mức: Claude Code tự thử lại')
+          : working ? 'Agent đang làm việc…' : props.status === 'idle' ? 'Agent đang chờ bạn' : props.status === 'error' ? 'Agent gặp lỗi' : 'Agent chưa chạy'}</span>
         <div className="grow" />
         <label className="check small"><input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> Hiện thao tác công cụ</label>
-        {props.status === 'stopped' || props.status === 'error'
+        {props.status === 'limited' && wait
+          ? <>
+              <button title="Hạn mức đã đặt lại sớm hơn (hoặc bạn đã đổi gói): làm tiếp ngay" onClick={() => api.agent.resumeNow(props.id)}>▶ Tiếp tục ngay</button>
+              <button className="ghost" onClick={() => api.agent.stop(props.id)}>Tắt agent</button>
+            </>
+          : props.status === 'stopped' || props.status === 'error'
           ? <button onClick={() => api.agent.start(props.id)}>▶ Chạy / tiếp tục</button>
           : <>
               <button disabled={!working} onClick={() => api.agent.interrupt(props.id)}>⏸ Dừng lượt này</button>
               <button className="ghost" onClick={() => api.agent.stop(props.id)}>Tắt agent</button>
             </>}
+      </div>
+      <div className="usage-box">
+        <ProjectUsage usage={props.summary.usage} videoMinutes={props.summary.videoMinutes} estimate={overview.estimate}
+          delivered={props.summary.state.stages.deliver?.status === 'done'} />
+        <PlanLimitsLine limits={overview.limits} />
       </div>
       <div className="feed" ref={box} onScroll={(e) => {
         const el = e.currentTarget

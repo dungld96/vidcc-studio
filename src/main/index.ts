@@ -22,6 +22,7 @@ import {
 import { push } from './bus'
 import { LockBusyError, liveLocks, lockInfo } from './locks'
 import { commandLine, descendants, killPids } from './proctree'
+import { estimate, getLimits } from './usage'
 import { getSettings, saveSettings } from './settings'
 
 protocol.registerSchemesAsPrivileged([
@@ -304,6 +305,8 @@ function registerIpc() {
   h('agent:send', (id: string, text: string) => agent.sendMessage(id, text))
   h('agent:interrupt', (id: string) => agent.interrupt(id))
   h('agent:stop', (id: string) => agent.stop(id))
+  h('agent:resumeNow', (id: string) => agent.resumeNow(id))
+  h('usage:overview', () => ({ limits: getLimits(), estimate: estimate(listProjects()) }))
 
   h('approvals:answer', (id: string, approvalId: string, answer: string, note: string) => {
     const a = answerApproval(id, approvalId, answer, note)
