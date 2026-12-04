@@ -1,7 +1,7 @@
 // Locates the external tools VidCC needs and prepares the Python toolkit venv.
 import { app } from 'electron'
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { CheckResult } from '@shared/types'
@@ -108,6 +108,23 @@ async function run(cmd: string, args: string[], timeout = 20000) {
   return pexec(r.cmd, r.shell ? args.map(quoteArg) : args, { timeout, windowsHide: true, shell: r.shell })
 }
 
+const MIN_PY = [3, 12]   // numpy 2.5 (toolkit/requirements.txt) has no wheels for older Pythons
+const PY_FIX = 'Cài Python 3.12 hoặc 3.13 từ python.org (tick "Add python.exe to PATH"), rồi đặt Python trong Cài đặt là "py -3.13" (hoặc đường dẫn python.exe) và bấm Kiểm tra lại.'
+
+function pyVersionOk(text: string): boolean {
+  const m = /Python (\d+)\.(\d+)/.exec(text)
+  return !!m && (Number(m[1]) > MIN_PY[0] || (Number(m[1]) === MIN_PY[0] && Number(m[2]) >= MIN_PY[1]))
+}
+
+/** name -> version from toolkit/requirements.txt (exact pins, H7). */
+export function pinnedVersions(): Record<string, string> {
+  const out: Record<string, string> = {}
+  try {
+    for (const m of readFileSync(join(toolkitDir(), 'requirements.txt'), 'utf-8').matchAll(/^([A-Za-z0-9_.-]+)==([^\s\\]+)/gm)) out[m[1].toLowerCase()] = m[2]
+  } catch { /* no toolkit */ }
+  return out
+}
+
 export async function runChecks(): Promise<CheckResult[]> {
   const s = getSettings()
   const out: CheckResult[] = []
@@ -129,16 +146,27 @@ export async function runChecks(): Promise<CheckResult[]> {
   try {
     const [py, pre] = pythonCommand(s.pythonPath)
     const { stdout, stderr } = await run(py, [...pre, '--version'])
-    out.push({ name: 'Python', ok: true, detail: (stdout || stderr).trim() })
+    const ver = (stdout || stderr).trim()
+    out.push(pyVersionOk(ver)
+      ? { name: 'Python', ok: true, detail: ver }
+      : { name: 'Python', ok: false, detail: `${ver}: cần Python ${MIN_PY.join('.')} trở lên`, fix: PY_FIX })
   } catch (e) {
-    out.push({ name: 'Python', ok: false, detail: String((e as Error).message).slice(0, 200), fix: 'Cài Python 3.11+ từ python.org (tick "Add to PATH"), hoặc chỉ đường dẫn python.exe trong Cài đặt.' })
+    out.push({ name: 'Python', ok: false, detail: String((e as Error).message).slice(0, 200), fix: PY_FIX })
   }
   if (existsSync(venvPython())) {
+    // the toolkit's libraries must be exactly the pinned ones (toolkit/requirements.txt)
+    const want = pinnedVersions()
     try {
-      await pexec(venvPython(), ['-c', 'import numpy, PIL, cv2'], { timeout: 30000, windowsHide: true })
-      out.push({ name: 'Bộ công cụ Python', ok: true, detail: venvDir() })
+      const { stdout } = await pexec(venvPython(), ['-c',
+        `import json, importlib.metadata as m, numpy, PIL, cv2; print(json.dumps({p: m.version(p) for p in ${JSON.stringify(Object.keys(want))}}))`],
+      { timeout: 30000, windowsHide: true })
+      const have = JSON.parse(stdout.trim().split('\n').pop() || '{}') as Record<string, string>
+      const off = Object.entries(want).filter(([p, v]) => have[p] !== v).map(([p, v]) => `${p} ${have[p] ?? 'thiếu'} (cần ${v})`)
+      out.push(off.length
+        ? { name: 'Bộ công cụ Python', ok: false, detail: `Cần cập nhật: ${off.join(', ')}`, fix: 'Bấm "Cài bộ công cụ Python" để cài đúng phiên bản đã kiểm.' }
+        : { name: 'Bộ công cụ Python', ok: true, detail: `${venvDir()} · ${Object.entries(have).map(([p, v]) => `${p} ${v}`).join(', ')}` })
     } catch {
-      out.push({ name: 'Bộ công cụ Python', ok: false, detail: 'Thiếu thư viện', fix: 'Bấm "Cài bộ công cụ".' })
+      out.push({ name: 'Bộ công cụ Python', ok: false, detail: 'Thiếu thư viện', fix: 'Bấm "Cài bộ công cụ Python".' })
     }
   } else {
     out.push({ name: 'Bộ công cụ Python', ok: false, detail: 'Chưa cài', fix: 'Bấm "Cài bộ công cụ" (tạo venv riêng và cài numpy, pillow, opencv).' })
@@ -160,13 +188,23 @@ export async function runChecks(): Promise<CheckResult[]> {
 export function setupToolkit(onLine: (l: string) => void): Promise<boolean> {
   const s = getSettings()
   const steps: [string, string[]][] = []
+  // A venv made with a Python older than the pins allow is rebuilt with the chosen Python.
+  if (existsSync(venvPython())) {
+    let ver = ''
+    try { ver = execFileSync(venvPython(), ['--version'], { encoding: 'utf-8', windowsHide: true }) } catch { /* broken venv */ }
+    if (!pyVersionOk(ver)) {
+      onLine(`Môi trường cũ dùng ${ver.trim() || 'Python không chạy được'}; tạo lại với Python ${MIN_PY.join('.')}+.`)
+      rmSync(venvDir(), { recursive: true, force: true })
+    }
+  }
   if (!existsSync(venvPython())) {
     // pythonPath may be "py", "py -3.13", "python" or a full path to python.exe
     const [base, pre] = pythonCommand(s.pythonPath)
     steps.push([base, [...pre, '-m', 'venv', venvDir()]])
   }
-  steps.push([venvPython(), ['-m', 'pip', 'install', '--upgrade', 'pip']])
-  steps.push([venvPython(), ['-m', 'pip', 'install', '-r', join(toolkitDir(), 'requirements.txt')]])
+  // exact versions, every file checked against its sha256, wheels only (no compiling on the user's machine)
+  steps.push([venvPython(), ['-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '--only-binary', ':all:',
+    '-r', join(toolkitDir(), 'requirements.txt')]])
   return steps.reduce<Promise<boolean>>(async (prev, [cmd, args], i) => {
     if (!(await prev)) return false
     if (i > 0 && !existsSync(venvPython())) {
@@ -182,7 +220,7 @@ export function setupToolkit(onLine: (l: string) => void): Promise<boolean> {
       p.on('error', (e) => { onLine(String(e)); resolve(false) })
       p.on('close', (code) => {
         if (code !== 0 && args.includes('-r')) {
-          onLine('Cài thư viện thất bại. Nếu log báo thiếu bản dựng sẵn (wheel) cho phiên bản Python này, hãy cài Python 3.12 hoặc 3.13 và chọn nó trong Cài đặt (ví dụ: py -3.13).')
+          onLine('Cài thư viện thất bại. Nếu log báo không có bản dựng sẵn (no matching distribution / wheel) thì Python của bạn chưa được hỗ trợ: cài Python 3.12 hoặc 3.13 và chọn nó trong Cài đặt (ví dụ: py -3.13). Nếu log báo mã băm không khớp (hashes do not match), gói tải về đã bị thay đổi: đừng cài tiếp, kiểm tra mạng/proxy.')
         }
         resolve(code === 0)
       })

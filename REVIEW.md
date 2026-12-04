@@ -199,6 +199,10 @@ bằng trình mặc định, nên `.bat`, `.cmd`, `.exe`, `.lnk`, `.hta`, `.html
 `showItemInFolder`. Tương tự, `setWindowOpenHandler` (`index.ts:78`) nên chỉ `openExternal` với `https?:`.
 
 ### H7. `requirements.txt` không ghim phiên bản
+> **Đã sửa.** `toolkit/requirements.txt` ghim `numpy==2.5.5`, `pillow==13.0.0`, `opencv-python-headless==5.1.0.95` (bộ đã
+> chạy toàn chuỗi trong phiên sửa lỗi) kèm sha256 mọi file trên PyPI, sinh bằng `scripts/pin_requirements.py`. Cài bằng
+> `--require-hashes --only-binary :all:` (gói bị sửa bị từ chối: đã thử), bỏ bước nâng pip không ghim. Python tối thiểu
+> 3.12 (numpy 2.5); venv cũ < 3.12 được tạo lại. Kiểm tra máy so phiên bản đã cài với bản ghim và báo "cần cập nhật".
 `toolkit/requirements.txt` dùng `>=` cho numpy, pillow, opencv, trái quy tắc "exact version pins". Hai máy cài
 cách nhau vài tháng sẽ có numpy/OpenCV khác nhau (OpenCV DNN + ONNX nhạy với phiên bản; numpy 2 đổi ABI), và
 render/enhance có thể ra khác hoặc hỏng. **Sửa:** ghim chính xác (`numpy==…`, `pillow==…`,

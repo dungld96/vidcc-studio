@@ -22,11 +22,11 @@
 
 1. **Claude Code**: cài theo hướng dẫn chính thức, mở terminal chạy `claude` một lần để **đăng nhập bằng tài khoản Pro/Max**.
 2. **Git for Windows** (<https://git-scm.com>): Claude Code trên Windows cần Git Bash.
-3. **Python 3.11+** (<https://python.org>), nhớ tick *Add python.exe to PATH*.
+3. **Python 3.12 hoặc 3.13** (<https://python.org>), nhớ tick *Add python.exe to PATH*. Bộ công cụ cài đúng các phiên bản đã kiểm (numpy, pillow, opencv ghim trong `toolkit/requirements.txt`, có kiểm mã băm).
 4. Cài **VidCC Studio**:
    - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts), hoặc
    - tự build (mục bên dưới).
-5. Mở app → **Cài đặt** → bấm **Kiểm tra lại** → **Cài bộ công cụ Python**. App tạo một môi trường Python riêng và cài numpy, pillow, opencv.
+5. Mở app → **Cài đặt** → bấm **Kiểm tra lại** → **Cài bộ công cụ Python**. App tạo một môi trường Python riêng và cài numpy, pillow, opencv đúng phiên bản. Sau khi cập nhật app, nếu mục Kiểm tra máy báo *Bộ công cụ cần cập nhật* thì bấm cài lại.
 6. (Tuỳ chọn) **Google Drive**: xem mục bên dưới.
 
 ### Tự build

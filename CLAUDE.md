@@ -42,7 +42,9 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   enters only through `make.py --background` (text and brand are always ours).
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
-- Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing.
+- Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing. Python pins live in
+  `scripts/pin_requirements.py` (regenerates `toolkit/requirements.txt` with hashes); changing one means re-testing
+  the toolkit chain and bumping render.py's segment-hash `"v"`.
 - Tick the matching checklist item in `docs/ROADMAP.md` in the same change.
 
 ## Technical details
