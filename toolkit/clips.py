@@ -9,7 +9,7 @@ specs.json — written by the agent after looking at film contact sheets:
      "key": "clip_portsmouth", "title": "Envoys board the launch (Edison, 1905)", "sepia": true} ]
 
 Films are cached in work/clips/src/. Each clip is pillarboxed onto a blurred
-background, optionally sepia-toned, 25 fps, no audio, and registered in the asset
+background, optionally sepia-toned, at the render fps (render.json, 25), no audio, and registered in the asset
 library (kind "clip", status approved).
 """
 import argparse
@@ -56,6 +56,7 @@ def main():
         hold_lock(p, "manifest")
     mpath = p.assets / "manifest.json"
     man = read_json(mpath, {"assets": []})
+    fps = int((read_json(p.work / "render.json", {}) or {}).get("fps", 25))
     by_id = {x["id"]: x for x in man["assets"]}
 
     if a.cmd == "contact":
@@ -83,7 +84,7 @@ def main():
         src = film_path(p, film)
         out = p.clips / f"{sp['id']}.mp4"
         tone = "," + SEPIA if sp.get("sepia", True) else ""
-        fc = ("[0:v]fps=25,split[a][b];"
+        fc = (f"[0:v]fps={fps},split[a][b];"
               "[a]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,boxblur=30:3,eq=brightness=-0.25[bg];"
               f"[b]scale=-2:1080,eq=contrast=1.08{tone}[fg];[bg][fg]overlay=(W-w)/2:0,vignette=PI/5,format=yuv420p")
         subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-ss", str(sp["start"]), "-t", str(sp.get("dur", 16)),

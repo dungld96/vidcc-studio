@@ -113,7 +113,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    (distinct assets, max reuse ≤ 4). Spot-check with `render.py . --still <t> ...`
    and Read the stills (title card, a portrait, a map, a clip, subtitle wrapping).
 6. **render** — `render.py .` (resumable; re-running skips unchanged segments).
-   A 45-minute video takes ~25 min on 4 cores. Run it in the background when
+   A 45-minute video takes ~25 min on 4 cores. Clips play at their own speed and keep their
+   aspect (blurred sides); a `WARNING: shot … holds its last frame` means a clip is shorter than
+   its shot: split the shot or pick a longer clip. Run it in the background when
    your Bash tool supports that, and check progress periodically.
    `render.py . --check` tells in seconds which segments are stale against the
    current plan, without rendering.

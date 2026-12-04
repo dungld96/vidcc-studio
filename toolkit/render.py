@@ -188,30 +188,65 @@ def get_canvas(i):
     return cache[i]
 
 
+def fit_frame(fr):
+    """A clip frame on the 1920x1080 canvas without distorting it (M4): 16:9 is scaled, anything
+    else sits on a blurred, darkened copy of itself, like the clips cut by clips.py."""
+    import cv2
+    import numpy as np
+    h, w = fr.shape[:2]
+    if abs(w / h - W / H) < 0.01:
+        return cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA) if (w, h) != (W, H) else fr
+    k = max(W / w, H / h)                       # background: cover, blurred at 1/10 size (cheap)
+    small = cv2.resize(fr, (max(1, round(w * k / 10)), max(1, round(h * k / 10))), interpolation=cv2.INTER_AREA)
+    sy, sx = (small.shape[0] - H // 10) // 2, (small.shape[1] - W // 10) // 2
+    small = cv2.GaussianBlur(small[sy:sy + H // 10, sx:sx + W // 10], (0, 0), 3)
+    out = (cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR).astype(np.float32) * 0.75).astype(np.uint8)
+    k = min(W / w, H / h)                       # foreground: contain
+    fw, fh = round(w * k), round(h * k)
+    x, y = (W - fw) // 2, (H - fh) // 2
+    out[y:y + fh, x:x + fw] = cv2.resize(fr, (fw, fh), interpolation=cv2.INTER_AREA)
+    return out
+
+
 def clip_frame(i, t):
+    """The clip frame showing at time t of the shot, by the clip's own timestamps (M4): a 30 fps
+    phone video or a 16 fps film plays at its real speed whatever the render fps. Past its end
+    the last frame is held (main() warns about clips shorter than their shot)."""
     import cv2
     import numpy as np
     rd = G["readers"]
     st = rd.get(i)
-    want = int(t * G["cfg"]["fps"])
-    if st is None or want < st["pos"]:
+    want_ms = t * 1000 + 0.5                    # a frame stamped exactly at t belongs to t
+    if st is None or want_ms < st["shown_ms"]:
         if st:
             st["cap"].release()
-        st = {"cap": cv2.VideoCapture(str(G["p"].abs(G["shots"][i]["file"]))), "pos": 0,
-              "last": np.zeros((H, W, 3), np.uint8)}
+        st = {"cap": cv2.VideoCapture(str(G["p"].abs(G["shots"][i]["file"]))), "shown_ms": -1.0,
+              "next": None, "next_ms": None, "done": False, "last": np.zeros((H, W, 3), np.uint8)}
         rd[i] = st
         for k in [k for k in rd if k < i - 1]:
             rd[k]["cap"].release()
             del rd[k]
-    while st["pos"] <= want:
-        ok, fr = st["cap"].read()
-        st["pos"] += 1
-        if not ok:
+    while not st["done"]:
+        if st["next"] is None:                  # look one frame ahead
+            ok, fr = st["cap"].read()
+            if not ok:
+                st["done"] = True
+                break
+            st["next"], st["next_ms"] = fr, st["cap"].get(cv2.CAP_PROP_POS_MSEC)
+        if st["next_ms"] > want_ms:
             break
-        if fr.shape[1] != W or fr.shape[0] != H:
-            fr = cv2.resize(fr, (W, H))
-        st["last"] = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
+        st["last"] = cv2.cvtColor(fit_frame(st["next"]), cv2.COLOR_BGR2RGB)
+        st["shown_ms"] = st["next_ms"]
+        st["next"] = None
     return st["last"].copy()
+
+
+def clip_seconds(path) -> float:
+    import cv2
+    cap = cv2.VideoCapture(str(path))
+    n, fps = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS)
+    cap.release()
+    return n / fps if fps > 0 else 0.0
 
 
 # --------------------------------------------------------------------------- text layers
@@ -423,7 +458,8 @@ def seg_hash(p, plan, cues, cfg, a, b, swap):
         if f and p.abs(f).exists():
             files.append((f, file_fingerprint(p.abs(f))))
     sub = [c for c in cues if c["e"] > a and c["s"] < b]
-    blob = json.dumps({"v": 4, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
+    extra = {"clips": 2} if any(s["kind"] == "clip" for s in used) else {}   # M4: clips read by timestamp
+    blob = json.dumps({**extra, "v": 4, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
                        "title": [plan.get("title"), plan.get("subtitle")], "dur": plan["duration"]},
                       sort_keys=True, ensure_ascii=False)
     return hashlib.sha1(blob.encode()).hexdigest()
@@ -504,6 +540,12 @@ def main():
     # One render/assemble at a time per project (app or agent); --check and --still only read.
     hold_lock(p, "render", wait=0)
     plan, cfg = G["plan"], G["cfg"]
+    for sh in plan["shots"]:   # M4: a clip shorter than its shot holds its last frame; say so
+        if sh["kind"] == "clip" and sh.get("file") and p.abs(sh["file"]).exists():
+            have, need = clip_seconds(p.abs(sh["file"])), sh["e"] - sh["s"]
+            if have + 0.05 < need:
+                print(f"WARNING: shot {sh['id']} at {sh['s']:.1f} s: {sh['file']} has {have:.1f} s for a {need:.1f} s shot; "
+                      f"its last frame is held for {need - have:.1f} s (split the shot or use a longer clip)", flush=True)
     segs = segments(plan, G["duration"])
     jobs, keep = [], 0
     only = {int(x) for x in a.only.split(",") if x.strip()}
