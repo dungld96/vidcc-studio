@@ -190,3 +190,5 @@ select.unset { border-color: #6a5420; color: var(--muted); }
 .orphans .row { margin-top: 6px; gap: 8px; } .orphans img.mini { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; }
 
 button.unsafe { border-color: #6a5420; color: var(--warn); }
+
+.ev.note { padding: 2px 10px; font-size: 12px; }

@@ -219,6 +219,10 @@ byte (tiếng Nhật/Việt trong thông báo) bị cắt đôi thành `�`. `s
 **Sửa:** `p.stdout.setEncoding('utf8')` và đệm dòng như `agent.ts` đã làm.
 
 ### H9. `[APP]` notify tốn một lượt agent mỗi lần
+> **Đã sửa.** `notifyAgent` không gửi tin nữa: ghi `.vidcc/app_notes.jsonl`; hook `toolkit/notes.py` (UserPromptSubmit +
+> PostToolUse) chèn ghi chú chưa giao vào ngữ cảnh lượt đang chạy dưới dạng `additionalContext`. Kiểm với Claude Code thật:
+> 3 ghi chú (một thêm giữa lượt) đến đủ trong 1 lượt hội thoại. Agent nghỉ thì ghi chú chờ, không mất; phiên mới (H2)
+> nhận 10 ghi chú gần nhất. Feed hiện "📝 Ghi cho agent … · chờ agent / đã giao".
 `notifyAgent` (`agent.ts:176-179`) gửi một tin nhắn user thật. Mỗi lần người dùng render, ghép, chọn thumbnail
 từ app là agent chạy thêm một lượt (tốn hạn mức Pro/Max, và nếu agent đang làm thì chen vào giữa). Khi agent
 không chạy thì thông báo bị bỏ hẳn, nên lúc resume agent không biết người dùng đã đổi gì.

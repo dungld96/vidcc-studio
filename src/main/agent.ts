@@ -205,6 +205,7 @@ export function recoveryPrompt(id: string, waiting: string[]): string {
     'Yêu cầu ban đầu:',
     meta.brief || '(không có mô tả thêm)',
     ...(recent.length ? ['', 'Hội thoại gần đây (trích, cũ → mới):', ...recent] : []),
+    ...(recentNotes(id).length ? ['', 'Những việc người dùng làm trong app gần đây:', ...recentNotes(id)] : []),
     '',
     waiting.length ? 'Tin nhắn mới nhất của tôi:' : 'Tiếp tục công việc từ chỗ đã dừng.',
     ...waiting,
@@ -269,10 +270,25 @@ export function busyAgents(): string[] {
   return [...sessions.entries()].filter(([, s]) => s.proc && (s.status === 'working' || s.status === 'starting')).map(([id]) => id)
 }
 
-/** Tell a running agent about something the app did (no-op if it isn't running). */
+/** Tell the agent about something the human did in the app (H9). Not a message: a note in
+ * .vidcc/app_notes.jsonl that toolkit/notes.py hands to Claude Code at the agent's next prompt or
+ * tool result, so it costs no turn, never interrupts, and waits while the agent is stopped. */
 export function notifyAgent(id: string, text: string): void {
-  const s = sessions.get(id)
-  if (s?.proc) sendMessage(id, `[APP] ${text}`, { silent: true, app: true })
+  const file = join(projectDir(id), '.vidcc', 'app_notes.jsonl')
+  let n = 0
+  try { n = readFileSync(file, 'utf-8').split('\n').filter(Boolean).length } catch { /* first note */ }
+  appendFileSync(file, JSON.stringify({ t: Date.now(), text }) + '\n', 'utf-8')
+  record(id, { type: 'app', text: `Ghi cho agent: ${text}`, data: { note: n } })
+}
+
+/** The last notes, for a brief that starts a new session (H2). */
+function recentNotes(id: string, max = 10): string[] {
+  try {
+    return readFileSync(join(projectDir(id), '.vidcc', 'app_notes.jsonl'), 'utf-8').split('\n').filter(Boolean).slice(-max)
+      .map((l) => { const n = JSON.parse(l) as { t: number; text: string }; return `- ${new Date(n.t).toLocaleString('vi-VN')}: ${n.text}` })
+  } catch {
+    return []
+  }
 }
 
 export function kickoffPrompt(id: string): string {

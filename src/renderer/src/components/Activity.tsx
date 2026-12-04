@@ -4,7 +4,7 @@ import { api, errMsg } from '../lib'
 
 const TOOL_ICON: Record<string, string> = { Bash: '⌘', Read: '👁', Write: '✎', Edit: '✎', WebFetch: '🌐', WebSearch: '🔎', TodoWrite: '☑', Glob: '⌕', Grep: '⌕' }
 
-export default function Activity(props: { id: string; feed: FeedEvent[]; status: AgentStatus }) {
+export default function Activity(props: { id: string; feed: FeedEvent[]; status: AgentStatus; notesDelivered: number }) {
   const [text, setText] = useState('')
   const [showTools, setShowTools] = useState(true)
   const [err, setErr] = useState('')
@@ -64,6 +64,14 @@ export default function Activity(props: { id: string; feed: FeedEvent[]; status:
                 <pre>{e.text}</pre>
                 {r && <pre className="result">{r.text || '(không có output)'}</pre>}
               </details>
+            )
+          }
+          if (e.type === 'app' && typeof e.data?.note === 'number') {
+            const got = (e.data.note as number) < props.notesDelivered
+            return (
+              <div key={i} className="ev note small muted" title="Agent nhận ghi chú này ở bước kế tiếp của nó (không tốn thêm lượt, không ngắt agent)">
+                📝 {e.text} · <span className={got ? 'ok' : 'warn-text'}>{got ? 'đã giao' : 'chờ agent'}</span>
+              </div>
             )
           }
           return (

@@ -300,6 +300,7 @@ export interface ProjectSnapshot {
   jobs: JobInfo[]
   segments: SegmentInfo[]
   segmentsChecking: boolean          // render.py --check is recomputing status.json
+  notesDelivered: number             // how many of .vidcc/app_notes.jsonl the agent has received
   audio: AudioConfig                 // work/audio.json with defaults (the agent may change it too)
   locks: Record<string, LockInfo>   // live locks only
 }

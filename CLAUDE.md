@@ -55,7 +55,10 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   after the first `system/init`; `system/init` repeats every turn. A resume that finds no conversation
   (`startup_failure_reason: resume_target_not_found`: folder moved, cleaned up, other machine) starts a new
   session briefed from the project files, the brief and the recent chat (`recoveryPrompt` in `agent.ts`).
-  A human message no turn picked up is re-sent once if Claude Code dies first; `[APP]` notes are not.
+  A human message no turn picked up is re-sent once if Claude Code dies first.
+- What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
+  the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
+  no extra turn, no interruption, nothing lost while the agent is stopped.
 - User messages are `{"type":"user","message":{"role":"user","content":…},"parent_tool_use_id":null,"session_id":…}`;
   interrupt is a `control_request` with `subtype: "interrupt"`.
 - Project files reach the renderer through the `vidcc://p/<projectId>/<path>` protocol (Range-capable).

@@ -47,6 +47,13 @@ export function agentSettingsFile(): string {
   const [py, pre] = pythonCommand(toolkitPython())   // "py -3.13" before the toolkit venv exists
   settings.hooks.PreToolUse[0].hooks[0].command = py
   settings.hooks.PreToolUse[0].hooks[0].args.unshift(...pre)
+  // H9: what the human did in the app reaches the agent as context of the turn in progress
+  // (next prompt or next tool result), never as an extra turn. See toolkit/notes.py.
+  const notes = { type: 'command', command: py, args: [...pre, join(toolkitDir(), 'notes.py')], timeout: 10 }
+  Object.assign(settings.hooks, {
+    UserPromptSubmit: [{ hooks: [notes] }],
+    PostToolUse: [{ matcher: '*', hooks: [notes] }]
+  })
   const file = join(userData, 'agent-settings.json')
   writeFileSync(file, JSON.stringify(settings, null, 1), 'utf-8')
   return file

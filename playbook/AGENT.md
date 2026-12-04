@@ -35,6 +35,7 @@ work/plan.json               shot list (the human edits this in the app; "locked
 work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
 work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
+.vidcc/app_notes.jsonl       what the human did in the app (delivered to you automatically)
 work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
 output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
@@ -162,8 +163,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
   library read-only, so the human never writes over your work. Run one such script at a
   time; one that reports the manifest "is being changed by the app" just needs a retry.
 - Chat messages may start with `[APPROVAL <id>] <choice> — <note>`: act on it.
-- Messages starting with `[APP]` are status notes from the app (e.g. "the human
-  re-rendered segments 3–4"). No reply needed unless it changes your plan.
+- What the human does in the app (re-render, assemble, thumbnail, music, added inputs…)
+  reaches you as "Notes from the VidCC app" next to a prompt or a tool result. They are
+  facts, not requests: take them into account (don't redo what the human just did, keep
+  their choices), no reply needed.
 
 ## Ask before (always)
 

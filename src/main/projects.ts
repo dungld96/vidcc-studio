@@ -156,6 +156,7 @@ export function snapshot(id: string): ProjectSnapshot {
     jobs: jobsFor(id),
     segments,
     segmentsChecking: isChecking(id),
+    notesDelivered: (() => { try { return Number(readFileSync(join(dir, '.vidcc', 'app_notes.delivered'), 'utf-8').trim()) || 0 } catch { return 0 } })(),
     audio: readAudioConfig(id),
     locks: liveLocks(dir)
   }
@@ -322,6 +323,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('.vidcc/state')) return 'state'
   if (r.startsWith('.vidcc/approvals')) return 'approvals'
   if (r.startsWith('.vidcc/locks')) return 'locks'
+  if (r.startsWith('.vidcc/app_notes')) return 'notes'
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
   if (r === 'work/render.json') return 'render-config'
