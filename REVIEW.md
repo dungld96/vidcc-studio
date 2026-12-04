@@ -149,6 +149,11 @@ lại, nên người dùng sẽ di chuyển).
 ("đọc `.vidcc/state.json`, `work/*` rồi tiếp tục"), ghi `session.json` mới và báo trong feed.
 
 ### H3. Tiến trình con mồ côi khi huỷ job hoặc thoát app
+> **Đã sửa.** Xác nhận trên Linux: "Huỷ" để lại worker render và ffmpeg chạy tới hết (render vẫn hoàn thành), khoá
+> `render` bị coi là chết trong lúc chúng còn ghi. Giờ job và Claude Code chạy trong nhóm tiến trình riêng
+> (`src/main/proctree.ts`); "Huỷ" giết cả cây (Windows `taskkill /T /F`) và dọn file `.part`. "Tắt agent": ngắt lượt,
+> đóng stdin, chờ 5 s, rồi dừng cả các lệnh Bash agent đang chạy (danh sách con lấy trước khi dừng). Đóng app khi còn
+> việc: hộp thoại liệt kê việc đang chạy; Thoát thì dừng sạch rồi mới thoát. Khoá coi tiến trình zombie là đã chết.
 - `cancelJobs` gọi `p.kill()` (`src/main/jobs.ts:88`); trên Windows chỉ giết `python.exe` cha, các worker
   `multiprocessing` và `ffmpeg` vẫn chạy và tiếp tục ghi file.
 - `before-quit` (`src/main/index.ts:294`) chỉ `stdin.end()` cho agent; `setTimeout` kill 5 s trong `stop()` không
