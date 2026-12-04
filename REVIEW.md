@@ -137,6 +137,9 @@ có `--permission-prompts`" (`agent.ts:127-132`) dễ kích hoạt việc này.
 **Sửa:** `proc.stdin.on('error', …)` ghi vào feed; kiểm tra `proc.exitCode === null` trước khi ghi.
 
 ### H2. Phiên không resume được thì kẹt vĩnh viễn
+> **Đã sửa.** Nhận diện `startup_failure_reason: "resume_target_not_found"` (đúng như Claude Code 2.1 trả về) hoặc stderr
+> "No conversation found": app tự mở phiên mới, ghi `session.json` mới, báo trong feed, và gửi cho agent bối cảnh khôi
+> phục (đọc state/approvals/work, giữ lựa chọn của người dùng, yêu cầu ban đầu, ~20 tin gần nhất) cùng tin đang chờ.
 `agent.ts:96`: nếu `.vidcc/session.json` có `started: true` thì luôn `--resume <id>`. Claude Code lưu phiên theo
 đường dẫn cwd trong `~/.claude/projects/` và tự dọn phiên cũ (mặc định 30 ngày). Di chuyển thư mục dự án, đổi
 `projectsRoot`, đổi máy, hay mở lại dự án sau một tháng → `--resume` lỗi, trạng thái `error`, bấm "Chạy / tiếp tục"
