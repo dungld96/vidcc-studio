@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import font, project_from_argv, read_json, write_json  # noqa: E402
+from vidcc.common import font, hold_lock, project_from_argv, read_json, upsert_asset, write_json  # noqa: E402
 
 W, H = 2560, 1440
 SEA = (24, 32, 38)
@@ -145,6 +145,7 @@ def main():
     ap.add_argument("--spec", default="work/gen/maps.json")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    hold_lock(p, "manifest")
     specs = read_json(p.abs(a.spec))
     if not specs:
         sys.exit(f"no map spec at {a.spec}")
@@ -156,8 +157,7 @@ def main():
         draw(spec, polys, out)
         rel = p.rel(out)
         aid = hashlib.md5(rel.encode()).hexdigest()[:10]
-        man["assets"] = [x for x in man["assets"] if x["id"] != aid]
-        man["assets"].append({"id": aid, "uid": "local:" + rel, "keys": ["map:" + spec["id"]], "source": "generated",
+        upsert_asset(man, {"id": aid, "uid": "local:" + rel, "keys": ["map:" + spec["id"]], "source": "generated",
                               "title": spec.get("title") or spec["id"], "kind": "image", "file": rel,
                               "status": "approved", "license": "Created for this project (Natural Earth data)",
                               "generated": True, "addedAt": time.time()})

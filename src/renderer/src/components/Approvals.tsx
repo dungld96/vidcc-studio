@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Approval } from '@shared/types'
-import { api, fileUrl } from '../lib'
+import { api, errMsg, fileUrl } from '../lib'
 
 export default function Approvals(props: { id: string; items: Approval[]; goAssets: () => void }) {
   const open = props.items.filter((a) => a.status === 'open')
@@ -22,6 +22,12 @@ export default function Approvals(props: { id: string; items: Approval[]; goAsse
 function ApprovalCard({ id, a, goAssets }: { id: string; a: Approval; goAssets: () => void }) {
   const [note, setNote] = useState('')
   const [sent, setSent] = useState(false)
+  const [err, setErr] = useState('')
+  const answer = async (o: string) => {
+    setSent(true)
+    setErr('')
+    try { await api.answerApproval(id, a.id, o, note) } catch (e) { setSent(false); setErr(errMsg(e)) }
+  }
   return (
     <div className="card approval">
       <div className="row"><span className="pill waiting">Cần bạn quyết định</span><strong className="grow">{a.title}</strong></div>
@@ -35,9 +41,10 @@ function ApprovalCard({ id, a, goAssets }: { id: string; a: Approval; goAssets: 
       )}
       {a.stage === 'review_assets' && <button className="ghost" onClick={goAssets}>Mở thư viện tư liệu để xem / loại ảnh →</button>}
       <textarea rows={2} placeholder="Ghi chú cho agent (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} />
+      {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
       <div className="row">
         {a.options.map((o, i) => (
-          <button key={o} className={i === 0 ? 'primary' : ''} disabled={sent} onClick={async () => { setSent(true); await api.answerApproval(id, a.id, o, note) }}>{o}</button>
+          <button key={o} className={i === 0 ? 'primary' : ''} disabled={sent} onClick={() => answer(o)}>{o}</button>
         ))}
       </div>
     </div>

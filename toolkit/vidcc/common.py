@@ -73,19 +73,35 @@ def die(msg: str, code: int = 2):
 
 # --------------------------------------------------------------------------- json io
 def read_json(path: Path, default=None):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return default
+    """Read JSON; a file caught mid-write (the app or another script replacing it)
+    is retried briefly before giving up."""
+    for i in range(10):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return default
+        except (ValueError, PermissionError):
+            if i == 9:
+                raise
+            time.sleep(0.1 * (i + 1))
 
 
 def write_json(path: Path, data) -> None:
+    """Atomic write: a private temp file, then replace (retried while Windows has the
+    target open for a moment, e.g. the app or an antivirus reading it)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    for i in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 # --------------------------------------------------------------------------- project locks
@@ -181,6 +197,24 @@ def project_lock(project: "Project", name: str, wait: float = 0.0):
                 path.unlink()
         except (OSError, ValueError):
             pass
+
+
+LOCK_WHAT = {"plan": "work/plan.json", "manifest": "work/assets/manifest.json",
+             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json"}
+
+
+def hold_lock(project: "Project", name: str, wait: float = 30.0) -> None:
+    """Hold a lock until this process exits. A script that edits a shared file takes it
+    for its whole run, so nobody else (the app included) writes that file meanwhile.
+    A crash leaves a stale lock, which everyone ignores."""
+    import atexit
+    cm = project_lock(project, name, wait)
+    try:
+        cm.__enter__()
+    except LockBusy as e:
+        who = "the app (the human is saving a change)" if e.info.get("owner") == "app" else "another toolkit run"
+        die(f"{LOCK_WHAT.get(name, name)} is being changed by {who}, pid {e.info.get('pid')}; wait a moment and retry")
+    atexit.register(cm.__exit__, None, None, None)
 
 
 # --------------------------------------------------------------------------- progress / state
@@ -322,6 +356,25 @@ def font(role: str, size: int):
 
 def is_cjk(text: str) -> bool:
     return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", text))
+
+
+# --------------------------------------------------------------------------- asset library
+HUMAN_KEYS = ("status", "reason", "status_by", "decidedAt")
+
+
+def decided_by_human(asset: dict) -> bool:
+    """The human approved/rejected this asset in the app: their decision wins, the toolkit
+    and the agent never change it (they can only report it)."""
+    return asset.get("status_by") == "human"
+
+
+def upsert_asset(manifest: dict, entry: dict) -> dict:
+    """Add or replace an asset by id, keeping a decision the human made on the old entry."""
+    old = next((x for x in manifest["assets"] if x["id"] == entry["id"]), None)
+    if old and decided_by_human(old):
+        entry.update({k: old[k] for k in HUMAN_KEYS if k in old})
+    manifest["assets"] = [x for x in manifest["assets"] if x["id"] != entry["id"]] + [entry]
+    return entry
 
 
 # --------------------------------------------------------------------------- audio

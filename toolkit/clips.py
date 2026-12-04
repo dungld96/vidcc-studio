@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import ffmpeg_bin, project_from_argv, read_json, write_json  # noqa: E402
+from vidcc.common import ffmpeg_bin, hold_lock, project_from_argv, read_json, upsert_asset, write_json  # noqa: E402
 from fetch_assets import UA  # noqa: E402
 
 SEPIA = "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131"
@@ -52,6 +52,8 @@ def main():
     ap.add_argument("--spec", default="work/clips/specs.json")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    if a.cmd == "cut":
+        hold_lock(p, "manifest")
     mpath = p.assets / "manifest.json"
     man = read_json(mpath, {"assets": []})
     by_id = {x["id"]: x for x in man["assets"]}
@@ -89,8 +91,7 @@ def main():
                         "-crf", "18", str(out)], check=True)
         rel = p.rel(out)
         aid = hashlib.md5(rel.encode()).hexdigest()[:10]
-        man["assets"] = [x for x in man["assets"] if x["id"] != aid]
-        man["assets"].append({"id": aid, "uid": "local:" + rel, "keys": [sp.get("key", "clip")], "source": film["source"],
+        upsert_asset(man, {"id": aid, "uid": "local:" + rel, "keys": [sp.get("key", "clip")], "source": film["source"],
                               "title": sp.get("title") or film["title"], "kind": "clip", "file": rel,
                               "page": film.get("page"), "license": film.get("license"), "film": film["id"],
                               "status": "approved", "addedAt": time.time()})

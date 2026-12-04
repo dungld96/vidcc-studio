@@ -37,7 +37,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import Project, emit, project_from_argv, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import Project, emit, hold_lock, project_from_argv, read_json, update_stage, write_json  # noqa: E402
 
 UA = "VidCC-Studio/0.1 (desktop documentary tool; non-commercial research)"
 BAD_TITLE = re.compile(
@@ -196,6 +196,7 @@ def main():
     ap.add_argument("--queries", default="work/research/queries.json")
     args = ap.parse_args()
     p = project_from_argv([sys.argv[0], args.project])
+    hold_lock(p, "manifest")  # for the whole run: the app shows the library read-only meanwhile
     queries = read_json(p.abs(args.queries))
     if not queries:
         print(f"no queries at {args.queries}", file=sys.stderr)

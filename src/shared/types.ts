@@ -71,6 +71,8 @@ export interface Asset {
   license?: string
   status: 'pending' | 'approved' | 'rejected'
   reason?: string
+  status_by?: 'human'                  // decided in the app: toolkit and agent never change it
+  decidedAt?: number
   w?: number
   h?: number
   generated?: boolean
@@ -104,8 +106,10 @@ export interface PlanSaveResult {
   skipped: string[]   // ids of edits that no longer match a shot (plan changed meanwhile)
 }
 
-/** .vidcc/locks/<name>.lock, shared with toolkit/vidcc/common.py project_lock.
- * "plan" guards work/plan.json. */
+/** .vidcc/locks/<name>.lock, shared with toolkit/vidcc/common.py project_lock / hold_lock.
+ * "plan" guards work/plan.json, "manifest" work/assets/manifest.json (held by fetch_assets,
+ * enhance, clips cut, maps, assets.py for their whole run), "approvals" .vidcc/approvals.json,
+ * "audio" work/audio.json. */
 export interface LockInfo {
   pid: number
   owner: string       // "app" or "agent" (VIDCC_OWNER of the toolkit run)

@@ -1,7 +1,7 @@
 // Project folders on disk: creation, listing, snapshots and file watching.
 import { randomUUID } from 'node:crypto'
 import {
-  copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync
+  copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync
 } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS } from '@shared/types'
@@ -22,8 +22,50 @@ export function readJson<T>(file: string, fallback: T): T {
   }
 }
 
+/** For read-modify-write: a file caught mid-write is retried; one that stays unreadable
+ * throws instead of returning the fallback (which would then overwrite real data). */
+export function readJsonStrict<T>(file: string, fallback: T): T {
+  for (let i = 0; ; i++) {
+    let raw: string
+    try {
+      raw = readFileSync(file, 'utf-8')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return fallback
+      if (i >= 9) throw e
+      sleepSync(50 * (i + 1))
+      continue
+    }
+    try {
+      return JSON.parse(raw) as T
+    } catch (e) {
+      if (i >= 9) throw new Error(`${basename(file)} bị hỏng (không đọc được JSON): ${(e as Error).message}`)
+      sleepSync(50 * (i + 1))
+    }
+  }
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/** Atomic write (temp file + rename) so the toolkit never reads a half-written file.
+ * The rename is retried while Windows has the target open for a moment. */
 export function writeJson(file: string, data: unknown): void {
-  writeFileSync(file, JSON.stringify(data, null, 1), 'utf-8')
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, JSON.stringify(data, null, 1), 'utf-8')
+  for (let i = 0; ; i++) {
+    try {
+      renameSync(tmp, file)
+      return
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (i >= 19 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) {
+        try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+        throw e
+      }
+      sleepSync(25 * (i + 1))
+    }
+  }
 }
 
 const projectDirs = new Map<string, string>()
@@ -139,7 +181,7 @@ export function savePlanEdits(id: string, edits: ShotEdit[]): PlanSaveResult {
   const dir = projectDir(id)
   const file = join(dir, 'work', 'plan.json')
   return withLock(dir, 'plan', () => {
-    const plan = readJson<Plan | null>(file, null)
+    const plan = readJsonStrict<Plan | null>(file, null)
     if (!plan) throw new Error('Chưa có danh sách cảnh')
     const byId = new Map(plan.shots.map((s) => [s.id, s]))
     const res: PlanSaveResult = { applied: [], skipped: [] }
@@ -157,45 +199,59 @@ export function savePlanEdits(id: string, edits: ShotEdit[]): PlanSaveResult {
   })
 }
 
+/** The human's approve/reject from the app. Marked status_by "human": the toolkit and the
+ * agent never change it afterwards. Throws LockBusyError while a toolkit run (fetch,
+ * enhance, clips, maps, assets.py) owns the manifest: the library is read-only then. */
 export function setAssetStatus(id: string, assetIds: string[], status: Asset['status'], reason?: string): void {
-  const file = join(projectDir(id), 'work', 'assets', 'manifest.json')
-  const man = readJson<{ assets: Asset[] }>(file, { assets: [] })
-  const set = new Set(assetIds)
-  for (const a of man.assets) {
-    if (set.has(a.id)) {
+  const dir = projectDir(id)
+  const file = join(dir, 'work', 'assets', 'manifest.json')
+  withLock(dir, 'manifest', () => {
+    const man = readJsonStrict<{ assets: Asset[] }>(file, { assets: [] })
+    const set = new Set(assetIds)
+    const now = Date.now() / 1000
+    for (const a of man.assets) {
+      if (!set.has(a.id)) continue
       a.status = status
+      a.status_by = 'human'
+      a.decidedAt = now
       if (reason) a.reason = reason
+      else if (status !== 'rejected') delete a.reason
     }
-  }
-  writeJson(file, man)
+    writeJson(file, man)
+  })
 }
 
 /** Drop the sharpened copy of some assets so render.py uses the original files again. */
 export function revertEnhanced(id: string, assetIds: string[]): void {
   const dir = projectDir(id)
   const file = join(dir, 'work', 'assets', 'manifest.json')
-  const man = readJson<{ assets: Asset[] }>(file, { assets: [] })
-  const set = new Set(assetIds)
-  for (const a of man.assets) {
-    if (!set.has(a.id) || !a.enhanced) continue
-    rmSync(safeJoin(dir, a.enhanced), { force: true })
-    delete a.enhanced
-    delete a.enhance
-  }
-  writeJson(file, man)
+  withLock(dir, 'manifest', () => {
+    const man = readJsonStrict<{ assets: Asset[] }>(file, { assets: [] })
+    const set = new Set(assetIds)
+    for (const a of man.assets) {
+      if (!set.has(a.id) || !a.enhanced) continue
+      rmSync(safeJoin(dir, a.enhanced), { force: true })
+      delete a.enhanced
+      delete a.enhance
+    }
+    writeJson(file, man)
+  })
 }
 
 export function answerApproval(id: string, approvalId: string, answer: string, note: string): Approval | null {
-  const file = join(projectDir(id), '.vidcc', 'approvals.json')
-  const items = readJson<Approval[]>(file, [])
-  const a = items.find((x) => x.id === approvalId)
-  if (!a) return null
-  a.status = 'answered'
-  a.answer = answer
-  a.note = note
-  a.answeredAt = Date.now() / 1000
-  writeJson(file, items)
-  return a
+  const dir = projectDir(id)
+  const file = join(dir, '.vidcc', 'approvals.json')
+  return withLock(dir, 'approvals', () => {
+    const items = readJsonStrict<Approval[]>(file, [])
+    const a = items.find((x) => x.id === approvalId)
+    if (!a) return null
+    a.status = 'answered'
+    a.answer = answer
+    a.note = note
+    a.answeredAt = Date.now() / 1000
+    writeJson(file, items)
+    return a
+  })
 }
 
 export function readAudioConfig(id: string): AudioConfig {
@@ -203,9 +259,13 @@ export function readAudioConfig(id: string): AudioConfig {
 }
 
 export function saveAudioConfig(id: string, patch: Partial<AudioConfig>): AudioConfig {
-  const cfg = { ...readAudioConfig(id), ...patch }
-  writeJson(join(projectDir(id), 'work', 'audio.json'), cfg)
-  return cfg
+  const dir = projectDir(id)
+  const file = join(dir, 'work', 'audio.json')
+  return withLock(dir, 'audio', () => {
+    const cfg = { ...AUDIO_DEFAULTS, ...readJsonStrict<Partial<AudioConfig>>(file, {}), ...patch }
+    writeJson(file, cfg)
+    return cfg
+  })
 }
 
 /** Copy a music track into input/music/ and return its project-relative path. */

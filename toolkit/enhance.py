@@ -35,7 +35,7 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import emit, project_from_argv, read_json, write_json  # noqa: E402
+from vidcc.common import emit, hold_lock, project_from_argv, read_json, write_json  # noqa: E402
 
 MODEL = Path(__file__).resolve().parent / "models" / "realesr-general-x4v3.onnx"
 OUT_W, CANVAS_W, CANVAS_H = 1920, 2304, 1296   # must match render.py (W, CW, CH)
@@ -456,6 +456,7 @@ def main():
     ap.add_argument("--strength", type=float, default=0.8)
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    hold_lock(p, "manifest")  # scan, run and revert all rewrite the manifest
     mpath, qpath = p.assets / "manifest.json", p.assets / "quality.json"
     man = read_json(mpath, {"assets": []})
     plan = read_json(p.work / "plan.json", {}) or {}

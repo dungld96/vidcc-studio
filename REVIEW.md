@@ -48,6 +48,11 @@ không có cảnh báo.
 chiếu object; khi plan đổi thật trong lúc có sửa dở, hiện banner "Kế hoạch vừa được agent cập nhật" thay vì xoá.
 
 ### C2. Lost update trên `manifest.json`: thao tác duyệt/loại của người dùng bị ghi đè
+> **Đã sửa** (cùng M1). Script sửa thư viện tư liệu (`fetch_assets`, `enhance`, `clips cut`, `maps`, `assets.py`)
+> giữ khoá `manifest` suốt lần chạy (`hold_lock`); tab Tư liệu chỉ xem trong lúc đó, nên không bên nào ghi đè ai và
+> agent không bị ngắt. Quyết định trong app được gắn `status_by: "human"`; `assets.py` và `upsert_asset` không đổi
+> lại mà in ra cho agent biết. `approvals.json` và `audio.json` (phía app) cũng ghi dưới khoá. Ghi JSON atomic ở cả
+> hai phía; app đọc-sửa-ghi bằng `readJsonStrict` (không còn thay file hỏng bằng giá trị rỗng rồi ghi đè).
 `fetch_assets.py` giữ manifest trong bộ nhớ suốt nhiều phút và ghi lại sau mỗi ảnh
 (`toolkit/fetch_assets.py:252,256`); `enhance.py` làm tương tự (`toolkit/enhance.py:474,487,519`); `clips.py`,
 `maps.py`, `assets.py` cũng đọc-sửa-ghi. Trong lúc đó app ghi cùng file qua `setAssetStatus` / `revertEnhanced`

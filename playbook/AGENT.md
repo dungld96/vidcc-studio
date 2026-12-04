@@ -84,6 +84,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    violent-gratuitous or sexual, posters/ads from other eras, duplicates, and
    stereo cards that weren't split. Watch the tone: satirical prints (e.g. 百撰百笑
    ponchi-e) are period-authentic but should not dominate a serious documentary.
+   Change statuses only through `assets.py` (never edit the manifest by hand). Assets the
+   human approved or rejected in the app are marked `"status_by": "human"`: `assets.py`
+   skips them and prints them — their decision stands, take it into account.
    Then approve the rest (`assets.py . approve-pending`) and ask the human to
    review the library: `state.py . approval assets --stage review_assets --title "..."
    --detail "<counts, what you rejected and why, anything doubtful>"`. End your turn.
@@ -136,6 +139,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
   re-running `plan.py` over hand-editing `work/plan.json`: `plan.py` holds the `plan`
   lock while it rewrites the plan, so the app pauses shot editing instead of racing you.
   If `plan.py` says the plan is being written by the app, wait a few seconds and retry.
+- While a toolkit script that edits the asset library runs (`fetch_assets`, `enhance`,
+  `clips.py cut`, `maps`, `assets.py`), it holds the `manifest` lock and the app shows the
+  library read-only, so the human never writes over your work. Run one such script at a
+  time; one that reports the manifest "is being changed by the app" just needs a retry.
 - Chat messages may start with `[APPROVAL <id>] <choice> — <note>`: act on it.
 - Messages starting with `[APP]` are status notes from the app (e.g. "the human
   re-rendered segments 3–4"). No reply needed unless it changes your plan.

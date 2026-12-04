@@ -24,7 +24,12 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   for the main flow (an API-key mode is a separate, later feature).
 - The agent never sees credentials. Tokens stay in the main process; uploads and publishing
   are app actions started by a human click.
-- Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`.
+- Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`;
+  assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`).
+- Shared files have one writer at a time: `.vidcc/locks/<name>.lock` (`project_lock` / `hold_lock`
+  in `toolkit/vidcc/common.py`, `withLock` in `src/main/locks.ts`). A toolkit script that edits a
+  shared file holds its lock for the whole run; the app takes it only to save, and shows the
+  matching view read-only while someone else holds it. JSON writes are atomic on both sides.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes.
 - Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its

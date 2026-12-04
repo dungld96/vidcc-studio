@@ -1,19 +1,27 @@
 import { useMemo, useState } from 'react'
-import type { Asset, JobInfo } from '@shared/types'
-import { api, fileUrl } from '../lib'
+import type { Asset, JobInfo, LockInfo } from '@shared/types'
+import { api, errMsg, fileUrl } from '../lib'
 
 type Filter = 'all' | 'pending' | 'approved' | 'rejected'
 
 const METHOD = { source: 'bản gốc độ phân giải cao', ai: 'AI làm nét' }
 const shown = (a: Asset, original = false) => (!original && a.enhanced) || a.file
 
-export default function Assets(props: { id: string; assets: Asset[]; usage: Map<string, number>; jobs: JobInfo[] }) {
+export default function Assets(props: { id: string; assets: Asset[]; usage: Map<string, number>; jobs: JobInfo[]; locks: Record<string, LockInfo> }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [key, setKey] = useState('')
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [preview, setPreview] = useState<Asset | null>(null)
   const [original, setOriginal] = useState(false)
+  const [err, setErr] = useState('')
+  // A toolkit run (fetch, enhance, clips, maps, assets.py) owns the manifest: view only until it ends.
+  const lock = props.locks.manifest
+  const frozen = !!lock
+  const act = async (fn: () => Promise<unknown>, after?: () => void) => {
+    setErr('')
+    try { await fn(); after?.() } catch (e) { setErr(errMsg(e)) }
+  }
   const running = props.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
   const blurry = props.assets.filter((a) => a.kind === 'image' && a.status !== 'rejected' && a.quality && a.quality !== 'ok' && !a.enhanced && !a.enhance_tried)
   const open = (a: Asset) => { setOriginal(false); setPreview(a) }
@@ -27,7 +35,7 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
   props.assets.forEach((a) => { counts[a.status] = (counts[a.status] || 0) + 1 })
 
   const toggle = (id: string) => { const s = new Set(sel); s.has(id) ? s.delete(id) : s.add(id); setSel(s) }
-  const apply = async (status: Asset['status']) => { await api.setAssetStatus(props.id, [...sel], status); setSel(new Set()) }
+  const apply = (status: Asset['status']) => act(() => api.setAssetStatus(props.id, [...sel], status), () => setSel(new Set()))
 
   return (
     <div className="assets">
@@ -45,15 +53,22 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
         </select>
         <input placeholder="Tìm…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="grow" />
-        {sel.size === 0 && <button disabled={running} title="Tìm bản gốc độ phân giải cao ở kho lưu trữ, phần còn thiếu thì AI làm nét. Chỉ làm nét, không tô màu; ảnh gốc được giữ nguyên."
-          onClick={() => api.runTool(props.id, 'enhance')}>✨ Làm nét ảnh mờ{blurry.length ? ` (${blurry.length})` : ''}</button>}
+        {sel.size === 0 && <button disabled={running || frozen} title="Tìm bản gốc độ phân giải cao ở kho lưu trữ, phần còn thiếu thì AI làm nét. Chỉ làm nét, không tô màu; ảnh gốc được giữ nguyên."
+          onClick={() => act(() => api.runTool(props.id, 'enhance'))}>✨ Làm nét ảnh mờ{blurry.length ? ` (${blurry.length})` : ''}</button>}
         {sel.size > 0 && <>
           <span className="small">{sel.size} đã chọn</span>
-          <button onClick={() => apply('approved')}>✓ Dùng</button>
-          <button className="danger" onClick={() => apply('rejected')}>✗ Loại</button>
+          <button disabled={frozen} onClick={() => apply('approved')}>✓ Dùng</button>
+          <button className="danger" disabled={frozen} onClick={() => apply('rejected')}>✗ Loại</button>
           <button className="ghost" onClick={() => setSel(new Set())}>Bỏ chọn</button>
         </>}
       </div>
+      {frozen && (
+        <div className="banner warn small">
+          <span className="spin" /> {lock.owner === 'app' ? 'App' : 'Agent'} đang cập nhật thư viện tư liệu (tải, làm nét, cắt clip, vẽ bản đồ hoặc duyệt), tạm thời chỉ xem.
+          Quyết định của bạn sau đó luôn được giữ: agent không đổi lại ảnh bạn đã duyệt hoặc loại.
+        </div>
+      )}
+      {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
       <div className="grid">
         {list.map((a) => (
           <div key={a.id} className={`tile st-${a.status} ${sel.has(a.id) ? 'sel' : ''}`} onClick={() => toggle(a.id)} onDoubleClick={() => open(a)}>
@@ -65,6 +80,7 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
               {(props.usage.get(a.id) || 0) > 0 && <span className="pill">×{props.usage.get(a.id)}</span>}
               {a.kind === 'clip' && <span className="pill">clip</span>}
               {a.generated && <span className="pill">tạo</span>}
+              {a.status_by === 'human' && <span className="pill" title="Bạn đã quyết định; agent sẽ không đổi lại">bạn</span>}
               {a.enhanced ? <span className="pill sharp" title="Đã làm nét">✨</span>
                 : a.quality && a.quality !== 'ok' && <span className="pill blur" title="Sẽ trông mờ trên video 1080p">{a.quality === 'blurry' ? 'mờ' : 'hơi mờ'}</span>}
             </div>
@@ -87,11 +103,11 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
               {preview.reason && <div className="small warn-text">Lý do loại: {preview.reason}</div>}
               <div className="row">
                 {preview.enhanced && <button className="ghost" onClick={() => setOriginal(!original)}>{original ? 'Xem bản làm nét' : 'Xem ảnh gốc'}</button>}
-                {preview.enhanced && <button className="ghost" disabled={running} title="Xoá bản làm nét; lần render sau dùng lại ảnh gốc"
-                  onClick={async () => { await api.revertEnhance(props.id, [preview.id]); setPreview(null) }}>Dùng ảnh gốc</button>}
+                {preview.enhanced && <button className="ghost" disabled={running || frozen} title="Xoá bản làm nét; lần render sau dùng lại ảnh gốc"
+                  onClick={() => act(() => api.revertEnhance(props.id, [preview.id]), () => setPreview(null))}>Dùng ảnh gốc</button>}
                 {preview.page && <button className="ghost" onClick={() => api.openExternal(preview.page!)}>Mở trang nguồn ↗</button>}
-                <button onClick={async () => { await api.setAssetStatus(props.id, [preview.id], 'approved'); setPreview(null) }}>✓ Dùng</button>
-                <button className="danger" onClick={async () => { await api.setAssetStatus(props.id, [preview.id], 'rejected', 'Người dùng loại'); setPreview(null) }}>✗ Loại</button>
+                <button disabled={frozen} onClick={() => act(() => api.setAssetStatus(props.id, [preview.id], 'approved'), () => setPreview(null))}>✓ Dùng</button>
+                <button className="danger" disabled={frozen} onClick={() => act(() => api.setAssetStatus(props.id, [preview.id], 'rejected', 'Người dùng loại'), () => setPreview(null))}>✗ Loại</button>
               </div>
             </div>
           </div>

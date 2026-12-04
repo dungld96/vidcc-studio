@@ -133,9 +133,27 @@ async function createProject(input: NewProjectInput): Promise<string> {
 }
 
 // ------------------------------------------------------------------ IPC
+/** Someone else (usually the agent's toolkit run) owns the file: say so, never write over it. */
+function lockMessage(e: LockBusyError): string {
+  const who = e.holder.owner === 'app' ? 'App' : 'Agent'
+  switch (e.lock) {
+    case 'plan': return `${who} đang lập lại kế hoạch cảnh. Sửa của bạn vẫn còn, lưu lại sau khi xong.`
+    case 'manifest': return `${who} đang cập nhật thư viện tư liệu, tạm thời chỉ xem. Thao tác lại khi xong.`
+    case 'approvals': return `${who} đang ghi yêu cầu duyệt. Thử lại sau giây lát.`
+    case 'audio': return 'Cấu hình âm thanh đang được lưu. Thử lại sau giây lát.'
+    default: return `${who} đang ghi ${e.lock}. Thử lại sau giây lát.`
+  }
+}
+
 function registerIpc() {
   const h = <A extends unknown[], R>(ch: string, fn: (...a: A) => R | Promise<R>) =>
-    ipcMain.handle(ch, async (_e, ...a) => fn(...(a as A)))
+    ipcMain.handle(ch, async (_e, ...a) => {
+      try {
+        return await fn(...(a as A))
+      } catch (e) {
+        throw e instanceof LockBusyError ? new Error(lockMessage(e)) : e
+      }
+    })
 
   h('settings:get', () => getSettings())
   h('settings:save', (p: Partial<Settings>) => saveSettings(p))
@@ -179,16 +197,7 @@ function registerIpc() {
   h('assets:setStatus', (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     setAssetStatus(id, ids, status, reason))
   h('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
-  h('plan:save', (id: string, edits: ShotEdit[]) => {
-    try {
-      return savePlanEdits(id, edits)
-    } catch (e) {
-      if (e instanceof LockBusyError) {
-        throw new Error(`${e.holder.owner === 'app' ? 'App' : 'Agent'} đang lập lại kế hoạch cảnh. Sửa của bạn vẫn còn, lưu lại sau khi xong.`)
-      }
-      throw e
-    }
-  })
+  h('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
 
   h('stock:list', () => listStock())
   h('stock:add', async (kind: StockKind) => {

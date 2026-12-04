@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import Project, STAGES, emit, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import Project, STAGES, emit, hold_lock, read_json, update_stage, write_json  # noqa: E402
 
 
 def main():
@@ -46,6 +46,7 @@ def main():
     if args.cmd == "stage":
         update_stage(p, args.name, args.status, args.progress, args.message)
     elif args.cmd == "approval":
+        hold_lock(p, "approvals", wait=10)
         path = p.meta / "approvals.json"
         items = read_json(path, []) or []
         items = [x for x in items if x.get("id") != args.id]
