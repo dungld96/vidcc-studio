@@ -1,15 +1,18 @@
 // Runs toolkit scripts directly from the app (re-render after shot edits,
 // rebuild plan, assemble, stills) and reports progress to the UI.
-import { ChildProcess, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { readdirSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { JobInfo } from '@shared/types'
 import { push } from './bus'
 import { toolEnv, toolkitDir, toolkitPython } from './env'
 import { getSettings } from './settings'
+import { killTree, spawnTree } from './proctree'
 
 const jobs = new Map<string, JobInfo[]>()
-const procs = new Map<string, ChildProcess>()
+const procs = new Map<string, { p: ChildProcess; projectId: string; dir: string; kind: JobInfo['kind'] }>()
+const cancelled = new Set<string>()
 
 export function jobsFor(projectId: string): JobInfo[] {
   return jobs.get(projectId) ?? []
@@ -48,8 +51,8 @@ export function runPython(projectId: string, dir: string, scriptPath: string, ar
   label: string, onLine?: (l: string) => void): Promise<boolean> {
   const job = startJob(projectId, kind, label)
   return new Promise((resolve) => {
-    const p = spawn(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true })
-    procs.set(job.id, p)
+    const p = spawnTree(toolkitPython(), [scriptPath, ...args], { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true })
+    procs.set(job.id, { p, projectId, dir, kind })
     let tail = ''
     const handle = (chunk: Buffer) => {
       for (const line of String(chunk).split(/\r?\n/)) {
@@ -70,22 +73,43 @@ export function runPython(projectId: string, dir: string, scriptPath: string, ar
         }
       }
     }
-    p.stdout.on('data', handle)
-    p.stderr.on('data', handle)
+    p.stdout!.on('data', handle)
+    p.stderr!.on('data', handle)
     p.on('error', (e) => { updateJob(projectId, job, { status: 'failed', message: e.message }); resolve(false) })
     p.on('close', (code) => {
       procs.delete(job.id)
+      const wasCancelled = cancelled.delete(job.id)
       updateJob(projectId, job, code === 0
         ? { status: 'done', progress: 1 }
-        : { status: 'failed', message: tail.split('\n').slice(-6).join('\n') })
+        : { status: 'failed', message: wasCancelled ? 'Đã huỷ.' : tail.split('\n').slice(-6).join('\n') })
       resolve(code === 0)
     })
   })
 }
 
-export function cancelJobs(projectId: string): void {
-  for (const j of jobsFor(projectId)) {
-    const p = procs.get(j.id)
-    if (p) p.kill()
+/** Half-written outputs of a stopped run (the next run starts them over). */
+function removePartials(dir: string): void {
+  for (const sub of ['work/segments', 'output', 'work/audio', 'work/stock']) {
+    let names: string[] = []
+    try { names = readdirSync(`${dir}/${sub}`) } catch { continue }
+    for (const n of names) if (/\.part\.(mp4|wav)$|\.joined\.mp4$/.test(n)) rmSync(`${dir}/${sub}/${n}`, { force: true })
   }
+}
+
+/** "Huỷ": stop the project's app jobs with everything they started (workers, ffmpeg). */
+export async function cancelJobs(projectId: string): Promise<void> {
+  const runs = [...procs.entries()].filter(([, r]) => r.projectId === projectId)
+  for (const [jobId] of runs) cancelled.add(jobId)
+  await Promise.all(runs.map(([, r]) => killTree(r.p)))
+  for (const dir of new Set(runs.filter(([, r]) => r.kind !== 'still' && r.kind !== 'thumbnail').map(([, r]) => r.dir))) removePartials(dir)
+}
+
+/** Running app jobs of every project, for the quit confirmation. */
+export function runningJobs(): { projectId: string; job: JobInfo }[] {
+  return [...jobs.entries()].flatMap(([projectId, list]) => list.filter((j) => j.status === 'running').map((job) => ({ projectId, job })))
+}
+
+/** Quitting: stop every app job and what it started. */
+export async function cancelAllJobs(): Promise<void> {
+  await Promise.all([...new Set([...procs.values()].map((r) => r.projectId))].map(cancelJobs))
 }

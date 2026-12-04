@@ -14,9 +14,20 @@ export function pidAlive(pid: unknown): boolean {
   if (!Number.isInteger(n) || n <= 0) return false
   try {
     process.kill(n, 0) // signal 0 only tests for existence (also on Windows)
-    return true
+    return !isZombie(n)
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Exited but not reaped yet: still answers kill(pid, 0) on Linux, yet holds nothing. */
+export function isZombie(pid: number): boolean {
+  if (process.platform !== 'linux') return false
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf-8')
+    return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) === 'Z'
+  } catch {
+    return false
   }
 }
 

@@ -9,7 +9,7 @@ import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython } from './e
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as google from './google'
-import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
+import { runToolkit, startJob, updateJob, busy, cancelJobs, cancelAllJobs, runningJobs } from './jobs'
 import { importAiThumb, setMainThumb, thumbPrompt } from './thumbs'
 import {
   answerApproval, resolveOrphan, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
@@ -81,6 +81,8 @@ function createWindow() {
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
   })
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
+  // Closing the window ends the app (Windows): confirm first while something is running (H3).
+  win.on('close', (e) => { if (!shutdown.done) { e.preventDefault(); requestQuit(win) } })
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
@@ -341,8 +343,38 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })
 
-app.on('before-quit', () => {
-  agent.stopAll()
-  unwatchAll()
-})
+// ------------------------------------------------------------------ quitting (H3)
+// Nothing may outlive the app: the agent (and the Bash commands it runs) and every toolkit job
+// are stopped with all their child processes. While something is running, the human confirms.
+const shutdown = { started: false, done: false }
+
+function busyList(): string[] {
+  const name = (id: string) => { try { return readMeta(projectDir(id))?.name ?? id } catch { return id } }
+  return [
+    ...agent.busyAgents().map((id) => `• Agent đang làm việc: ${name(id)}`),
+    ...runningJobs().map(({ projectId, job }) => `• ${job.label}${job.progress != null ? ` (${Math.round(job.progress * 100)}%)` : ''}: ${name(projectId)}`)
+  ]
+}
+
+function requestQuit(win?: BrowserWindow): void {
+  if (shutdown.started) return
+  const busy = busyList()
+  if (busy.length) {
+    const opts = {
+      type: 'warning' as const, buttons: ['Thoát và dừng các việc này', 'Quay lại'], defaultId: 1, cancelId: 1, noLink: true,
+      title: 'VidCC Studio', message: 'Đang có việc chạy',
+      detail: `${busy.join('\n')}\n\nThoát sẽ dừng các việc này. Mở lại app, phần đã xong được giữ (render tiếp từ đoạn chưa xong, agent tiếp tục phiên).`
+    }
+    const choice = win && !win.isDestroyed() ? dialog.showMessageBoxSync(win, opts) : dialog.showMessageBoxSync(opts)
+    if (choice !== 0) return
+  }
+  shutdown.started = true
+  Promise.all([agent.stopAll(), cancelAllJobs()]).catch(() => undefined).finally(() => {
+    unwatchAll()
+    shutdown.done = true
+    app.quit()
+  })
+}
+
+app.on('before-quit', (e) => { if (!shutdown.done) { e.preventDefault(); requestQuit(BrowserWindow.getAllWindows()[0]) } })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

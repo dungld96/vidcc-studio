@@ -1,12 +1,13 @@
 // Drives the locally installed Claude Code CLI (the user's Pro/Max login) in
 // bidirectional stream-json mode: one long-lived process per project, user
 // messages written to stdin, every event parsed into the activity feed.
-import { ChildProcess, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentStatus, FeedEvent } from '@shared/types'
 import { push } from './bus'
+import { descendants, killPids, spawnTree } from './proctree'
 import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir } from './env'
 import { getSettings } from './settings'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
@@ -106,7 +107,7 @@ function ensureProcess(id: string): Session {
   const { cmd, shell } = resolveClaude()
   const args = buildArgs(id, s, resume)
   setStatus(id, s, 'starting')
-  const proc = spawn(cmd, shell ? args.map(quoteArg) : args, {
+  const proc = spawnTree(cmd, shell ? args.map(quoteArg) : args, {
     cwd: dir, env: toolEnv(), windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
   })
   s.proc = proc
@@ -239,17 +240,31 @@ export function interrupt(id: string): void {
   record(id, { type: 'app', text: 'Đã yêu cầu agent dừng lượt hiện tại.' })
 }
 
-export function stop(id: string): void {
+/** "Tắt agent" / quitting: end the turn cleanly (interrupt, so Claude Code saves the session),
+ * close its input, give it 5 s, then stop it and everything it started (Bash commands such as
+ * a render.py it is running). Resolves when all of it is gone. */
+export async function stop(id: string, graceMs = 5000): Promise<void> {
   const s = sessions.get(id)
   if (!s?.proc) return
   const p = s.proc
   s.closing = true
+  const tree = p.pid ? [p.pid, ...descendants(p.pid)] : []
+  if (s.status === 'working' || s.status === 'starting') {
+    write(s, { type: 'control_request', request_id: `stop_${Date.now()}`, request: { subtype: 'interrupt' } })
+  }
   p.stdin?.end()
-  setTimeout(() => { if (!p.killed && p.exitCode === null) p.kill() }, 5000)
+  const closed = new Promise<void>((r) => { if (p.exitCode !== null || p.signalCode !== null) r(); else p.once('close', () => r()) })
+  await Promise.race([closed, new Promise((r) => setTimeout(r, graceMs))])
+  await killPids(tree, p.pid)
 }
 
-export function stopAll(): void {
-  for (const id of sessions.keys()) stop(id)
+export function stopAll(): Promise<void> {
+  return Promise.all([...sessions.keys()].map((id) => stop(id))).then(() => undefined)
+}
+
+/** Agents that are in the middle of something, for the quit confirmation. */
+export function busyAgents(): string[] {
+  return [...sessions.entries()].filter(([, s]) => s.proc && (s.status === 'working' || s.status === 'starting')).map(([id]) => id)
 }
 
 /** Tell a running agent about something the app did (no-op if it isn't running). */
