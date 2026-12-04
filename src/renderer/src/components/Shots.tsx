@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import type { Asset, JobInfo, LockInfo, Plan, SegmentInfo, Shot, ShotEdit } from '@shared/types'
+import { orphanTarget, type Asset, type JobInfo, type LockInfo, type Plan, type SegmentInfo, type Shot, type ShotEdit } from '@shared/types'
 import { agentRendering, api, errMsg, fileUrl, fmtTime } from '../lib'
 
 type Edits = Record<string, ShotEdit>
@@ -102,6 +102,26 @@ export default function Shots(props: {
           Kế hoạch cảnh vừa thay đổi: {stale.length} sửa chưa lưu không còn khớp cảnh nào nên sẽ không được lưu
           ({stale.slice(0, 5).map((e) => fmtTime(e.base_s) + (e.label ? ` “${e.label}”` : '')).join(', ')}{stale.length > 5 ? '…' : ''}).{' '}
           <button className="ghost small" onClick={dropStale}>Bỏ các sửa này</button>
+        </div>
+      )}
+      {(props.plan.orphaned_locked?.length ?? 0) > 0 && (
+        <div className="banner warn small orphans">
+          <div>Kế hoạch cảnh vừa được lập lại với mốc thời gian mới: {props.plan.orphaned_locked!.length} cảnh bạn đã khoá không còn chỗ khớp.
+            Agent không xoá chúng; bạn chọn áp lại vào cảnh đang nằm ở mốc cũ, hoặc bỏ.</div>
+          {props.plan.orphaned_locked!.map((o) => {
+            const t = orphanTarget(props.plan!, o)
+            return (
+              <div key={o.oid} className="row">
+                {o.file && !o.file.endsWith('.mp4') && <img className="mini" src={fileUrl(props.id, o.file)} />}
+                <span className="grow">
+                  Trước ở {fmtTime(o.s)} · {o.kind === 'chapter' ? `thẻ chương ${o.num ?? ''} ${o.title ?? ''}` : o.label ? `“${o.label}”` : (o.text ?? '').slice(0, 30)}
+                  {t ? ` → giờ là cảnh ${fmtTime(t.s)}` : ' → mốc này giờ là loại cảnh khác'}
+                </span>
+                <button className="ghost small" disabled={!t || frozen} onClick={() => run(() => api.resolveOrphan(props.id, o.oid, true))}>Áp vào cảnh đang ở mốc này</button>
+                <button className="ghost small" disabled={frozen} onClick={() => run(() => api.resolveOrphan(props.id, o.oid, false))}>Bỏ</button>
+              </div>
+            )
+          })}
         </div>
       )}
       {note && <div className="banner warn small" onClick={() => setNote('')}>{note}</div>}

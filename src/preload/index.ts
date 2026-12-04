@@ -41,6 +41,7 @@ const api = {
     inv<void>('assets:setStatus', id, ids, status, reason),
   revertEnhance: (id: string, ids: string[]) => inv<void>('assets:revertEnhance', id, ids),
   savePlan: (id: string, edits: ShotEdit[]) => inv<PlanSaveResult>('plan:save', id, edits),
+  resolveOrphan: (id: string, oid: string, apply: boolean) => inv<void>('plan:resolveOrphan', id, oid, apply),
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),
   stock: {
     list: () => inv<StockClip[]>('stock:list'),

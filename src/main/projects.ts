@@ -4,7 +4,7 @@ import {
   copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync
 } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
-import { AUDIO_DEFAULTS } from '@shared/types'
+import { AUDIO_DEFAULTS, orphanTarget } from '@shared/types'
 import type {
   Approval, Asset, AudioConfig, PlanSaveResult, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
 } from '@shared/types'
@@ -219,6 +219,28 @@ export function savePlanEdits(id: string, edits: ShotEdit[]): PlanSaveResult {
 /** The human's approve/reject from the app. Marked status_by "human": the toolkit and the
  * agent never change it afterwards. Throws LockBusyError while a toolkit run (fetch,
  * enhance, clips, maps, assets.py) owns the manifest: the library is read-only then. */
+/** Re-apply a locked shot that plan.py could not place (to the shot now at its old start),
+ * or discard it. Under the plan lock, like any shot edit. */
+export function resolveOrphan(id: string, oid: string, apply: boolean): void {
+  const dir = projectDir(id)
+  const file = join(dir, 'work', 'plan.json')
+  withLock(dir, 'plan', () => {
+    const plan = readJsonStrict<Plan | null>(file, null)
+    const o = plan?.orphaned_locked?.find((x) => x.oid === oid)
+    if (!plan || !o) return
+    if (apply) {
+      const t = orphanTarget(plan, o)
+      if (!t) throw new Error('Mốc thời gian cũ của cảnh này giờ là loại cảnh khác, không áp lại được. Hãy sửa tay hoặc bỏ.')
+      if (o.kind === 'chapter') Object.assign(t, { asset: o.asset ?? null, file: o.file ?? null })
+      else Object.assign(t, { kind: o.kind, asset: o.asset ?? null, file: o.file ?? null, label: o.label ?? null })
+      t.locked = true
+    }
+    plan.orphaned_locked = plan.orphaned_locked!.filter((x) => x.oid !== oid)
+    if (!plan.orphaned_locked.length) delete plan.orphaned_locked
+    writeJson(file, plan)
+  })
+}
+
 export function setAssetStatus(id: string, assetIds: string[], status: Asset['status'], reason?: string): void {
   const dir = projectDir(id)
   const file = join(dir, 'work', 'assets', 'manifest.json')

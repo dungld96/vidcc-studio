@@ -143,8 +143,13 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
   app). `assemble.py` joins them automatically and shifts `output/chapters.txt`. Never add,
   remove or change them; if none is set, mention it once in your delivery message.
 
-- The human edits shots in the app (swap asset, change label, lock). Shots with
-  `"locked": true` are theirs: never change them; `plan.py` preserves them.
+- The human edits shots in the app (swap asset, change label, chapter-card background,
+  lock). Shots with `"locked": true` are theirs: never change them; `plan.py` preserves
+  them (chapter cards follow their chapter by number + title).
+- Moving chapters or retiming subtitles can leave a locked shot with no place:
+  `plan.py` then prints a WARNING and keeps it in `plan.json` → `orphaned_locked`,
+  which the app shows to the human to re-apply or discard. Never delete or apply
+  those yourself; mention them in your message if you caused them.
 - To change shots, prefer editing `work/keywords.json` / `work/structure.json` and
   re-running `plan.py` over hand-editing `work/plan.json`: `plan.py` holds the `plan`
   lock while it rewrites the plan, so the app pauses shot editing instead of racing you.

@@ -96,6 +96,10 @@ nút "Lưu & render phần thay đổi" vẫn bật khi agent đang render. Hai 
 mọi đường chạy (app, agent, dòng lệnh) đều tôn trọng. UI đọc lock để vô hiệu hoá nút và hiển thị "Agent đang render".
 
 ### C5. Cảnh thẻ chương / mở đầu đã khoá bị mất khi lập lại kế hoạch
+> **Đã sửa.** `plan.py` dựng khung cảnh trước, đặt cảnh khoá vào (thẻ chương theo số + tên, rồi theo mốc; cảnh
+> thường theo mốc, lệch ≤ 1 s thì gắn cảnh gần nhất, mỗi chỗ một cảnh), rồi mới chọn tư liệu. Cảnh không còn chỗ
+> vào `plan.json` → `orphaned_locked` (in cho agent, giữ qua các lần lập lại, tự về chỗ khi mốc khớp lại); tab
+> Cảnh hiện banner để áp lại vào cảnh đang ở mốc cũ hoặc bỏ. Không có cảnh khoá thì kết quả y hệt bản cũ.
 `Shots.tsx` cho phép đổi ảnh nền của thẻ chương (và đặt `locked: true`), nhưng `plan.py` chỉ tra `locked` cho các
 nhóm thân chương (`toolkit/plan.py:155`); thẻ chương luôn được tạo mới (`toolkit/plan.py:130`), thẻ mở đầu cũng vậy.
 Vi phạm trực tiếp quy tắc "shots with `locked: true` are never changed by … `plan.py`".

@@ -122,6 +122,19 @@ export interface Plan {
   duration: number
   chapters: { num: string; title: string; s: number }[]
   shots: Shot[]
+  orphaned_locked?: OrphanShot[]   // plan.py: locked shots that fit nowhere after a rebuild
+}
+
+/** A shot the human locked that no longer fits the plan's timing (plan.py keeps it, never
+ * drops it). `s`/`e` are where it was. The app re-applies it to the shot now at `s`, or discards it. */
+export type OrphanShot = Shot & { oid: string; orphanedAt: number }
+
+/** The shot an orphan would be re-applied to: the one now covering its old start, of a compatible kind. */
+export function orphanTarget(plan: Plan, o: OrphanShot): Shot | null {
+  const t = plan.shots.find((s) => o.s >= s.s - 0.001 && o.s < s.e)
+  if (!t) return null
+  const visual = (k: string) => k === 'image' || k === 'clip'
+  return (o.kind === 'chapter' && t.kind === 'chapter') || (visual(o.kind) && visual(t.kind)) ? t : null
 }
 
 export interface Approval {

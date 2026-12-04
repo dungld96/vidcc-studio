@@ -10,7 +10,7 @@ import * as google from './google'
 import { runToolkit, startJob, updateJob, busy, cancelJobs } from './jobs'
 import { importAiThumb, setMainThumb, thumbPrompt } from './thumbs'
 import {
-  answerApproval, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
+  answerApproval, resolveOrphan, copyLocalInputs, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
   setAssetStatus, revertEnhanced, snapshot, unwatchAll, watchProject, writeJson, importExtraInput,
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
@@ -198,6 +198,7 @@ function registerIpc() {
     setAssetStatus(id, ids, status, reason))
   h('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
   h('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
+  h('plan:resolveOrphan', (id: string, oid: string, apply: boolean) => resolveOrphan(id, oid, apply))
 
   h('stock:list', () => listStock())
   h('stock:add', async (kind: StockKind) => {

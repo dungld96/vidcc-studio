@@ -24,7 +24,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   for the main flow (an API-key mode is a separate, later feature).
 - The agent never sees credentials. Tokens stay in the main process; uploads and publishing
   are app actions started by a human click.
-- Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`;
+- Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`
+  (one that no longer fits is kept in `plan.json` `orphaned_locked`, never dropped);
   assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`).
 - Shared files have one writer at a time: `.vidcc/locks/<name>.lock` (`project_lock` / `hold_lock`
   in `toolkit/vidcc/common.py`, `withLock` in `src/main/locks.ts`). A toolkit script that edits a
