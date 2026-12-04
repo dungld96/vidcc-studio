@@ -319,7 +319,38 @@ def ffprobe_bin() -> str:
     return "ffprobe"
 
 
+def audio_duration(p, path: Path) -> float:
+    """Exact length of an audio file's first audio stream, by decoding all of it (M5).
+
+    Container headers are not enough for the narration, whose length is the video's: a VBR MP3
+    without a Xing header, or several MP3s joined with `cat`, makes ffmpeg *and* ffprobe estimate
+    from the bitrate (a 60 s file read as 92 s). Decoding gives what the mixer will output.
+    ~7 s for 45 minutes, so the result is kept in work/audio/durations.json per file + size + mtime.
+    """
+    import subprocess
+    st = path.stat()
+    key = f"{path.name}:{st.st_size}:{st.st_mtime_ns}"
+    cache_file = p.work / "audio" / "durations.json"
+    cache = read_json(cache_file, {}) or {}
+    if isinstance(cache.get(key), (int, float)):
+        return float(cache[key])
+    err = subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-stats", "-i", str(path), "-map", "0:a:0", "-vn",
+                          "-f", "null", "-"], capture_output=True, text=True).stderr
+    m = re.findall(r"time=(\d+):(\d+):([\d.]+)", err)
+    if not m:
+        raise RuntimeError(f"could not decode the audio of {path.name}: {err.strip()[-300:]}")
+    h, mi, se = m[-1]
+    dur = round(int(h) * 3600 + int(mi) * 60 + float(se), 3)
+    cache = {k: v for k, v in cache.items() if not k.startswith(f"{path.name}:")}   # older versions of this file
+    cache[key] = dur
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    write_json(cache_file, cache)
+    return dur
+
+
 def media_duration(path: Path) -> float:
+    """Duration from the container header: exact for MP4/MOV/M4A/WAV, an estimate for MP3 and
+    raw AAC (use audio_duration for the narration)."""
     import subprocess
     try:
         out = subprocess.run([ffprobe_bin(), "-v", "error", "-show_entries", "format=duration",

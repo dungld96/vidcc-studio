@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (LockBusy, media_duration, parse_srt, project_from_argv, project_lock,  # noqa: E402
+from vidcc.common import (LockBusy, audio_duration, media_duration, parse_srt, project_from_argv, project_lock,  # noqa: E402
                           read_json, update_stage, write_json)
 
 TARGET_MAX = 9.5   # seconds of narration per shot before cutting
@@ -68,7 +68,17 @@ def build(p, seed: int):
     if not srt or not audio:
         sys.exit("need input/*.srt and an audio file in input/")
     cues = parse_srt(srt)
-    duration = media_duration(audio)
+    duration = audio_duration(p, audio)
+    try:
+        header = media_duration(audio)
+    except Exception:
+        header = duration
+    note = ""
+    if abs(header - duration) > 1.0:   # M5: joined with `cat`, or exported without a Xing header
+        print(f"NOTE: {audio.name} says {header:.1f} s in its header but holds {duration:.1f} s of audio "
+              f"(a VBR MP3 without a Xing header, or parts joined together); the measured {duration:.1f} s is used. "
+              "Other players may show the wrong length; re-exporting the file fixes that.")
+        note = f"; audio header says {header:.0f} s, measured {duration:.0f} s"
     structure = read_json(p.work / "structure.json", {}) or {}
     keywords = read_json(p.work / "keywords.json", []) or []
     man = read_json(p.assets / "manifest.json", {"assets": []})
@@ -224,7 +234,7 @@ def build(p, seed: int):
     write_json(p.work / "plan.json", plan)
     n_img = sum(1 for s in shots if s["kind"] in ("image", "clip"))
     uniq = len({s.get("asset") for s in shots if s.get("asset")})
-    update_stage(p, "plan", "done", 1.0, f"{len(shots)} shots, {uniq} distinct assets")
+    update_stage(p, "plan", "done", 1.0, f"{len(shots)} shots, {uniq} distinct assets{note}")
     print(f"{len(shots)} shots ({n_img} visual), {uniq} distinct assets, max reuse "
           f"{max(use.values()) if use else 0}")
     kept = sum(1 for sh in shots if sh.get("locked"))

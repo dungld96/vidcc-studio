@@ -62,6 +62,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - User messages are `{"type":"user","message":{"role":"user","content":…},"parent_tool_use_id":null,"session_id":…}`;
   interrupt is a `control_request` with `subtype: "interrupt"`.
 - Project files reach the renderer through the `vidcc://p/<projectId>/<path>` protocol (Range-capable).
+- The narration's length (= the video's) is measured by decoding it (`audio_duration` in `vidcc/common.py`), never
+  from a header: VBR MP3s without a Xing header and joined MP3s make ffmpeg and ffprobe guess from the bitrate.
 - Render cache is content-based (size + head/tail sha1), so moving a project doesn't re-render.
 - Paths passed to the agent and toolkit are forward-slash for Git Bash on Windows.
 - The toolkit runs only with the app's venv (`toolkitPython()`), never the Python from Settings (that one only

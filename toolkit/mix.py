@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (audio_config, ffmpeg_bin, hold_lock, loudness, media_duration, project_from_argv,  # noqa: E402
+from vidcc.common import (audio_config, audio_duration, ffmpeg_bin, hold_lock, loudness, project_from_argv,  # noqa: E402
                           read_json, update_stage, write_json)
 
 
@@ -98,7 +98,7 @@ def main():
     voice = p.find_input(".mp3", ".wav", ".m4a", ".aac", ".flac")
     if not voice:
         sys.exit("no narration audio in input/")
-    dur = media_duration(voice)
+    dur = audio_duration(p, voice)
     music = music_input(p, cfg, dur)
     out_dir = p.work / "audio"
     out_dir.mkdir(parents=True, exist_ok=True)

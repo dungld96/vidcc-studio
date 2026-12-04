@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import audio_config, ffmpeg_bin, hold_lock, media_duration, project_from_argv, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import audio_config, audio_duration, ffmpeg_bin, hold_lock, media_duration, project_from_argv, read_json, update_stage, write_json  # noqa: E402
 
 
 def fmt(t):
@@ -154,7 +154,7 @@ def main():
     audio = p.find_input(".mp3", ".wav", ".m4a", ".aac", ".flac")
     if not audio:
         sys.exit("no narration audio in input/")
-    voice_dur = media_duration(audio)
+    voice_dur = audio_duration(p, audio)
     if abs(voice_dur - float(plan["duration"])) > 0.1:
         sys.exit(f"the narration ({voice_dur:.2f} s) no longer matches the plan ({float(plan['duration']):.2f} s): "
                  "the audio changed after planning. Run plan.py, then assemble again.")
