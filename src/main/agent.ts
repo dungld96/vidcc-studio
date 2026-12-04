@@ -20,8 +20,14 @@ interface Session {
   sessionId: string
   stderr: string
   supportsPromptsNone: boolean
-  lastMessage: string | null
+  /** Messages written to Claude Code that no turn has picked up yet: if the process dies
+   * first, the human's are sent again once (H1). [APP] notes are never re-sent. */
+  unconfirmed: Pending[]
+  /** The human pressed "Tắt agent": the exit is wanted, nothing is re-sent. */
+  closing: boolean
 }
+
+interface Pending { text: string; app: boolean; retried: boolean }
 
 const sessions = new Map<string, Session>()
 
@@ -90,7 +96,7 @@ function ensureProcess(id: string): Session {
   const dir = projectDir(id)
   const saved = readJson<{ sessionId?: string; started?: boolean }>(join(dir, '.vidcc', 'session.json'), {})
   if (!s) {
-    s = { proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true, lastMessage: null }
+    s = { proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true, unconfirmed: [], closing: false }
     sessions.set(id, s)
   }
   const resume = !!saved.started
@@ -116,19 +122,40 @@ function ensureProcess(id: string): Session {
   })
   proc.stderr!.setEncoding('utf-8')
   proc.stderr!.on('data', (d: string) => { s!.stderr = (s!.stderr + d).slice(-4000) })
+  // Claude Code stopped reading (it is exiting): a write gives EPIPE. Without this listener
+  // that error is uncaught and Electron freezes on an error dialog. The exit is handled in 'close'.
+  proc.stdin!.on('error', () => { /* see 'close' */ })
   proc.on('error', (e) => {
-    record(id, { type: 'error', text: `Không chạy được Claude Code: ${e.message}. Kiểm tra mục Cài đặt.` })
+    if (s!.proc !== proc) return
     s!.proc = null
+    record(id, { type: 'error', text: `Không chạy được Claude Code: ${e.message}. Kiểm tra mục Cài đặt.` })
+    for (const m of s!.unconfirmed.filter((m) => !m.app)) notDelivered(id, m, e.message)
+    s!.unconfirmed = []
     setStatus(id, s!, 'error')
   })
   proc.on('close', (code) => {
+    if (s!.proc !== proc) return // already handled by 'error'
     const err = s!.stderr.trim()
     s!.proc = null
+    const lost = s!.unconfirmed
+    s!.unconfirmed = []
+    const wanted = s!.closing
+    s!.closing = false
     if (code && /unknown option.*permission-prompts/i.test(err) && s!.supportsPromptsNone) {
       s!.supportsPromptsNone = false // older Claude Code: retry without the flag
       record(id, { type: 'system', text: 'Claude Code bản cũ: chạy lại không có --permission-prompts.' })
       setStatus(id, s!, 'stopped')
-      if (s!.lastMessage) sendMessage(id, s!.lastMessage, { silent: true })
+      for (const m of lost) sendMessage(id, m.text, { silent: true, app: m.app, retried: m.retried })
+      return
+    }
+    // The human's messages that no turn picked up: send them again once, then report.
+    const mine = wanted ? [] : lost.filter((m) => !m.app)
+    for (const m of mine.filter((m) => m.retried)) notDelivered(id, m, `Claude Code dừng hai lần liên tiếp trước khi nhận tin. ${err.slice(-300)}`)
+    const again = mine.filter((m) => !m.retried)
+    if (again.length) {
+      record(id, { type: 'system', text: `Claude Code dừng (mã ${code ?? '?'}) trước khi nhận ${again.length} tin nhắn của bạn; đang khởi động lại và gửi lại…` })
+      setStatus(id, s!, 'starting')
+      setTimeout(() => { for (const m of again) sendMessage(id, m.text, { silent: true, retried: true }) }, 1000)
       return
     }
     if (code && code !== 143) {
@@ -141,14 +168,24 @@ function ensureProcess(id: string): Session {
   return s
 }
 
-function write(s: Session, obj: unknown) {
-  s.proc?.stdin?.write(JSON.stringify(obj) + '\n')
+/** Write one line to Claude Code; false if it no longer reads (exited or exiting). */
+function write(s: Session, obj: unknown): boolean {
+  const p = s.proc
+  const st = p?.stdin
+  if (!p || !st || p.exitCode !== null || st.destroyed || st.writableEnded) return false
+  st.write(JSON.stringify(obj) + '\n', () => { /* errors: see stdin 'error' and 'close' */ })
+  return true
 }
 
-export function sendMessage(id: string, text: string, opts: { silent?: boolean } = {}): void {
+function notDelivered(id: string, m: Pending, why: string): void {
+  record(id, { type: 'error', text: `Tin nhắn chưa gửi được: «${short(m.text, 120)}». ${why}`.trim() })
+}
+
+export function sendMessage(id: string, text: string, opts: { silent?: boolean; app?: boolean; retried?: boolean } = {}): void {
   const s = ensureProcess(id)
   if (!opts.silent) record(id, { type: 'user', text })
-  s.lastMessage = text
+  // Queued even if this write fails: the process is about to close and 'close' re-sends it.
+  s.unconfirmed.push({ text, app: !!opts.app, retried: !!opts.retried })
   write(s, { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: s.sessionId })
   if (s.status !== 'working') setStatus(id, s, 'working')
 }
@@ -164,6 +201,7 @@ export function stop(id: string): void {
   const s = sessions.get(id)
   if (!s?.proc) return
   const p = s.proc
+  s.closing = true
   p.stdin?.end()
   setTimeout(() => { if (!p.killed && p.exitCode === null) p.kill() }, 5000)
 }
@@ -175,7 +213,7 @@ export function stopAll(): void {
 /** Tell a running agent about something the app did (no-op if it isn't running). */
 export function notifyAgent(id: string, text: string): void {
   const s = sessions.get(id)
-  if (s?.proc) sendMessage(id, `[APP] ${text}`, { silent: true })
+  if (s?.proc) sendMessage(id, `[APP] ${text}`, { silent: true, app: true })
 }
 
 export function kickoffPrompt(id: string): string {
@@ -232,7 +270,7 @@ function handleLine(id: string, s: Session, line: string) {
   switch (m.type) {
     case 'system':
       if (m.subtype === 'init') {
-        s.lastMessage = null
+        s.unconfirmed.shift() // a turn started: the oldest queued message reached Claude Code
         writeJson(join(projectDir(id), '.vidcc', 'session.json'), { sessionId: s.sessionId, started: true })
         setStatus(id, s, 'working')
         record(id, { type: 'system', text: `Phiên Claude Code sẵn sàng · ${m.model ?? ''}`, data: { session: m.session_id } })
@@ -263,6 +301,7 @@ function handleLine(id: string, s: Session, line: string) {
       break
     }
     case 'result': {
+      s.unconfirmed = [] // the turn ended: everything queued before it was read
       const cost = typeof m.total_cost_usd === 'number' ? ` · ~$${m.total_cost_usd.toFixed(2)} (ước tính)` : ''
       const dur = m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ''
       record(id, {

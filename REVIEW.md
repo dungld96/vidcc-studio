@@ -125,6 +125,11 @@ video" → vẫn là nhạc cũ (mix.py chạy lại vì `cfg` đổi, nhưng tr
 ## 3. Cao
 
 ### H1. Main process có thể crash vì EPIPE khi ghi vào stdin của Claude Code
+> **Đã sửa.** Tái hiện được: khi Claude Code đã đóng stdin nhưng chưa thoát hẳn, gửi tin làm hiện hộp thoại
+> "Uncaught Exception: write EPIPE" và app đứng. Thêm listener lỗi cho stdin, chỉ ghi khi tiến trình còn đọc. Tin của
+> người dùng chưa được lượt nào nhận (trước `system/init`) mà tiến trình chết thì được khởi động lại và gửi lại đúng
+> một lần; lỗi lần nữa thì feed ghi "Tin nhắn chưa gửi được" kèm lý do từ stderr. Tin `[APP]` không gửi lại; bấm
+> "Tắt agent" thì không gửi lại. Trước đây tin bị mất lặng lẽ.
 `src/main/agent.ts:144-146`: `s.proc?.stdin?.write(...)` không có listener `'error'` trên `stdin`. Nếu `claude`
 thoát sớm (cờ không hỗ trợ, resume lỗi, chưa đăng nhập), lần ghi tiếp theo phát `EPIPE` trên stream không có
 handler → **uncaught exception trong main process** (Electron hiện hộp thoại lỗi / thoát). Chính đường "retry không
