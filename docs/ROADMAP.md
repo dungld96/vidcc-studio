@@ -31,6 +31,21 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
 - **Xong khi:** cài đặt / cập nhật không cần thao tác kỹ thuật.
 
+### 0.5 Chế độ tự động hoàn toàn `[ ]`
+Mỗi video chọn **Có duyệt** (như hiện nay) hoặc **Tự động**: agent làm từ đầu vào tới bộ file sẵn sàng đăng
+YouTube mà không hỏi ai. Cần 0.2 và 0.3 xong trước (chạy dài không người trông); 1.2 làm song song để bù cho
+việc không còn người duyệt.
+- [ ] `project.json` → `mode: 'guided' | 'auto'` (`types.ts`); chọn khi tạo dự án
+- [ ] Kiểm tra trước khi chạy: có audio + SRT, bộ công cụ đã cài, intro/outro đã chọn hoặc ghi rõ không dùng; thiếu thì không cho bật
+- [ ] Playbook mục "Autonomous mode": tự duyệt tư liệu với tiêu chí chặt hơn, bỏ tư liệu giấy phép chưa rõ, không tốn tiền,
+      không lệch brief (không làm được thì dừng và báo thất bại kèm lý do); agent biết chế độ qua `VIDCC_MODE`
+- [ ] `state.py approval` không chặn ở chế độ tự động: agent tự trả lời, ghi `answered_by: "agent"`
+- [ ] App tự nhắc agent làm tiếp khi hết lượt mà `deliver` chưa xong (có giới hạn số lần); hết hạn mức thì chờ
+- [ ] Trong lúc chạy: mọi tab chỉ xem, không chat, không duyệt; nút **Dừng & chuyển sang thủ công** (xác nhận, một chiều)
+- [ ] Kết thúc ở `output/` đủ file đã qua kiểm tra; không tự tải Drive, không tự đăng YouTube
+- [ ] `report.md` có mục "Các quyết định agent tự đưa ra"; sau bàn giao dự án về chế độ thường
+- **Xong khi:** tạo dự án ở chế độ Tự động rồi không đụng tới, sáng ra có đủ `final.mp4`, thumbnail, mô tả, chương, report.
+
 ## Phase 1: Video đẹp hơn, ít phải sửa
 
 ### 1.1 Không cần `.srt` (Whisper trên máy) `[ ]`
