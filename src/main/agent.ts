@@ -25,6 +25,8 @@ interface Session {
   unconfirmed: Pending[]
   /** The human pressed "Tắt agent": the exit is wanted, nothing is re-sent. */
   closing: boolean
+  /** --resume found no such session (folder moved, cleaned up after ~30 days, other machine). */
+  resumeLost: boolean
 }
 
 interface Pending { text: string; app: boolean; retried: boolean }
@@ -96,7 +98,7 @@ function ensureProcess(id: string): Session {
   const dir = projectDir(id)
   const saved = readJson<{ sessionId?: string; started?: boolean }>(join(dir, '.vidcc', 'session.json'), {})
   if (!s) {
-    s = { proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true, unconfirmed: [], closing: false }
+    s = { proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true, unconfirmed: [], closing: false, resumeLost: false }
     sessions.set(id, s)
   }
   const resume = !!saved.started
@@ -141,6 +143,11 @@ function ensureProcess(id: string): Session {
     s!.unconfirmed = []
     const wanted = s!.closing
     s!.closing = false
+    if (s!.resumeLost || /No conversation found with session ID/i.test(err)) {
+      s!.resumeLost = false
+      startFreshSession(id, s!, lost.filter((m) => !m.app))
+      return
+    }
     if (code && /unknown option.*permission-prompts/i.test(err) && s!.supportsPromptsNone) {
       s!.supportsPromptsNone = false // older Claude Code: retry without the flag
       record(id, { type: 'system', text: 'Claude Code bản cũ: chạy lại không có --permission-prompts.' })
@@ -166,6 +173,41 @@ function ensureProcess(id: string): Session {
     }
   })
   return s
+}
+
+/** Claude Code has no conversation for our session id any more: open a new session for the
+ * project and brief it from the files, the original request and the recent conversation (H2),
+ * then hand it the messages that were waiting. */
+function startFreshSession(id: string, s: Session, waiting: Pending[]): void {
+  const dir = projectDir(id)
+  s.sessionId = randomUUID()
+  writeJson(join(dir, '.vidcc', 'session.json'), { sessionId: s.sessionId, started: false })
+  record(id, { type: 'app', text: 'Phiên Claude Code cũ không mở lại được (thư mục dự án đã được di chuyển, phiên quá cũ đã bị dọn, hoặc đang ở máy khác). Đã mở phiên mới: agent đọc lại trạng thái dự án và hội thoại gần đây để làm tiếp, không làm lại phần đã xong.' })
+  setStatus(id, s, 'starting')
+  sendMessage(id, recoveryPrompt(id, waiting.map((m) => m.text)), { silent: true })
+}
+
+export function recoveryPrompt(id: string, waiting: string[]): string {
+  const dir = projectDir(id)
+  const meta = readMeta(dir)!
+  // recent conversation, oldest first, without the waiting messages (they come last, in full)
+  const talk = history(id, 400).filter((e) => e.type === 'user' || e.type === 'assistant')
+  while (talk.length && talk[talk.length - 1].type === 'user' && waiting.includes(talk[talk.length - 1].text)) talk.pop()
+  const recent = talk.slice(-20).map((e) => `- ${e.type === 'user' ? 'Người dùng' : 'Agent'}: ${short(e.text.replace(/\s+/g, ' '), 300)}`)
+  return [
+    `Phiên làm việc trước của dự án "${meta.name}" không mở lại được, nên đây là một phiên mới. Dự án vẫn còn nguyên trên đĩa.`,
+    `Thư mục dự án (cwd): ${posix(dir)}.`,
+    'Trước khi làm gì: đọc .vidcc/state.json, .vidcc/approvals.json và các file trong work/ để biết đã làm tới đâu. Không làm lại những gì đã xong; giữ nguyên các lựa chọn của người dùng (cảnh đã khoá, tư liệu đã duyệt/loại, work/audio.json, intro/outro).',
+    '',
+    'Yêu cầu ban đầu:',
+    meta.brief || '(không có mô tả thêm)',
+    ...(recent.length ? ['', 'Hội thoại gần đây (trích, cũ → mới):', ...recent] : []),
+    '',
+    waiting.length ? 'Tin nhắn mới nhất của tôi:' : 'Tiếp tục công việc từ chỗ đã dừng.',
+    ...waiting,
+    '',
+    'Làm theo playbook VidCC.'
+  ].join('\n')
 }
 
 /** Write one line to Claude Code; false if it no longer reads (exited or exiting). */
@@ -301,6 +343,10 @@ function handleLine(id: string, s: Session, line: string) {
       break
     }
     case 'result': {
+      if (m.startup_failure_reason === 'resume_target_not_found') {
+        s.resumeLost = true // handled when the process closes: a new session takes the waiting messages
+        break
+      }
       s.unconfirmed = [] // the turn ended: everything queued before it was read
       const cost = typeof m.total_cost_usd === 'number' ? ` · ~$${m.total_cost_usd.toFixed(2)} (ước tính)` : ''
       const dur = m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ''
