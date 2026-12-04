@@ -6,7 +6,7 @@ import {
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS, orphanTarget } from '@shared/types'
 import type {
-  Approval, Asset, AudioConfig, PlanSaveResult, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
+  Approval, Asset, AudioConfig, PlanSaveResult, QaFile, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
@@ -189,7 +189,8 @@ export function snapshot(id: string): ProjectSnapshot {
     segmentsChecking: isChecking(id),
     notesDelivered: (() => { try { return Number(readFileSync(join(dir, '.vidcc', 'app_notes.delivered'), 'utf-8').trim()) || 0 } catch { return 0 } })(),
     audio: readAudioConfig(id),
-    locks: liveLocks(dir)
+    locks: liveLocks(dir),
+    qa: readJson<QaFile | null>(join(dir, 'work', 'qa.json'), null)
   }
 }
 
@@ -362,6 +363,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('.vidcc/app_notes')) return 'notes'
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
+  if (r === 'work/qa.json') return 'qa'
   if (r === 'work/render.json') return 'render-config'
   if (r.startsWith('work/segments')) return 'segments'
   if (r.startsWith('work/audio')) return 'audio'

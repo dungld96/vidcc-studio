@@ -131,7 +131,7 @@ export default function ProjectView({ id }: { id: string }) {
           {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
           {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} jobs={jobs} locks={snap.locks} />}
           {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments}
-            locks={snap.locks} edits={shotEdits} setEdits={setShotEdits} />}
+            locks={snap.locks} edits={shotEdits} setEdits={setShotEdits} qa={snap.qa} />}
           {tab === 'audio' && <AudioPanel snap={snap} jobs={jobs} />}
           {tab === 'delivery' && <Delivery snap={{ ...snap, jobs }} />}
           {tab === 'inputs' && (

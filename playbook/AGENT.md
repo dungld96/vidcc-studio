@@ -36,6 +36,7 @@ work/clips/specs.json        film clip specs → work/clips/<id>.mp4
 work/structure.json          title, subtitle, chapters (cue index + its text), per-chapter default keys
 work/keywords.json           narration phrase → asset keys (+ optional name label)
 work/plan.json               shot list (the human edits this in the app; "locked" shots are theirs)
+work/qa.json                 your review of each shot's picture (review_shots.py; the app shows the flags)
 work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
 work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
@@ -120,6 +121,24 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    for people/events worth a name tag) and run `plan.py .`. Check the summary
    (distinct assets, max reuse ≤ 4). Spot-check with `render.py . --still <t> ...`
    and Read the stills (title card, a portrait, a map, a clip, subtitle wrapping).
+   **Review every shot before rendering** (re-rendering costs far more than a swap):
+   `review_shots.py . sheets`, then Read every `work/review/shots_NN.jpg`. Each cell shows the picture,
+   the narration spoken over it and hints (`×n` uses, `DUP` = also in one of the 3 shots before,
+   `SOFT`, `LOCKED` = the human's: leave it). For each shot ask: does the picture show what is being
+   said (person, place, event, object)? Is it from the right period and place (no modern photos,
+   museum shots or other countries)? Is it repeated too close or too often? Is it sharp enough to be
+   on screen? Flag what fails: `review_shots.py . flag '#12' '#31' --issue mismatch|period|duplicate|quality|other --note "..."`,
+   then `review_shots.py . ok --rest` for the rest. Fix each flag:
+   - a better picture exists: `review_shots.py . candidates '#12'` (Read `work/review/cand_<shot>.jpg`),
+     then `review_shots.py . swap '#12' c3` (`--label` / `--no-label` when the name tag must change).
+     `plan.py` keeps such picks while the shot's timing stays the same.
+   - the asset is bad everywhere (modern, wrong subject): `assets.py . reject <id> --reason "..."`, re-run
+     `plan.py .`, review the shots that changed (`sheets --only unreviewed`).
+   - a whole passage maps to the wrong key: fix `work/keywords.json`, re-run `plan.py .`, review again.
+   - nothing in the library fits: fetch more (`fetch_assets.py`) or draw a map/card, then swap.
+   Finish with `review_shots.py . status`: no open flags and nothing unreviewed, or explain in
+   `report.md` what you could not fix. After a re-plan or the human's edits, review the shots marked
+   unreviewed again (`sheets --only unreviewed`).
 6. **render** — `render.py .` (resumable; re-running skips unchanged segments).
    A 45-minute video takes ~25 min on 4 cores. Clips play at their own speed and keep their
    aspect (blurred sides); a `WARNING: shot … holds its last frame` means a clip is shorter than
@@ -216,6 +235,8 @@ above still applies, with these changes:
   not improvise: mark the stage `failed` with a clear reason
   (`state.py . stage <name> failed --message "..."`, in the language of the brief) and end the turn.
   The app stops the run and hands the project back to the human.
+- The shot review in step 5 is mandatory: render only once `review_shots.py . status` shows no open
+  flags and nothing unreviewed (or the report explains what could not be fixed).
 - Deliver everything in step 8 (thumbnail passing `check.py`, `description.txt`, `chapters.txt`,
   `report.md`) and mark `deliver` done last, only when all of it is in `output/`. The app checks the
   files before it ends the run. Never upload anything: the human does that after the run.

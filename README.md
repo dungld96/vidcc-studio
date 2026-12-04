@@ -12,7 +12,7 @@
 | **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent; agent đã dùng bao nhiêu lượt, token, thời gian |
 | **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
 | **Tư liệu** | Lưới ảnh/clip: lọc theo chủ đề/trạng thái, loại/giữ hàng loạt, xem nguồn & giấy phép |
-| **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi** |
+| **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi**; kết quả agent tự kiểm tra từng cảnh (đạt / đã thay / gắn cờ kèm lý do), lọc cảnh bị gắn cờ |
 | **Âm thanh** | Nhạc nền tự soạn theo tâm trạng (trầm buồn / căng thẳng / hy vọng / êm dịu) hoặc bài nhạc của bạn, chỉnh độ to, nghe thử, ghép lại |
 | **Xem trước** | Phát bản hoàn chỉnh, nhảy theo chương, xem từng đoạn đã render |
 | **Intro/Outro** | Thư viện intro/outro của kênh (Cài đặt), mỗi dự án tự chọn hoặc không dùng; cảnh báo khi chưa chọn |

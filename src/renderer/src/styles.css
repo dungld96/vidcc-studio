@@ -203,3 +203,5 @@ fieldset.readonly:disabled button, fieldset.readonly:disabled input, fieldset.re
 .pill.auto { background: #1d2a40; border-color: #2e4f7d; color: #a9c8ff; }
 .banner.auto { border-color: #2e4f7d; background: #141e2e; }
 .banner.ok-banner { border-color: #2c5a40; background: #13241b; }
+.pill.qa-flag { background: #3a1b19; border-color: #6b2f2c; color: #ffb4ad; }
+.pill.qa-fixed { background: #13241b; border-color: #2c5a40; color: #9fe3bd; }

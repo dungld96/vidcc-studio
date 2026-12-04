@@ -127,6 +127,19 @@ export interface Shot {
   locked?: boolean
   cue_text?: string        // chapter cards: the subtitle the chapter starts at (plan.py re-finds it after SRT edits)
   cue?: number             // chapter cards: the "cue" structure.json gave (a changed one is a deliberate move)
+  picked?: 'qa'            // the agent chose this picture while reviewing the shots (plan.py keeps it, 1.2)
+}
+
+/** work/qa.json (toolkit/review_shots.py, 1.2): the agent's review of each shot's picture. An entry
+ * counts only while the shot still shows `asset` (a re-plan or a human edit makes it unreviewed). */
+export type QaIssue = 'mismatch' | 'period' | 'duplicate' | 'quality' | 'other'
+export interface QaEntry { asset?: string | null; verdict: 'ok' | 'flagged' | 'fixed'; issues?: QaIssue[]; note?: string; at: number }
+export interface QaFile { shots: Record<string, QaEntry>; updatedAt?: number }
+
+/** The review that still applies to a shot, or null. */
+export const qaOf = (qa: QaFile | null | undefined, s: Pick<Shot, 'id' | 'asset'>): QaEntry | null => {
+  const e = qa?.shots?.[s.id]
+  return e && (e.asset ?? null) === (s.asset ?? null) ? e : null
 }
 
 /** A shot edit made in the app. `base_s` is the shot's start time when it was edited:
@@ -372,6 +385,7 @@ export interface ProjectSnapshot {
   notesDelivered: number             // how many of .vidcc/app_notes.jsonl the agent has received
   audio: AudioConfig                 // work/audio.json with defaults (the agent may change it too)
   locks: Record<string, LockInfo>   // live locks only
+  qa: QaFile | null                  // work/qa.json, the agent's shot review (1.2)
 }
 
 export type PushEvent =

@@ -66,10 +66,14 @@ việc không còn người duyệt.
 - [ ] Ingest: thiếu SRT thì tự chạy, báo tiến độ
 - **Xong khi:** chỉ cần kịch bản + audio, thẻ chương vẫn khớp ±0.3 s.
 
-### 1.2 Agent tự kiểm tra hình `[ ]`
-- [ ] `toolkit/review_shots.py`: bảng ảnh theo cảnh kèm lời thoại để agent Read và chấm
-- [ ] Playbook: bước QA chấm từng cảnh (khớp nội dung, hiện đại/sai thời kỳ, trùng lặp) và tự thay
-- [ ] Ghi kết quả vào `work/qa.json`; UI hiện cảnh bị gắn cờ
+### 1.2 Agent tự kiểm tra hình `[~]`
+- [x] `toolkit/review_shots.py`: bảng ảnh theo cảnh kèm lời thoại để agent Read và chấm
+      (16 cảnh/bảng, gợi ý ×n / DUP / SOFT / LOCKED; `candidates` + `swap` để thay ảnh, `plan.py` giữ ảnh đã thay)
+- [x] Playbook: bước QA chấm từng cảnh (khớp nội dung, hiện đại/sai thời kỳ, trùng lặp) và tự thay
+      (trước khi render; bắt buộc ở chế độ tự động)
+- [x] Ghi kết quả vào `work/qa.json`; UI hiện cảnh bị gắn cờ
+      (tab Cảnh: số cảnh đạt / đã thay / gắn cờ / chưa xem, lọc cảnh bị gắn cờ)
+- [ ] Đo trên 3 video thật: số cảnh người dùng phải đổi so với trước
 - **Xong khi:** số cảnh người dùng phải đổi giảm rõ so với MVP (đo trên 3 video).
 
 ### 1.3 Thêm nguồn tư liệu + bộ nhớ đệm chung `[ ]`

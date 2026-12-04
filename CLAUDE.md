@@ -81,6 +81,10 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (`hp`/`ha` handlers in `index.ts`) and the UI is read-only; "Dừng & chuyển sang thủ công" is `auto.handover`.
   The agent learns the mode from the kickoff, `VIDCC_MODE` and `project.json`; `state.py approval` needs
   `--decision`/`--reason` in auto mode and records `answered_by: "agent"`.
+- Shot review (1.2, `toolkit/review_shots.py`): sheets of shots with their narration, `flag`/`ok` into `work/qa.json`
+  (an entry counts only while the shot shows the same asset), `swap` writes `plan.json` under the `plan` lock, refuses
+  locked shots and marks the shot `"picked": "qa"`, which `plan.py` keeps for the same slot (`--fresh` drops it).
+  `picked` is not a pixel key. The Shots tab shows the flags (`qaOf` in `types.ts`).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

@@ -216,7 +216,7 @@ def project_lock(project: "Project", name: str, wait: float = 0.0):
 
 
 LOCK_WHAT = {"plan": "work/plan.json", "manifest": "work/assets/manifest.json",
-             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json",
+             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json", "qa": "work/qa.json",
              "render": "rendering / assembling (work/segments, work/audio, output)"}
 _HELD_ENV = "VIDCC_HELD_LOCKS"   # "name:pid,..." — locks held by an ancestor process
 
