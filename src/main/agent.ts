@@ -10,6 +10,7 @@ import { push } from './bus'
 import { descendants, killPids, spawnTree } from './proctree'
 import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir } from './env'
 import { getSettings } from './settings'
+import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
 
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite']
@@ -73,6 +74,7 @@ function buildArgs(id: string, s: Session, resume: boolean): string[] {
     '--append-system-prompt-file', playbookFile(),
     '--add-dir', toolkitDir(),
     '--permission-mode', st.permissionMode || 'acceptEdits',
+    '--settings', agentSettingsFile(),   // deny rules + guard hook: no access to credentials (H5)
     '--allowedTools', ALLOWED_TOOLS.join(',')
   ]
   if (s.supportsPromptsNone) args.push('--permission-prompts', 'none')

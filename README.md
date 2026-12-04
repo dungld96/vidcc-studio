@@ -55,7 +55,7 @@ npm run dist:win   # tạo bộ cài trong release/<version>/
 
 ## Google Drive (tuỳ chọn)
 
-App tự đăng nhập Google bằng OAuth trên máy bạn; **agent không bao giờ thấy token**. Upload dùng Drive API trực tiếp nên không giới hạn dung lượng.
+App tự đăng nhập Google bằng OAuth trên máy bạn; token và Client secret được mã hoá, chỉ app dùng (agent bị chặn đọc chúng, xem *Quyền hạn & an toàn*). Upload dùng Drive API trực tiếp nên không giới hạn dung lượng.
 
 1. Vào <https://console.cloud.google.com> → tạo project → **APIs & Services → Library** → bật **Google Drive API**.
 2. **OAuth consent screen**: loại *External*, thêm email của bạn vào *Test users*.
@@ -140,8 +140,9 @@ Trong app, skill được chép vào `.claude/skills/` của mỗi dự án nên
 
 ## Quyền hạn & an toàn
 
-- Agent chỉ làm việc trong thư mục dự án; được chạy lệnh, đọc/ghi file, tìm kiếm và tải trang web.
+- Agent làm việc trong thư mục dự án; được chạy lệnh (Bash), đọc/ghi file, tìm kiếm và tải trang web. Công cụ sửa file chỉ ghi được trong thư mục dự án; lệnh Bash thì chạy với quyền của tài khoản Windows của bạn.
 - Agent **không** giữ thông tin đăng nhập; tải lên Drive do app làm và chỉ khi bạn bấm.
+- Thông tin đăng nhập được che chắn hai lớp: luật chặn của Claude Code (không đọc/sửa thư mục dữ liệu của app, `~/.claude`, `~/.ssh`, `~/.aws`…) và hook `toolkit/guard.py` chặn lệnh Bash nhắc tới các chỗ đó. Token Google và Client secret được mã hoá. Đây là lớp bảo vệ **tốt nhất có thể, không phải sandbox**: nó chặn các lần thử thông thường và nội dung web độc hại kiểu chỉ dẫn chèn vào trang, nhưng một lệnh cố tình che giấu đường dẫn vẫn có thể lọt. Đừng dùng app trên máy có dữ liệu bạn không muốn bất kỳ chương trình nào đọc được.
 - Playbook yêu cầu agent hỏi bạn trước khi dùng tư liệu có giấy phép không rõ, phát sinh chi phí, hoặc ghi đè sản phẩm đã duyệt.
 - Tư liệu ưu tiên phạm vi công cộng; trang nguồn và giấy phép được lưu cho từng ảnh/clip và ghi vào mô tả.
 

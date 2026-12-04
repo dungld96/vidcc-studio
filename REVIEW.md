@@ -172,6 +172,11 @@ dùng `copyFileSync` trên main process. Audio 45 phút WAV, video tham khảo h
 responding", mọi IPC treo. **Sửa:** `fs.promises.copyFile` (hoặc stream có tiến độ) trong một job `setup`.
 
 ### H5. Cam kết "agent không thấy thông tin đăng nhập" không được cưỡng chế
+> **Đã sửa (mức tốt nhất có thể).** Agent chạy với `--settings` (`src/main/guard.ts`): luật chặn Read/Edit vào thư mục
+> dữ liệu app, `~/.claude`, `~/.ssh`, `~/.aws`, … và hook `toolkit/guard.py` trên Bash + công cụ file (nhận cả `~`,
+> `$HOME`, `%APPDATA%`, `C:\`, `/c/`, dấu cách escape; cho phép venv của toolkit). Kiểm chứng với Claude Code thật
+> (haiku): `cat` bị hook chặn, Read bị luật chặn, lệnh hợp lệ chạy, bí mật không lọt. Client secret mã hoá bằng
+> safeStorage (file cũ tự chuyển). README nói rõ đây không phải sandbox. WebFetch giữ nguyên theo lựa chọn.
 Agent có `Bash` không giới hạn (`agent.ts:14,67`) và đọc nội dung web (WebFetch, trang LoC/Commons) nên có rủi ro
 prompt injection. Bằng Bash nó đọc được `%APPDATA%/VidCC Studio/settings.json` (chứa `googleClientSecret` dạng
 rõ), `google-token.bin` (DPAPI của Windows giải mã được bởi bất kỳ tiến trình nào cùng user), cũng như mọi file
