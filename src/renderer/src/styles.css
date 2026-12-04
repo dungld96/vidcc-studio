@@ -153,6 +153,7 @@ pre.inline { display: inline; }
 .preview .side { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .chapter-link { text-align: left; font-size: 12px; padding: 4px 8px; }
 .seglist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .seglist button { font-size: 11px; padding: 4px; }
+.seglist button.stale { border-color: #6a5420; color: var(--warn); }
 
 .files { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .file { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }

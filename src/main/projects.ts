@@ -6,13 +6,14 @@ import {
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS } from '@shared/types'
 import type {
-  Approval, Asset, AudioConfig, PlanSaveResult, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
+  Approval, Asset, AudioConfig, PlanSaveResult, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
 import { agentStatus } from './agent'
 import { jobsFor } from './jobs'
 import { liveLocks, withLock } from './locks'
+import { isChecking, onChecked, scheduleCheck } from './segcheck'
 
 export function readJson<T>(file: string, fallback: T): T {
   try {
@@ -154,12 +155,7 @@ export function snapshot(id: string): ProjectSnapshot {
   const dir = projectDir(id)
   const meta = readMeta(dir)!
   const man = readJson<{ assets: Asset[] }>(join(dir, 'work', 'assets', 'manifest.json'), { assets: [] })
-  const segDir = join(dir, 'work', 'segments')
-  const list = existsSync(join(segDir, 'list.txt')) ? readFileSync(join(segDir, 'list.txt'), 'utf-8').split('\n').filter(Boolean) : []
-  const segments = list.map((_, n) => {
-    const m = readJson<{ a?: number; b?: number } | null>(join(segDir, `seg_${String(n).padStart(3, '0')}.json`), null)
-    return { n, rendered: !!m && existsSync(join(segDir, `seg_${String(n).padStart(3, '0')}.mp4`)), a: m?.a, b: m?.b }
-  })
+  const segments = readSegments(id, dir)
   return {
     summary: summary(meta, dir),
     assets: man.assets,
@@ -169,8 +165,29 @@ export function snapshot(id: string): ProjectSnapshot {
     inputs: listFiles(join(dir, 'input')).map(({ name, size }) => ({ name, size })),
     jobs: jobsFor(id),
     segments,
+    segmentsChecking: isChecking(id),
     locks: liveLocks(dir)
   }
+}
+
+const mtime = (f: string) => { try { return statSync(f).mtimeMs } catch { return 0 } }
+
+/** Segments of the current plan with their state from work/segments/status.json; a status
+ * older than what it was computed from triggers a background re-check. */
+function readSegments(id: string, dir: string): SegmentInfo[] {
+  const segDir = join(dir, 'work', 'segments')
+  const statusFile = join(segDir, 'status.json')
+  const st = readJson<{ segments?: { n: number; a: number; b: number; state: SegmentInfo['state'] }[] } | null>(statusFile, null)
+  const inputs = [join(dir, 'work', 'plan.json'), join(dir, 'work', 'assets', 'manifest.json'), join(dir, 'work', 'render.json')]
+  if (!st || Math.max(...inputs.map(mtime)) > mtime(statusFile)) scheduleCheck(id, dir, 300, true)
+  const mp4 = (n: number) => existsSync(join(segDir, `seg_${String(n).padStart(3, '0')}.mp4`))
+  if (st?.segments) return st.segments.map((x) => ({ n: x.n, a: x.a, b: x.b, state: x.state, rendered: mp4(x.n) }))
+  // no status yet (older project): fall back to the last render's list
+  const list = existsSync(join(segDir, 'list.txt')) ? readFileSync(join(segDir, 'list.txt'), 'utf-8').split('\n').filter(Boolean) : []
+  return list.map((_, n) => {
+    const m = readJson<{ a?: number; b?: number } | null>(join(segDir, `seg_${String(n).padStart(3, '0')}.json`), null)
+    return { n, rendered: !!m && mp4(n), a: m?.a, b: m?.b }
+  })
 }
 
 // ----------------------------------------------------------------- edits from the UI
@@ -299,6 +316,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('.vidcc/locks')) return 'locks'
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
+  if (r === 'work/render.json') return 'render-config'
   if (r.startsWith('work/segments')) return 'segments'
   if (r.startsWith('work/audio')) return 'audio'
   if (r.startsWith('output/')) return 'outputs'
@@ -322,7 +340,10 @@ export function watchProject(id: string): void {
           timers.delete(id)
           const s = pending.get(id)
           pending.delete(id)
-          if (s?.size) push({ kind: 'project-changed', projectId: id, what: [...s] })
+          if (!s?.size) return
+          push({ kind: 'project-changed', projectId: id, what: [...s] })
+          // what a segment's pixels depend on changed: recompute which segments are stale
+          if (['plan', 'assets', 'inputs', 'render-config'].some((k) => s.has(k))) scheduleCheck(id, dir)
         }, 400))
       }
     })
@@ -331,6 +352,8 @@ export function watchProject(id: string): void {
     /* recursive watch unsupported: the UI also refreshes on job/agent events */
   }
 }
+
+onChecked((projectId) => push({ kind: 'project-changed', projectId, what: ['segments'] }))
 
 export function unwatchAll(): void {
   for (const w of watchers.values()) w.close()

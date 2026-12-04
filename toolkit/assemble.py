@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Join rendered segments, mix narration + background music, and write delivery files.
 
-  python assemble.py <project> [--name final] [--light | --no-light] [--raw-audio]
+  python assemble.py <project> [--name final] [--light | --no-light] [--raw-audio] [--no-render] [--jobs N]
+
+Segments are checked against the current plan first (render.py's segment hash): stale or
+missing ones are rendered before joining (--no-render: stop and list them instead), so the
+output never mixes old cuts in. The narration must still match the plan's duration, and the
+joined video and audio streams are measured before output/<name>.mp4 is replaced.
 
 Channel intro/outro: if project.json has "intro"/"outro" ({"name", "path"}), the clips are
 normalised to the render format (1920x1080, 25 fps, same x264 settings, -14 LUFS) into
@@ -17,6 +22,7 @@ turned on by --light or "light": true in project.json, skipped if not smaller th
 and output/chapters.txt (YouTube chapter list from the plan).
 """
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -28,6 +34,41 @@ from vidcc.common import audio_config, ffmpeg_bin, media_duration, project_from_
 def fmt(t):
     t = int(t)
     return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60:02d}:{t % 60:02d}"
+
+
+def stream_duration(path: Path, kind: str) -> float:
+    """Duration of the video ("v") or audio ("a") stream, read by stream-copying it to
+    nowhere (fast, and works without ffprobe)."""
+    err = subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-stats", "-i", str(path), "-map", f"0:{kind}:0",
+                          "-c", "copy", "-f", "null", "-"], capture_output=True, text=True).stderr
+    m = re.findall(r"time=(\d+):(\d+):([\d.]+)", err)
+    if not m:
+        raise RuntimeError(f"could not measure the {kind} stream of {path.name}")
+    h, mi, se = m[-1]
+    return int(h) * 3600 + int(mi) * 60 + float(se)
+
+
+def ensure_segments(p, a) -> dict:
+    """Every segment of the current plan, rendered from exactly the current content."""
+    import render as R
+    st = R.segment_status(p)
+    todo = [x for x in st["segments"] if x["state"] != "fresh"]
+    if todo:
+        desc = ", ".join(f"{x['n']} ({x['state']})" for x in todo[:12]) + (" ..." if len(todo) > 12 else "")
+        if a.no_render:
+            R.write_status(p, st)
+            sys.exit(f"{len(todo)} segment(s) out of date with the plan: {desc}. Run render.py first.")
+        print(f"{len(todo)} of {len(st['segments'])} segment(s) out of date ({desc}): rendering them first", flush=True)
+        update_stage(p, "deliver", "running", 0.05, f"Rendering {len(todo)} out-of-date segment(s) first")
+        cmd = [sys.executable, str(Path(__file__).with_name("render.py")), str(p.root)]
+        if a.jobs:
+            cmd += ["--jobs", str(a.jobs)]
+        subprocess.run(cmd, check=True)
+        st = R.segment_status(p)
+        left = [x["n"] for x in st["segments"] if x["state"] != "fresh"]
+        if left:
+            sys.exit(f"segments still out of date after rendering: {left}")
+    return st
 
 
 def _probe(path: Path) -> str:
@@ -102,15 +143,24 @@ def main():
     ap.add_argument("--no-light", dest="light", action="store_false")
     ap.add_argument("--light-mb", type=float, default=0, help=argparse.SUPPRESS)  # legacy: treated as --light
     ap.add_argument("--raw-audio", action="store_true", help="skip music/loudness mixing, use the narration as is")
+    ap.add_argument("--no-render", action="store_true", help="stop if a segment is out of date instead of rendering it")
+    ap.add_argument("--jobs", type=int, default=0, help="render processes for out-of-date segments (0 = render.py default)")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
     plan = read_json(p.work / "plan.json")
+    if not plan:
+        sys.exit("run plan.py first")
     audio = p.find_input(".mp3", ".wav", ".m4a", ".aac", ".flac")
-    lst = p.segments / "list.txt"
-    names = [l.split("'")[1] for l in lst.read_text(encoding="utf-8").splitlines() if "'" in l]
-    missing = [n for n in names if not (p.segments / n).exists()]
-    if missing:
-        sys.exit(f"missing segments: {missing[:5]} — run render.py")
+    if not audio:
+        sys.exit("no narration audio in input/")
+    voice_dur = media_duration(audio)
+    if abs(voice_dur - float(plan["duration"])) > 0.1:
+        sys.exit(f"the narration ({voice_dur:.2f} s) no longer matches the plan ({float(plan['duration']):.2f} s): "
+                 "the audio changed after planning. Run plan.py, then assemble again.")
+    st = ensure_segments(p, a)
+    fps = st["fps"]
+    lst = p.segments / "list.txt"   # written from the checked plan, never trusted from an older run
+    lst.write_text("".join(f"file 'seg_{x['n']:03d}.mp4'\n" for x in st["segments"]), encoding="utf-8")
     update_stage(p, "deliver", "running", 0.1, "Assembling final video")
     audio_codec = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     if not a.raw_audio:
@@ -128,6 +178,14 @@ def main():
     subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(audio),
                     "-map", "0:v", "-map", "1:a", "-c:v", "copy", *audio_codec,
                     "-movflags", "+faststart", "-metadata", f"title={title}", str(tmp)], check=True)
+    # Never deliver a cut whose picture and sound drift apart: measure both streams first.
+    want, tol = float(plan["duration"]), 0.1 + 1.0 / fps
+    got = {k: stream_duration(tmp, k) for k in ("v", "a")}
+    bad = {k: v for k, v in got.items() if abs(v - want) > tol}
+    if bad:
+        tmp.unlink(missing_ok=True)
+        sys.exit("joined " + ", ".join(f"{'video' if k == 'v' else 'audio'} {v:.2f} s" for k, v in bad.items())
+                 + f" instead of {want:.2f} s; {p.rel(out)} was left unchanged")
     meta = read_json(p.root / "project.json", {}) or {}
     intro_len = add_intro_outro(p, tmp, meta)
     tmp.replace(out)

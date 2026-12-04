@@ -1,4 +1,4 @@
-import type { StageName, StageStatus } from '@shared/types'
+import type { ProjectSnapshot, StageName, StageStatus } from '@shared/types'
 
 export const api = window.vidcc
 
@@ -27,6 +27,14 @@ export function fileUrl(projectId: string, rel: string | null | undefined, bust?
   if (!rel) return ''
   const path = rel.split('/').map(encodeURIComponent).join('/')
   return `vidcc://p/${projectId}/${path}${bust ? `?v=${bust}` : ''}`
+}
+
+/** How far the rendered segments lag behind the current plan (from work/segments/status.json). */
+export function segmentSummary(snap: ProjectSnapshot) {
+  const stale = snap.segments.filter((s) => s.state === 'stale').length
+  const missing = snap.segments.filter((s) => s.state === 'missing' || (!s.state && !s.rendered)).length
+  const final = snap.outputs.find((o) => o.name === 'final.mp4')
+  return { stale, missing, todo: stale + missing, checking: snap.segmentsChecking, final }
 }
 
 export function fmtTime(t: number): string {

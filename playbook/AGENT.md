@@ -35,7 +35,7 @@ work/plan.json               shot list (the human edits this in the app; "locked
 work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
 work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
-work/segments/               rendered segments (hash-checked; only changed ones re-render)
+work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
 output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
 .vidcc/approvals.json        open questions for the human (state.py approval)
@@ -109,10 +109,14 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 6. **render** — `render.py .` (resumable; re-running skips unchanged segments).
    A 45-minute video takes ~25 min on 4 cores. Run it in the background when
    your Bash tool supports that, and check progress periodically.
+   `render.py . --check` tells in seconds which segments are stale against the
+   current plan, without rendering.
 7. **qa** — Read stills at every chapter start (card timing must match narration)
-   and a few random points; verify `assemble.py` output duration equals the audio
-   duration (±0.1 s). Fix by editing keywords/plan and re-rendering — only changed
-   segments re-render.
+   and a few random points. `assemble.py` itself renders any segment that is stale
+   or missing, refuses a narration that changed after planning (re-run `plan.py`),
+   and measures the joined picture and sound against the plan (±0.1 s) before it
+   replaces `output/final.mp4`; if it stops, read its message instead of retrying.
+   Fix content by editing keywords/plan — only changed segments re-render.
 8. **deliver** — Background music: pick the mood that fits the narration (`somber` for
    war/loss, `tense` for conflict, `hopeful` for progress, `calm` for reflective or
    sleep/work-listening content) and write `work/audio.json`, e.g.

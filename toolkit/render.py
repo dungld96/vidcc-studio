@@ -3,7 +3,7 @@
 name labels, burned-in subtitles). Only segments whose content changed are
 re-rendered, so editing a few shots costs seconds, not the whole video.
 
-  python render.py <project> [--jobs 4] [--force] [--only 3,4] [--still 12.5 300]
+  python render.py <project> [--jobs 4] [--force] [--only 3,4] [--still 12.5 300] [--check]
 
 Reads   work/plan.json, input/*.srt, work/assets/manifest.json (an asset's "enhanced" file,
         written by enhance.py, replaces its "file"), optional work/render.json:
@@ -11,6 +11,9 @@ Reads   work/plan.json, input/*.srt, work/assets/manifest.json (an asset's "enha
          "crossfade": 0.7, "preset": "faster"}
 Writes  work/segments/seg_XXX.mp4 (+ .json with content hash), work/segments/list.txt
         --still writes work/review/still_<t>.jpg for quick visual checks.
+        work/segments/status.json: every segment of the current plan with its state
+        (fresh | stale | missing), rewritten after each render and by --check, which only
+        computes it (a few seconds, nothing rendered). assemble.py uses the same check.
 """
 from __future__ import annotations
 
@@ -39,16 +42,25 @@ G: dict = {}                 # per-process globals set by init()
 
 
 # --------------------------------------------------------------------------- setup
-def init(project_root: str):
-    import numpy as np
-    p = Project(Path(project_root))
-    cfg = {"fps": 25, "crf": 23, "subtitles": True, "sub_size": 54, "grain": 2.5, "crossfade": 0.7, "preset": "faster"}
+DEFAULT_CFG = {"fps": 25, "crf": 23, "subtitles": True, "sub_size": 54, "grain": 2.5, "crossfade": 0.7, "preset": "faster"}
+
+
+def load_inputs(p):
+    """Everything a segment's pixels depend on: plan, render settings, subtitle cues and
+    the sharpened copies that replace asset files."""
+    cfg = dict(DEFAULT_CFG)
     cfg.update(read_json(p.work / "render.json", {}) or {})
     plan = read_json(p.work / "plan.json")
     srt = p.find_input(".srt")
-    G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=parse_srt(srt) if srt else [],
-             duration=float(plan["duration"]))
-    G["swap"] = enhanced_files(p)
+    return plan, cfg, (parse_srt(srt) if srt else []), enhanced_files(p)
+
+
+def init(project_root: str):
+    import numpy as np
+    p = Project(Path(project_root))
+    plan, cfg, cues, swap = load_inputs(p)
+    G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=cues, duration=float(plan["duration"]))
+    G["swap"] = swap
     G["starts"] = [s["s"] for s in G["shots"]]
     G["cstarts"] = [c["s"] for c in G["cues"]]
     yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32)
@@ -387,6 +399,21 @@ def file_fingerprint(path: Path) -> str:
     return _fp_cache[key]
 
 
+def _canon(x):
+    """Numbers as floats: the app rewrites plan.json from JavaScript, where 28.0 comes back
+    as 28. Without this every app save would make all segments look changed. Floats
+    written by the toolkit are unchanged, so existing hashes stay valid."""
+    if isinstance(x, bool) or x is None or isinstance(x, str):
+        return x
+    if isinstance(x, (int, float)):
+        return float(x)
+    if isinstance(x, dict):
+        return {k: _canon(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_canon(v) for v in x]
+    return x
+
+
 def seg_hash(p, plan, cues, cfg, a, b, swap):
     xf = cfg["crossfade"]
     used = [s for s in plan["shots"] if s["e"] > a - xf - 0.01 and s["s"] < b + 0.01]
@@ -396,10 +423,31 @@ def seg_hash(p, plan, cues, cfg, a, b, swap):
         if f and p.abs(f).exists():
             files.append((f, file_fingerprint(p.abs(f))))
     sub = [c for c in cues if c["e"] > a and c["s"] < b]
-    blob = json.dumps({"v": 4, "a": a, "b": b, "shots": used, "files": files, "cues": sub, "cfg": cfg,
+    blob = json.dumps({"v": 4, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
                        "title": [plan.get("title"), plan.get("subtitle")], "dur": plan["duration"]},
                       sort_keys=True, ensure_ascii=False)
     return hashlib.sha1(blob.encode()).hexdigest()
+
+
+def segment_status(p) -> dict:
+    """The segments the current plan needs, each "fresh" (rendered from exactly this
+    content), "stale" (rendered from older content or other boundaries) or "missing"."""
+    plan, cfg, cues, swap = load_inputs(p)
+    fps, out = cfg["fps"], []
+    for n, (a, b) in enumerate(segments(plan, float(plan["duration"]))):
+        h = seg_hash(p, plan, cues, cfg, a, b, swap)
+        mp4 = p.segments / f"seg_{n:03d}.mp4"
+        meta = read_json(mp4.with_suffix(".json"), {}) or {}
+        state = "missing" if not mp4.exists() else "fresh" if meta.get("hash") == h else "stale"
+        out.append({"n": n, "a": round(a, 3), "b": round(b, 3), "hash": h, "state": state,
+                    "frames": round(b * fps) - round(a * fps)})
+    return {"checkedAt": time.time(), "duration": float(plan["duration"]), "fps": fps, "segments": out}
+
+
+def write_status(p, st: dict | None = None) -> dict:
+    st = st or segment_status(p)
+    write_json(p.segments / "status.json", st)
+    return st
 
 
 def render_segment(job):
@@ -430,10 +478,20 @@ def main():
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--only", default="")
     ap.add_argument("--still", nargs="*", type=float)
+    ap.add_argument("--check", action="store_true", help="only write work/segments/status.json")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
     if not (p.work / "plan.json").exists():
+        if a.check:
+            print("no plan yet")
+            return
         sys.exit("run plan.py first")
+    if a.check:
+        st = write_status(p)
+        count = {k: sum(1 for x in st["segments"] if x["state"] == k) for k in ("fresh", "stale", "missing")}
+        emit("segments_status", **count)
+        print(f"{len(st['segments'])} segments: {count['fresh']} up to date, {count['stale']} stale, {count['missing']} missing")
+        return
     init(str(p.root))
     if a.still:
         from PIL import Image
@@ -447,14 +505,13 @@ def main():
     segs = segments(plan, G["duration"])
     jobs, keep = [], 0
     only = {int(x) for x in a.only.split(",") if x.strip()}
-    for n, (sa, sb) in enumerate(segs):
-        h = seg_hash(p, plan, G["cues"], cfg, sa, sb, G["swap"])
-        meta = read_json(p.segments / f"seg_{n:03d}.json", {}) or {}
-        fresh = (p.segments / f"seg_{n:03d}.mp4").exists() and meta.get("hash") == h
+    status = segment_status(p)
+    for (sa, sb), x in zip(segs, status["segments"]):
+        n, fresh = x["n"], x["state"] == "fresh"
         if (fresh and not a.force and n not in only) or (only and n not in only):
             keep += 1
             continue
-        jobs.append((n, sa, sb, h))
+        jobs.append((n, sa, sb, x["hash"]))
     for stale in p.segments.glob("seg_*.mp4"):  # drop segments beyond the new count
         try:
             if int(stale.stem.split("_")[1].split(".")[0]) >= len(segs):
@@ -468,6 +525,7 @@ def main():
     emit("render_plan", total=len(segs), todo=[j[0] for j in jobs], reused=keep)
     print(f"{len(segs)} segments: {len(jobs)} to render, {keep} unchanged", flush=True)
     if not jobs:
+        write_status(p, status)
         update_stage(p, "render", "done", 1.0, f"All {len(segs)} segments up to date")
         return
     update_stage(p, "render", "running", 0.0, f"Rendering {len(jobs)} of {len(segs)} segments")
@@ -480,6 +538,7 @@ def main():
             emit("segment_done", n=n, done=done, total=len(jobs), eta=round(eta))
             update_stage(p, "render", progress=done / len(jobs), message=f"{done}/{len(jobs)} segments, ~{int(eta // 60)} min left")
             print(f"segment {n} done ({done}/{len(jobs)})", flush=True)
+    write_status(p)
     update_stage(p, "render", "done", 1.0, f"Rendered {len(jobs)} segment(s) in {int(time.time() - t0)} s")
 
 

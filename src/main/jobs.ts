@@ -36,7 +36,8 @@ export function updateJob(projectId: string, job: JobInfo, patch: Partial<JobInf
 /** Run `python <toolkit>/<script> <projectDir> ...args`. Resolves with exit success. */
 export function runToolkit(projectId: string, dir: string, script: string, args: string[], kind: JobInfo['kind'],
   label: string, onLine?: (l: string) => void): Promise<boolean> {
-  if (kind === 'render' && !args.includes('--jobs') && getSettings().renderJobs > 0) {
+  // assemble renders out-of-date segments itself, with the same process count
+  if ((kind === 'render' || kind === 'assemble') && !args.includes('--jobs') && getSettings().renderJobs > 0) {
     args = [...args, '--jobs', String(getSettings().renderJobs)]
   }
   return runPython(projectId, dir, join(toolkitDir(), script), [dir, ...args], kind, label, onLine)

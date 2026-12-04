@@ -65,6 +65,12 @@ Tốt hơn nữa: tách trạng thái do người dùng quyết định (`status
 (`work/assets/review.json`) mà chỉ app và `assets.py` ghi.
 
 ### C3. `assemble.py` ghép đoạn cũ, kể cả đoạn lệch thời lượng, mà không báo
+> **Đã sửa.** `render.py` có `segment_status` / `--check` (ghi `work/segments/status.json`: fresh/stale/missing);
+> `assemble.py` tự render đoạn cũ/thiếu trước khi ghép (`--no-render` để chỉ kiểm tra), viết lại `list.txt` từ plan
+> hiện tại, từ chối audio đã đổi sau khi lập kế hoạch, và đo luồng hình + tiếng trước khi thay `final.mp4`. App tự
+> chạy `--check` khi plan/tư liệu/đầu vào/`render.json` đổi, gắn nhãn "đoạn cũ" ở Cảnh, Xem trước, Bàn giao.
+> Lỗi tìm thêm khi kiểm thử: app ghi `plan.json` bằng JavaScript làm `28.0` thành `28`, đổi mã băm của mọi đoạn
+> sau mỗi lần lưu (render lại gần như toàn bộ); mã băm giờ chuẩn hoá số, hash cũ của plan do Python ghi giữ nguyên.
 `toolkit/assemble.py:111` chỉ kiểm tra file `seg_NNN.mp4` có tồn tại. Các trường hợp thực tế:
 - người dùng bấm **Lưu** (không render) rồi **Ghép lại video** → `final.mp4` không chứa sửa đổi;
 - render bị huỷ hoặc lỗi giữa chừng → ghép lẫn đoạn mới và cũ;

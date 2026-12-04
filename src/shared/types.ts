@@ -241,6 +241,17 @@ export interface NewProjectInput {
   autoStart: boolean
 }
 
+/** One segment of the current plan. `state` comes from work/segments/status.json
+ * (render.py --check / after each render): fresh = rendered from exactly the current
+ * content, stale = rendered from older content or boundaries, missing = not rendered. */
+export interface SegmentInfo {
+  n: number
+  rendered: boolean
+  a?: number
+  b?: number
+  state?: 'fresh' | 'stale' | 'missing'
+}
+
 export interface ProjectSnapshot {
   summary: ProjectSummary
   assets: Asset[]
@@ -249,7 +260,8 @@ export interface ProjectSnapshot {
   outputs: { name: string; size: number; mtime: number }[]
   inputs: { name: string; size: number }[]
   jobs: JobInfo[]
-  segments: { n: number; rendered: boolean; a?: number; b?: number }[]
+  segments: SegmentInfo[]
+  segmentsChecking: boolean          // render.py --check is recomputing status.json
   locks: Record<string, LockInfo>   // live locks only
 }
 

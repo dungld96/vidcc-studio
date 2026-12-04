@@ -1,12 +1,12 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import type { Asset, JobInfo, LockInfo, Plan, Shot, ShotEdit } from '@shared/types'
+import type { Asset, JobInfo, LockInfo, Plan, SegmentInfo, Shot, ShotEdit } from '@shared/types'
 import { api, errMsg, fileUrl, fmtTime } from '../lib'
 
 type Edits = Record<string, ShotEdit>
 
 export default function Shots(props: {
   id: string; plan: Plan | null; assets: Asset[]; jobs: JobInfo[]
-  segments: { n: number; rendered: boolean; a?: number; b?: number }[]
+  segments: SegmentInfo[]
   locks: Record<string, LockInfo>
   edits: Edits; setEdits: Dispatch<SetStateAction<Edits>>
 }) {
@@ -40,7 +40,7 @@ export default function Shots(props: {
   })
   const dirty = live.length
   const byId = new Map(props.assets.map((a) => [a.id, a]))
-  const segOf = (t: number) => props.segments.find((s) => s.a != null && s.b != null && t >= s.a! && t < s.b!)?.n
+  const segOf = (t: number) => props.segments.find((s) => s.a != null && s.b != null && t >= s.a! && t < s.b!)
 
   const edit = (s: Shot, patch: Partial<Shot>) => {
     if (frozen) return
@@ -113,7 +113,9 @@ export default function Shots(props: {
               <div className="time">
                 <div>{fmtTime(s.s)}</div>
                 <div className="muted small">{(s.e - s.s).toFixed(1)} s</div>
-                {seg != null && <div className="muted small">đoạn {seg}</div>}
+                {seg && <div className={`small ${seg.state === 'fresh' || !seg.state ? 'muted' : 'warn-text'}`}
+                  title={seg.state === 'stale' ? 'Đoạn này đã render theo nội dung cũ; sẽ render lại khi bấm render hoặc ghép video' : seg.state === 'missing' ? 'Đoạn này chưa được render' : undefined}>
+                  đoạn {seg.n}{seg.state === 'stale' ? ' · cũ' : seg.state === 'missing' ? ' · chưa render' : ''}</div>}
               </div>
               <div className="thumb" onClick={() => !frozen && (s.kind === 'image' || s.kind === 'clip' || s.kind === 'chapter') && setPicking(s)} title="Bấm để đổi tư liệu">
                 {s.file && s.file.endsWith('.mp4') ? <video src={fileUrl(props.id, s.file)} muted preload="metadata" /> : s.file ? <img loading="lazy" src={fileUrl(props.id, s.file)} /> : <div className="ph">{s.kind === 'opening' ? 'Mở đầu' : '—'}</div>}

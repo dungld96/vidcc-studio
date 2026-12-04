@@ -94,7 +94,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
           </select>
           <button disabled={running || !snap.plan} onClick={listen}>▶ Nghe thử 75 giây</button>
           <div className="grow" />
-          <button className="primary" disabled={running || snap.segments.length === 0} onClick={() => {
+          <button className="primary" disabled={running || !snap.plan} onClick={() => {
             const go = () => run(() => api.runTool(id, 'assemble'))
             const warn = introOutroWarning(snap.summary.intro, snap.summary.outro, 'ghép video', go)
             if (warn) setConfirm(warn)
