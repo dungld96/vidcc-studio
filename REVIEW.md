@@ -84,6 +84,11 @@ render cho) mọi đoạn có hash/`a`/`b` không khớp plan hiện tại, rồ
 `snapshot()` nên trả `stale: true` cho đoạn lệch để UI hiện.
 
 ### C4. App và agent có thể chạy `render.py` (và các script khác) đồng thời trên cùng dự án
+> **Đã sửa.** Khoá `render` cho `render.py`, `assemble.py`, `music.py`, `mix.py` (không cần cho `--check`, `--still`,
+> `mix --preview`, vốn chỉ đọc hoặc ghi file riêng). Không chờ: lần chạy thứ hai dừng ngay với lời nhắn rõ (agent
+> gặp render của app thì làm việc khác rồi quay lại). Tiến trình con của `assemble.py` kế thừa khoá. App tắt các
+> nút Render/Ghép/Soạn nhạc và hiện tiến độ khi agent đang render; nút Huỷ chỉ huỷ job của app.
+> Lỗi tìm thêm khi kiểm thử: tiến trình con `multiprocessing` (fork) xoá khoá của tiến trình cha khi thoát.
 `busy()` (`src/main/jobs.ts:18`) chỉ biết job do app khởi chạy. Agent chạy toolkit qua Bash mà app không biết, nên
 nút "Lưu & render phần thay đổi" vẫn bật khi agent đang render. Hai tiến trình cùng ghi `seg_NNN.part.mp4`,
 `list.txt`, `state.json` → đoạn hỏng hoặc ffmpeg lỗi khó hiểu.

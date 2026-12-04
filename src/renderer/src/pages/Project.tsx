@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, FeedEvent, JobInfo, ProjectSnapshot, ShotEdit } from '@shared/types'
-import { api, fmtBytes } from '../lib'
+import { agentRendering, api, fmtBytes } from '../lib'
 import Activity from '../components/Activity'
 import Approvals from '../components/Approvals'
 import Assets from '../components/Assets'
@@ -55,6 +55,10 @@ export default function ProjectView({ id }: { id: string }) {
   if (!snap) return <div className="page muted">Đang mở dự án…</div>
   const open = snap.approvals.filter((a) => a.status === 'open').length
   const runningJobs = jobs.filter((j) => j.status === 'running')
+  // The agent's own render / assemble shows here too, with its stage progress; it is stopped
+  // from the Activity tab (so the agent knows), never by the job bar's Cancel.
+  const agentRun = agentRendering(snap.locks)
+  const agentStage = agentRun ? (['render', 'deliver'] as const).map((k) => snap.summary.state.stages[k]).find((st) => st?.status === 'running') : undefined
   const pending = snap.assets.filter((a) => a.status === 'pending').length
 
   const tabs: [Tab, string][] = [
@@ -79,6 +83,16 @@ export default function ProjectView({ id }: { id: string }) {
         <button className="ghost" onClick={() => api.openPath(id, '.')}>Mở thư mục</button>
       </div>
       <StageBoard state={snap.summary.state} />
+      {agentRun && (
+        <div className="jobs">
+          <div className="job">
+            <span className="spin" /> <strong>Agent đang render / ghép video</strong>
+            <span className="small muted ellipsis grow">{agentStage?.message ?? ''}</span>
+            {agentStage?.progress != null && <div className="bar small"><i style={{ width: `${Math.round(agentStage.progress * 100)}%` }} /></div>}
+          </div>
+          <span className="small muted">Dừng ở tab Hoạt động</span>
+        </div>
+      )}
       {runningJobs.length > 0 && (
         <div className="jobs">
           {runningJobs.map((j) => (

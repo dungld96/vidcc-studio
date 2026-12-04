@@ -30,6 +30,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   in `toolkit/vidcc/common.py`, `withLock` in `src/main/locks.ts`). A toolkit script that edits a
   shared file holds its lock for the whole run; the app takes it only to save, and shows the
   matching view read-only while someone else holds it. JSON writes are atomic on both sides.
+  `render` (render/assemble/music/mix) fails fast instead of waiting; children of a holder
+  inherit its lock (`VIDCC_HELD_LOCKS`), and a forked child never releases its parent's lock.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes.
 - Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its

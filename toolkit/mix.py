@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (audio_config, ffmpeg_bin, loudness, media_duration, project_from_argv,  # noqa: E402
+from vidcc.common import (audio_config, ffmpeg_bin, hold_lock, loudness, media_duration, project_from_argv,  # noqa: E402
                           read_json, update_stage, write_json)
 
 
@@ -92,6 +92,8 @@ def main():
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    if not a.preview:
+        hold_lock(p, "render", wait=0)   # a preview writes only its own files and runs any time
     cfg = audio_config(p)
     voice = p.find_input(".mp3", ".wav", ".m4a", ".aac", ".flac")
     if not voice:
@@ -122,7 +124,7 @@ def main():
         gain_db = (v_lufs + cfg["level_db"]) - m_lufs
         loop = ["-stream_loop", "-1"] if cfg["source"] == "file" else []
         inputs += [*loop, *trim_in, "-i", str(music)]
-        env = out_dir / "duck.wav"
+        env = out_dir / ("duck_preview.wav" if a.preview else "duck.wav")
         duck_curve(voice, env, float(cfg["duck_db"]))
         inputs += [*trim_in, "-i", str(env)]
         fade = f",afade=t=out:st={max(0, dur - 8):.2f}:d=8" if cfg["source"] == "file" and not a.preview else ""

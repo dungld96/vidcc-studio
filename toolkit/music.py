@@ -24,7 +24,7 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import audio_config, ffmpeg_bin, project_from_argv, read_json, update_stage  # noqa: E402
+from vidcc.common import audio_config, ffmpeg_bin, hold_lock, project_from_argv, read_json, replace_file, update_stage  # noqa: E402
 
 SR = 32000
 WINDOW = 30.0
@@ -209,6 +209,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1905)
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    hold_lock(p, "render", wait=0)
     plan = read_json(p.work / "plan.json")
     if not plan:
         sys.exit("run plan.py first (music follows the chapter timing)")
@@ -274,10 +275,12 @@ def main():
         wi.writeframes((resp / np.abs(resp).max() * 32000).astype("<i2").tobytes())
         wi.close()
     out = out_dir / "music.wav"
+    part = out_dir / "music.part.wav"   # replaced at once: a listening preview never reads half a file
     subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-i", str(dry), "-i", str(ir), "-filter_complex",
                     "[0:a][1:a]afir=dry=7:wet=3[r];[r]highpass=f=70:poles=2,lowpass=f=6000,"
                     "volume=9dB,alimiter=limit=0.9:level=false,aresample=48000",
-                    "-c:a", "pcm_s16le", str(out)], check=True)
+                    "-c:a", "pcm_s16le", str(part)], check=True)
+    replace_file(part, out)
     dry.unlink(missing_ok=True)
     print(f"{p.rel(out)}  mood={mood} duration={dur:.1f}s chapters={len(chapters)} accents={accents}")
 

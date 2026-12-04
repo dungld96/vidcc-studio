@@ -94,9 +94,14 @@ def write_json(path: Path, data) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
+    replace_file(tmp, path)
+
+
+def replace_file(src: Path, dst: Path) -> None:
+    """os.replace, retried while Windows has the target open for a moment."""
     for i in range(20):
         try:
-            os.replace(tmp, path)
+            os.replace(src, dst)
             return
         except PermissionError:
             if i == 19:
@@ -193,28 +198,50 @@ def project_lock(project: "Project", name: str, wait: float = 0.0):
         yield
     finally:
         try:
-            if json.loads(path.read_text(encoding="utf-8")).get("pid") == me["pid"]:
+            # os.getpid(), not me["pid"]: a forked child (multiprocessing on Linux) carries a copy
+            # of this frame and must never release its parent's lock when it exits.
+            if os.getpid() == me["pid"] and json.loads(path.read_text(encoding="utf-8")).get("pid") == me["pid"]:
                 path.unlink()
         except (OSError, ValueError):
             pass
 
 
 LOCK_WHAT = {"plan": "work/plan.json", "manifest": "work/assets/manifest.json",
-             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json"}
+             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json",
+             "render": "rendering / assembling (work/segments, work/audio, output)"}
+_HELD_ENV = "VIDCC_HELD_LOCKS"   # "name:pid,..." — locks held by an ancestor process
+
+
+def _held_by_ancestor(project: "Project", name: str) -> bool:
+    """assemble.py runs render.py / music.py / mix.py as children under its own lock."""
+    info = lock_info(project, name)
+    held = dict(x.split(":", 1) for x in os.environ.get(_HELD_ENV, "").split(",") if ":" in x)
+    return bool(info) and str(info.get("pid")) == held.get(name)
 
 
 def hold_lock(project: "Project", name: str, wait: float = 30.0) -> None:
     """Hold a lock until this process exits. A script that edits a shared file takes it
     for its whole run, so nobody else (the app included) writes that file meanwhile.
-    A crash leaves a stale lock, which everyone ignores."""
+    Child processes inherit it. A crash leaves a stale lock, which everyone ignores."""
     import atexit
+    if _held_by_ancestor(project, name):
+        return
     cm = project_lock(project, name, wait)
     try:
         cm.__enter__()
     except LockBusy as e:
+        pid = e.info.get("pid")
+        if name == "render":
+            if e.info.get("owner") == "app":
+                die(f"a render/assemble started from the app (pid {pid}) is running on this project. "
+                    "Do other work now (thumbnail, description, report) and run this again later; the app "
+                    "tells you when it is done.")
+            die(f"another render/assemble run (pid {pid}) is still running on this project, maybe one you "
+                "started in the background. Wait for it to finish, then run this again.")
         who = "the app (the human is saving a change)" if e.info.get("owner") == "app" else "another toolkit run"
-        die(f"{LOCK_WHAT.get(name, name)} is being changed by {who}, pid {e.info.get('pid')}; wait a moment and retry")
+        die(f"{LOCK_WHAT.get(name, name)} is being changed by {who}, pid {pid}; wait a moment and retry")
     atexit.register(cm.__exit__, None, None, None)
+    os.environ[_HELD_ENV] = ",".join(filter(None, [os.environ.get(_HELD_ENV, ""), f"{name}:{os.getpid()}"]))
 
 
 # --------------------------------------------------------------------------- progress / state

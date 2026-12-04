@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ProjectSnapshot } from '@shared/types'
-import { api, errMsg, fileUrl, fmtBytes, segmentSummary } from '../lib'
+import { agentRendering, api, errMsg, fileUrl, fmtBytes, segmentSummary } from '../lib'
 import ClipPicker from './ClipPicker'
 import ThumbPanel from './ThumbPanel'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
@@ -20,7 +20,7 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
     if (warn) setConfirm(warn)
     else go()
   }
-  const running = snap.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
+  const running = snap.jobs.some((j) => j.status === 'running' && j.kind !== 'upload') || !!agentRendering(snap.locks)
   const descFile = snap.outputs.find((o) => o.name === 'description.txt')
 
   useEffect(() => { api.google.status().then(setDrive) }, [])

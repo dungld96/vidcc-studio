@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AudioConfig, JobInfo, MusicMood, ProjectSnapshot } from '@shared/types'
-import { api, errMsg, fileUrl, fmtTime } from '../lib'
+import { agentRendering, api, errMsg, fileUrl, fmtTime } from '../lib'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
 
 const MOODS: [MusicMood, string, string][] = [
@@ -18,6 +18,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
   const [err, setErr] = useState('')
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const running = jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
+  const agentRun = !!agentRendering(snap.locks)
 
   useEffect(() => { api.audio.get(id).then(setCfg) }, [id])
   if (!cfg) return null
@@ -87,14 +88,14 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
         {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
 
         <div className="row" style={{ marginTop: 8 }}>
-          {cfg.music && cfg.source === 'generated' && <button disabled={running || !snap.plan} onClick={() => run(() => api.runTool(id, 'music'))}>Soạn lại nhạc</button>}
+          {cfg.music && cfg.source === 'generated' && <button disabled={running || agentRun || !snap.plan} onClick={() => run(() => api.runTool(id, 'music'))}>Soạn lại nhạc</button>}
           <select value={start} onChange={(e) => setStart(Number(e.target.value))}>
             <option value={0}>Nghe thử từ đầu</option>
             {chapters.map((c) => <option key={c.s} value={Math.max(0, Math.floor(c.s - 3))}>Từ {fmtTime(c.s)} · {c.num} {c.title}</option>)}
           </select>
           <button disabled={running || !snap.plan} onClick={listen}>▶ Nghe thử 75 giây</button>
           <div className="grow" />
-          <button className="primary" disabled={running || !snap.plan} onClick={() => {
+          <button className="primary" disabled={running || agentRun || !snap.plan} onClick={() => {
             const go = () => run(() => api.runTool(id, 'assemble'))
             const warn = introOutroWarning(snap.summary.intro, snap.summary.outro, 'ghép video', go)
             if (warn) setConfirm(warn)

@@ -15,7 +15,7 @@ import {
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
-import { LockBusyError } from './locks'
+import { LockBusyError, lockInfo } from './locks'
 import { getSettings, saveSettings } from './settings'
 
 protocol.registerSchemesAsPrivileged([
@@ -225,7 +225,13 @@ function registerIpc() {
   h('tools:run', async (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => {
     if (busy(id) && what !== 'still') throw new Error('Đang có tác vụ khác chạy cho dự án này')
     const dir = projectDir(id)
-    const meta = readMeta(dir)!
+    // The agent's own render/assemble/music run holds the render lock: never start a second one.
+    const renderLock = lockInfo(dir, 'render')
+    const needsRender = what === 'render' || what === 'assemble' || what === 'music' ||
+      (what === 'preview' && !existsSync(join(dir, 'work', 'audio', 'music.wav')))
+    if (renderLock && needsRender) {
+      throw new Error('Agent đang render / ghép video cho dự án này (xem tiến độ ở bảng công đoạn). Thao tác lại khi agent xong.')
+    }
     if (what === 'render') {
       const ok = await runToolkit(id, dir, 'render.py', [], 'render', 'Render phần thay đổi')
       agent.notifyAgent(id, ok ? 'Người dùng đã sửa shot và render lại các đoạn thay đổi từ app.' : 'Render từ app bị lỗi; xem work/segments.')

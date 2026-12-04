@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import audio_config, ffmpeg_bin, media_duration, project_from_argv, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import audio_config, ffmpeg_bin, hold_lock, media_duration, project_from_argv, read_json, update_stage, write_json  # noqa: E402
 
 
 def fmt(t):
@@ -147,6 +147,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=0, help="render processes for out-of-date segments (0 = render.py default)")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    hold_lock(p, "render", wait=0)   # render.py / music.py / mix.py run below inherit it
     plan = read_json(p.work / "plan.json")
     if not plan:
         sys.exit("run plan.py first")

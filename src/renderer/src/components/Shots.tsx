@@ -1,6 +1,6 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import type { Asset, JobInfo, LockInfo, Plan, SegmentInfo, Shot, ShotEdit } from '@shared/types'
-import { api, errMsg, fileUrl, fmtTime } from '../lib'
+import { agentRendering, api, errMsg, fileUrl, fmtTime } from '../lib'
 
 type Edits = Record<string, ShotEdit>
 
@@ -17,6 +17,7 @@ export default function Shots(props: {
   const [note, setNote] = useState('')
   const [onlyText, setOnlyText] = useState('')
   const running = props.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
+  const agentRun = !!agentRendering(props.locks)
   // plan.py (agent or app) is rewriting work/plan.json: view only until it is done.
   const planLock = props.locks.plan
   const frozen = !!planLock
@@ -84,7 +85,8 @@ export default function Shots(props: {
         <div className="grow" />
         {dirty > 0 && <span className="small warn-text">{dirty} cảnh đã sửa chưa lưu</span>}
         <button disabled={!dirty || running || frozen} onClick={() => save(false)}>Lưu</button>
-        <button className="primary" disabled={running || frozen} onClick={() => save(true)}>{running ? 'Đang chạy…' : 'Lưu & render phần thay đổi'}</button>
+        <button className="primary" disabled={running || frozen || agentRun} title={agentRun ? 'Agent đang render; bấm Lưu, các đoạn đổi sẽ được render khi ghép' : undefined}
+          onClick={() => save(true)}>{running || agentRun ? 'Đang render…' : 'Lưu & render phần thay đổi'}</button>
         <button className="ghost" disabled={running || frozen || all.length > 0}
           title={all.length ? 'Lưu hoặc bỏ các sửa chưa lưu trước khi lập lại kế hoạch' : 'Lập lại toàn bộ từ từ khoá; giữ các cảnh bạn đã khoá'}
           onClick={() => run(() => api.runTool(props.id, 'plan'))}>Lập lại kế hoạch</button>

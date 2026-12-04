@@ -111,6 +111,12 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    your Bash tool supports that, and check progress periodically.
    `render.py . --check` tells in seconds which segments are stale against the
    current plan, without rendering.
+   One render/assemble runs per project at a time (`render.py`, `assemble.py`,
+   `music.py`, `mix.py` hold the `render` lock; `--check`, `--still` and
+   `mix.py --preview` don't need it). If one stops at once because the human started
+   a render from the app, do other deliver work (thumbnail, description, report)
+   and run it again later — the app sends an `[APP]` note when its render is done.
+   If it says another run is still going, that is probably your own background run.
 7. **qa** — Read stills at every chapter start (card timing must match narration)
    and a few random points. `assemble.py` itself renders any segment that is stale
    or missing, refuses a narration that changed after planning (re-run `plan.py`),

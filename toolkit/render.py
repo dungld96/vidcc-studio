@@ -31,7 +31,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (Project, emit, ffmpeg_bin, font, is_cjk, parse_srt, project_from_argv,  # noqa: E402
+from vidcc.common import (Project, emit, ffmpeg_bin, font, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
                           read_json, update_stage, write_json)
 
 W, H = 1920, 1080
@@ -501,6 +501,8 @@ def main():
             Image.fromarray(frame_at(T)).save(out, quality=88)
             print(p.rel(out))
         return
+    # One render/assemble at a time per project (app or agent); --check and --still only read.
+    hold_lock(p, "render", wait=0)
     plan, cfg = G["plan"], G["cfg"]
     segs = segments(plan, G["duration"])
     jobs, keep = [], 0

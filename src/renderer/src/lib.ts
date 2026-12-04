@@ -1,4 +1,4 @@
-import type { ProjectSnapshot, StageName, StageStatus } from '@shared/types'
+import type { LockInfo, ProjectSnapshot, StageName, StageStatus } from '@shared/types'
 
 export const api = window.vidcc
 
@@ -27,6 +27,12 @@ export function fileUrl(projectId: string, rel: string | null | undefined, bust?
   if (!rel) return ''
   const path = rel.split('/').map(encodeURIComponent).join('/')
   return `vidcc://p/${projectId}/${path}${bust ? `?v=${bust}` : ''}`
+}
+
+/** The agent's render / assemble / music run holds the render lock (an app job shows as a job). */
+export function agentRendering(locks: Record<string, LockInfo>): LockInfo | null {
+  const l = locks.render
+  return l && l.owner !== 'app' ? l : null
 }
 
 /** How far the rendered segments lag behind the current plan (from work/segments/status.json). */
