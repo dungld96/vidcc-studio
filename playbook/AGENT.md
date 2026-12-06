@@ -112,6 +112,8 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    Read every before|after sheet it prints (`work/review/enhance_NN.jpg`); if one
    looks artificial (waxy faces, invented texture, warped lettering on documents
    and printed text, halftone prints turned into cartoons), `enhance.py . revert <id>`.
+   A reverted picture (by you, or "Dùng ảnh gốc" in the app: `"enhance_reverted"`) is left alone
+   by later runs; only `--ids <id>` sharpens it again, and never one the human reverted.
    Softness is judged from real detail (edge width), not pixel count: a large
    but blurry scan counts as low-res and is restored too. Images still rated
    soft/blurry afterwards (`quality` in the manifest, no `enhanced`) hold too little
@@ -136,8 +138,11 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
      `plan.py .`, review the shots that changed (`sheets --only unreviewed`).
    - a whole passage maps to the wrong key: fix `work/keywords.json`, re-run `plan.py .`, review again.
    - nothing in the library fits: fetch more (`fetch_assets.py`) or draw a map/card, then swap.
-   Finish with `review_shots.py . status`: no open flags and nothing unreviewed, or explain in
-   `report.md` what you could not fix. After a re-plan or the human's edits, review the shots marked
+   Then sharpen what the review brought in: `enhance.py . run` again (it takes only pictures in the plan
+   it has not handled yet, so it is quick when nothing changed; Read any new before|after sheets).
+   Finish with `review_shots.py . status`: no open flags, nothing unreviewed and nothing left to sharpen,
+   or explain in `report.md` what you could not fix. A picture that stays "later" (archive rate-limited
+   and too degraded for AI) is settled with `enhance.py . run --no-source --ids <id>`. After a re-plan or the human's edits, review the shots marked
    unreviewed again (`sheets --only unreviewed`).
 6. **render** — `render.py .` (resumable; re-running skips unchanged segments).
    A 45-minute video takes ~25 min on 4 cores. Clips play at their own speed and keep their
@@ -237,6 +242,9 @@ above still applies, with these changes:
   The app stops the run and hands the project back to the human.
 - The shot review in step 5 is mandatory: render only once `review_shots.py . status` shows no open
   flags and nothing unreviewed (or the report explains what could not be fixed).
+- Sharpening is mandatory too (nobody presses "Làm nét ảnh mờ" for you): `enhance.py . run` after
+  review_assets and again before rendering, as in steps 4 and 5. The app does not end the run while a
+  picture in the plan is still unsharpened (`enhance.py . status`); finishing it then means re-rendering.
 - Deliver everything in step 8 (thumbnail passing `check.py`, `description.txt`, `chapters.txt`,
   `report.md`) and mark `deliver` done last, only when all of it is in `output/`. The app checks the
   files before it ends the run. Never upload anything: the human does that after the run.

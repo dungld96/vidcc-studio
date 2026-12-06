@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
-import type { AutoRun, Plan, ProjectMeta, ProjectState } from '@shared/types'
+import type { Asset, AutoRun, Plan, ProjectMeta, ProjectState } from '@shared/types'
 import * as agent from './agent'
 import { push } from './bus'
 import { toolkitReady } from './env'
@@ -113,7 +113,23 @@ export function missingOutputs(dir: string): string[] {
   try { report = readFileSync(join(out, 'report.md'), 'utf-8') } catch { /* missing */ }
   if (!report) miss.push('output/report.md')
   else if (!DECISIONS_HEADING.test(report)) miss.push('mục "## Quyết định tự đưa ra" trong output/report.md')
+  const soft = unsharpened(dir, plan)
+  if (soft.length) {
+    miss.push(`${soft.length} ảnh mờ trong video chưa làm nét (${soft.slice(0, 5).join(', ')}${soft.length > 5 ? ' …' : ''}): ` +
+      'chạy enhance.py . run, xem các tờ trước/sau, rồi render và ghép lại')
+  }
   return miss
+}
+
+/** Pictures on screen that enhance.py has not dealt with: never measured, or soft/blurry with no sharpened
+ * copy, no "too degraded" verdict and no revert. Mirrors `unsharpened` in toolkit/vidcc/common.py. */
+export function unsharpened(dir: string, plan: Plan | null): string[] {
+  if (!plan) return []
+  const used = new Set(plan.shots.map((s) => s.asset).filter(Boolean))
+  const man = readJson<{ assets: Asset[] }>(join(dir, 'work', 'assets', 'manifest.json'), { assets: [] })
+  return man.assets.filter((x) => used.has(x.id) && x.kind === 'image' && x.file && !x.generated && x.status !== 'rejected'
+    && x.quality !== 'ok' && !x.enhanced && !x.enhance_tried && !x.enhance_reverted && existsSync(join(dir, x.file)))
+    .map((x) => x.id)
 }
 
 /** Anything on disk that moves when the agent works: compared between nudges. */

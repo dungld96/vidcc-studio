@@ -4,6 +4,7 @@
   python enhance.py <project> scan                       # measure, write work/assets/quality.json
   python enhance.py <project> run [--ids a,b] [--all] [--no-source] [--no-ai] [--strength 0.8]
   python enhance.py <project> revert <id> [...]          # go back to the original file
+  python enhance.py <project> status                     # used pictures still waiting to be sharpened
 
 After a run, AI-restored images are shown before|after in work/review/enhance_NN.jpg.
 Halftone prints and heavily compressed scans can come out "painted"; no metric catches
@@ -23,6 +24,8 @@ Two steps, in this order:
 
 The original file is never modified. The result goes to work/assets/enhanced/<id>.jpg
 and the manifest entry gets "enhanced": <path>; render.py uses it in place of "file".
+A revert (here or "Dùng ảnh gốc" in the app) sets "enhance_reverted": a later run leaves
+that picture alone unless it is named with --ids.
 """
 from __future__ import annotations
 
@@ -35,7 +38,7 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import emit, hold_lock, project_from_argv, read_json, write_json  # noqa: E402
+from vidcc.common import emit, hold_lock, project_from_argv, read_json, unsharpened, write_json  # noqa: E402
 
 MODEL = Path(__file__).resolve().parent / "models" / "realesr-general-x4v3.onnx"
 OUT_W, CANVAS_W, CANVAS_H = 1920, 2304, 1296   # must match render.py (W, CW, CH)
@@ -447,7 +450,7 @@ def review_sheets(p, items: list[dict]) -> list[str]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
-    ap.add_argument("cmd", choices=["scan", "run", "revert"])
+    ap.add_argument("cmd", choices=["scan", "run", "revert", "status"])
     ap.add_argument("refs", nargs="*")
     ap.add_argument("--ids", default="")
     ap.add_argument("--all", action="store_true", help="also images rated ok")
@@ -456,6 +459,14 @@ def main():
     ap.add_argument("--strength", type=float, default=0.8)
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    if a.cmd == "status":  # read-only: no lock
+        left = unsharpened(p, read_json(p.assets / "manifest.json", {"assets": []}) or {"assets": []},
+                           read_json(p.work / "plan.json", {}) or {})
+        for x in left:
+            print(f"{x.get('quality') or 'unmeasured':10s} {x['id']} {x['file']}")
+        print(f"{len(left)} picture(s) in the plan still to sharpen" + (": run enhance.py . run" if left else ""))
+        emit("enhance_status", unsharpened=len(left))
+        return
     hold_lock(p, "manifest")  # scan, run and revert all rewrite the manifest
     mpath, qpath = p.assets / "manifest.json", p.assets / "quality.json"
     man = read_json(mpath, {"assets": []})
@@ -471,6 +482,7 @@ def main():
                 p.abs(x["enhanced"]).unlink(missing_ok=True)
                 x.pop("enhanced", None)
                 x.pop("enhance", None)
+                x["enhance_reverted"] = "agent"
                 n += 1
         write_json(mpath, man)
         print(f"reverted {n}")
@@ -498,7 +510,7 @@ def main():
     ids = {s for s in a.ids.split(",") if s} | set(a.refs)
     todo = [x for x in images if x["id"] in ids] if ids else \
         [x for x in (images if a.all else flagged) if (x["status"] == "approved" or x["id"] in used)
-         and not x.get("enhanced") and not x.get("enhance_tried")]
+         and not x.get("enhanced") and not x.get("enhance_tried") and not x.get("enhance_reverted")]
     t0 = time.time()
     for i, x in enumerate(todo):
         orig = imread(p.abs(x["file"]))
@@ -514,6 +526,7 @@ def main():
             imwrite(dest, img)
             x["enhanced"] = p.rel(dest)
             x.pop("enhance_tried", None)
+            x.pop("enhance_reverted", None)
             info["at"] = time.time()
             x["enhance"] = info
             print(f"{'+'.join(info['methods']):9s} {x['id']} {info['from']} -> {info['to']}", flush=True)

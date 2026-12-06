@@ -300,6 +300,7 @@ export function revertEnhanced(id: string, assetIds: string[]): void {
       rmSync(safeJoin(dir, a.enhanced), { force: true })
       delete a.enhanced
       delete a.enhance
+      a.enhance_reverted = 'human'   // enhance.py run must not sharpen it again
     }
     writeJson(file, man)
   })

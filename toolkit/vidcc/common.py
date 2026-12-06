@@ -502,6 +502,17 @@ def decided_by_human(asset: dict) -> bool:
     return asset.get("status_by") == "human"
 
 
+def unsharpened(project: "Project", manifest: dict, plan: dict) -> list[dict]:
+    """Pictures on screen in the plan that enhance.py has not dealt with yet: never measured (added
+    after the last run) or rated soft/blurry with no sharpened copy, no "too degraded" verdict and no
+    revert. `enhance.py <project> run` handles exactly these. Mirrored by `unsharpened` in src/main/auto.ts."""
+    used = {s.get("asset") for s in (plan or {}).get("shots", []) if s.get("asset")}
+    return [x for x in manifest.get("assets", [])
+            if x["id"] in used and x.get("kind") == "image" and x.get("file") and not x.get("generated")
+            and x.get("status") != "rejected" and x.get("quality") != "ok" and not x.get("enhanced")
+            and not x.get("enhance_tried") and not x.get("enhance_reverted") and project.abs(x["file"]).exists()]
+
+
 def upsert_asset(manifest: dict, entry: dict) -> dict:
     """Add or replace an asset by id, keeping a decision the human made on the old entry."""
     old = next((x for x in manifest["assets"] if x["id"] == entry["id"]), None)
