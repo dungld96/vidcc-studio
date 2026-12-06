@@ -47,6 +47,7 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   `scripts/pin_requirements.py` (regenerates `toolkit/requirements.txt` with hashes); changing one means re-testing
   the toolkit chain and bumping render.py's segment-hash `"v"`.
 - Tick the matching checklist item in `docs/ROADMAP.md` in the same change.
+- Branches are named for what they do: `feat/<feature>` or `fix/<bug>` (e.g. `feat/error-bundle`), never a generated name.
 
 ## Technical details
 
@@ -100,6 +101,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - The toolkit runs only with the app's venv (`toolkitPython()`), never the Python from Settings (that one only
   builds the venv and runs the stdlib-only hooks). Without the venv, toolkit jobs fail with `TOOLKIT_MISSING` and
   the agent does not start: what it was sent waits in `.vidcc/toolkit_wait.json` until "Cài bộ công cụ" succeeds.
+  On Windows the agent also waits there for Git Bash (`gitBashProblem` in `env.ts`: Settings path, usual folders,
+  the Git for Windows registry key, `git.exe` on PATH; never WSL's bash); "Kiểm tra lại" or saving the path releases it.
 
 ## Notes
 

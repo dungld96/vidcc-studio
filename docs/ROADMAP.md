@@ -1,7 +1,7 @@
 # Roadmap sau MVP
 
 Trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong. Mỗi mục có **Xong khi** để biết lúc nào dừng.
-Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật checklist ở đây trong cùng PR.
+Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng (`feat/<tính-năng>` hoặc `fix/<lỗi>`), cập nhật checklist ở đây trong cùng PR.
 
 ## Phase 0: Chạy ổn trên Windows (ưu tiên ngay)
 
@@ -9,9 +9,13 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 
 ### 0.1 Sửa lỗi chạy thật trên Windows `[ ]`
 - [x] Gọi `claude` / `py` / `python` qua `.exe` thật (không qua shell), trích dẫn đối số khi đường dẫn có dấu cách hoặc tiếng Việt
-- [ ] Git Bash: tự phát hiện, báo rõ khi thiếu
+- [x] Git Bash: tự phát hiện, báo rõ khi thiếu
+      (thư mục cài thường gặp, khoá registry của Git for Windows, `git.exe` trên PATH; bỏ qua bash của WSL; Kiểm tra máy chạy thử `bash --version`;
+      thiếu thì agent không khởi động mà chờ như khi thiếu bộ công cụ, chế độ Tự động báo trong bước kiểm tra trước khi chạy)
 - [x] Font Nhật trên mọi máy: app kèm Noto Serif/Sans JP Bold (`scripts/fonts.mjs`), font nằm trong hash đoạn
-- [ ] Render multiprocessing (spawn) trên Windows
+- [x] Render multiprocessing (spawn) trên Windows
+      (`render.py` dùng `spawn` trên mọi hệ điều hành nên chạy thử trên Linux đi đúng đường của Windows; kết quả giống hệt từng byte với `fork`;
+      tiến trình con tự dừng và xoá file dở khi `render.py` chết, không ghi chồng lên lần render sau)
 - **Xong khi:** tạo dự án → video hoàn chỉnh trên máy Windows sạch, theo đúng README.
 
 ### 0.2 Khôi phục sau sự cố `[~]`

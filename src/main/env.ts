@@ -48,16 +48,56 @@ export function ffmpegPath(): string {
   return 'ffmpeg'
 }
 
-export function gitBashPath(): string {
-  const s = getSettings().gitBashPath
+/** bash.exe of Git for Windows, never WSL's (System32\bash.exe), which Claude Code cannot use. */
+const isGitBash = (p: string) => /\\bash\.exe$/i.test(p) && !/\\(System32|SysWOW64|WindowsApps)\\/i.test(p) && existsSync(p)
+
+/** Where Git for Windows says it is installed (any drive, per-user or machine-wide). */
+function gitInstallDirs(): string[] {
+  const out: string[] = []
+  for (const key of ['HKLM\\SOFTWARE\\GitForWindows', 'HKCU\\SOFTWARE\\GitForWindows', 'HKLM\\SOFTWARE\\WOW6432Node\\GitForWindows']) {
+    try {
+      const m = /InstallPath\s+REG_SZ\s+(.+)/i.exec(execFileSync('reg', ['query', key, '/v', 'InstallPath'], { encoding: 'utf-8', windowsHide: true, timeout: 5000 }))
+      if (m) out.push(m[1].trim())
+    } catch { /* not installed this way */ }
+  }
+  // git.exe on PATH sits in <git>\cmd, <git>\bin or <git>\mingw64\bin (scoop, winget, another drive)
+  try {
+    for (const g of execFileSync('where', ['git'], { encoding: 'utf-8', windowsHide: true, timeout: 5000 }).split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+      out.push(join(g, '..', '..'), join(g, '..', '..', '..'))
+    }
+  } catch { /* git not on PATH */ }
+  return out
+}
+
+let bashCache: { setting: string; path: string } | null = null
+
+/** Git Bash for Claude Code on Windows: the path in Settings if it exists, else found by itself
+ * (usual install folders, the Git for Windows registry key, git.exe on PATH). Cached: toolEnv()
+ * runs for every process the app starts; "Kiểm tra lại" (runChecks) looks again. */
+export function gitBashPath(fresh = false): string {
+  const s = getSettings().gitBashPath.trim()
   if (s && existsSync(s)) return s
   if (!isWin) return ''
-  const cands = [
+  if (!fresh && bashCache?.setting === s) return bashCache.path
+  const local = process.env.LOCALAPPDATA || ''
+  const fixed = [
     'C:\\Program Files\\Git\\bin\\bash.exe',
     'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
-    join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'bin', 'bash.exe')
+    join(local, 'Programs', 'Git', 'bin', 'bash.exe')
   ]
-  return cands.find((c) => existsSync(c)) || ''
+  let found = fixed.find(isGitBash)
+  if (!found) found = gitInstallDirs().map((d) => join(d, 'bin', 'bash.exe')).find(isGitBash)
+  bashCache = { setting: s, path: found || '' }
+  return bashCache.path
+}
+
+const GIT_BASH_FIX = 'Claude Code trên Windows cần Git Bash: cài Git for Windows (git-scm.com, giữ mặc định), hoặc chỉ đường dẫn bash.exe (thường là C:\\Program Files\\Git\\bin\\bash.exe) trong Cài đặt, rồi bấm Kiểm tra lại.'
+
+/** Why the agent cannot start on this machine for want of Git Bash, or null. */
+export function gitBashProblem(): string | null {
+  if (!isWin || gitBashPath()) return null
+  const s = getSettings().gitBashPath.trim()
+  return s ? `Không tìm thấy Git Bash ở "${s}" (đường dẫn trong Cài đặt). ${GIT_BASH_FIX}` : `Không tìm thấy Git Bash. ${GIT_BASH_FIX}`
 }
 
 /** Forward-slash path, readable from Git Bash and Python alike. */
@@ -145,10 +185,19 @@ export async function runChecks(): Promise<CheckResult[]> {
     })
   }
   if (isWin) {
-    const gb = gitBashPath()
-    out.push(gb
-      ? { name: 'Git Bash', ok: true, detail: gb }
-      : { name: 'Git Bash', ok: false, detail: 'Không tìm thấy bash.exe', fix: 'Claude Code trên Windows cần Git for Windows (git-scm.com). Cài xong hoặc chỉ đường dẫn bash.exe trong Cài đặt.' })
+    const gb = gitBashPath(true)
+    const set = s.gitBashPath.trim()
+    if (!gb) {
+      out.push({ name: 'Git Bash', ok: false, detail: set ? `Không có file "${set}"` : 'Không tìm thấy bash.exe', fix: GIT_BASH_FIX })
+    } else {
+      try {
+        const { stdout } = await pexec(gb, ['--version'], { timeout: 15000, windowsHide: true })
+        const note = set && gb !== set ? ' (tự tìm)' : ''
+        out.push({ name: 'Git Bash', ok: true, detail: `${gb}${note} · ${stdout.split(/\r?\n/)[0].trim()}` })
+      } catch (e) {
+        out.push({ name: 'Git Bash', ok: false, detail: `${gb}: không chạy được (${String((e as Error).message).slice(0, 150)})`, fix: GIT_BASH_FIX })
+      }
+    }
   }
   try {
     const [py, pre] = pythonCommand(s.pythonPath)
