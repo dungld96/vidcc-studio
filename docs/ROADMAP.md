@@ -37,7 +37,9 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng (`feat/<tính
 
 ### 0.4 Hoàn thiện đóng gói `[ ]`
 - [x] Icon app, tên hiển thị
-- [ ] Nút "Gói lỗi" (log + state + events) để gửi khi gặp sự cố
+- [x] Nút "Gói lỗi" (log + state + events) để gửi khi gặp sự cố
+      (tab Hoạt động: gói của dự án; Cài đặt: gói của app. Một file .zip: log của app (`<userData>/logs/main.log`), kết quả Kiểm tra máy,
+      trạng thái, nhật ký hoạt động, log bộ công cụ, các file JSON và danh sách mọi file; không có ảnh/video/audio/kịch bản, không có token/mật khẩu)
 - [ ] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
 - **Xong khi:** cài đặt / cập nhật không cần thao tác kỹ thuật.
 

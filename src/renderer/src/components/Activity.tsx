@@ -3,6 +3,7 @@ import type { AgentStatus, FeedEvent, ProjectSummary } from '@shared/types'
 import { autoRunning } from '@shared/types'
 import { api, errMsg, fmtWhen } from '../lib'
 import { PlanLimitsLine, ProjectUsage, useUsageOverview } from './Usage'
+import { ErrorBundleButton } from './ErrorBundle'
 
 const TOOL_ICON: Record<string, string> = { Bash: '⌘', Read: '👁', Write: '✎', Edit: '✎', WebFetch: '🌐', WebSearch: '🔎', TodoWrite: '☑', Glob: '⌕', Grep: '⌕' }
 
@@ -57,6 +58,7 @@ export default function Activity(props: { id: string; feed: FeedEvent[]; status:
               <button disabled={!working} onClick={() => api.agent.interrupt(props.id)}>⏸ Dừng lượt này</button>
               <button className="ghost" onClick={() => api.agent.stop(props.id)}>Tắt agent</button>
             </>}
+        <ErrorBundleButton projectId={props.id} />
       </div>
       <div className="usage-box">
         <ProjectUsage usage={props.summary.usage} videoMinutes={props.summary.videoMinutes} estimate={overview.estimate}

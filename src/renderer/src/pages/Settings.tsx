@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { CheckResult, Settings } from '@shared/types'
 import { api, errMsg } from '../lib'
+import { ErrorBundleButton } from '../components/ErrorBundle'
 import StockLibrary from '../components/StockLibrary'
 
 // Intro/outro defaults are saved by StockLibrary itself; never overwrite them with this page's stale copy.
@@ -47,7 +48,7 @@ export default function SettingsPage() {
       <h1>Cài đặt</h1>
 
       <section className="card">
-        <div className="row"><h2 className="grow">Kiểm tra máy</h2><button onClick={recheck}>Kiểm tra lại</button></div>
+        <div className="row"><h2 className="grow">Kiểm tra máy</h2><ErrorBundleButton projectId={null} /><button onClick={recheck}>Kiểm tra lại</button></div>
         {!checks && <p className="muted">Đang kiểm tra…</p>}
         {checks?.map((c) => (
           <div key={c.name} className="check-row">

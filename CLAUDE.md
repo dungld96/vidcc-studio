@@ -25,7 +25,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - The agent never sees credentials. Tokens stay in the main process; uploads and publishing
   are app actions started by a human click. Secrets on disk are encrypted (safeStorage); the agent
   runs with deny rules + the `toolkit/guard.py` hook (`src/main/guard.ts`) — keep both when adding
-  a new secret or a new place where one lives.
+  a new secret or a new place where one lives. The error bundle (`src/main/bundle.ts`) must leave it out too
+  (settings blanked, token files never read, known values scrubbed).
 - Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`
   (one that no longer fits is kept in `plan.json` `orphaned_locked`, never dropped);
   assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`).
