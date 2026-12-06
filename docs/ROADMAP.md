@@ -14,15 +14,21 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Render multiprocessing (spawn) trên Windows
 - **Xong khi:** tạo dự án → video hoàn chỉnh trên máy Windows sạch, theo đúng README.
 
-### 0.2 Khôi phục sau sự cố `[ ]`
-- [ ] Mở lại app sau crash: agent `--resume`, công đoạn đang `running` được đánh dấu lại đúng
-- [ ] Render dở dang tiếp tục từ đoạn chưa xong (đã có cache theo đoạn; cần dọn `.part.mp4`)
-- [ ] Tải tư liệu dở dang tiếp tục (đã có `done_queries`; kiểm tra file hỏng)
+### 0.2 Khôi phục sau sự cố `[~]`
+- [x] Mở lại app sau crash: agent `--resume`, công đoạn đang `running` được đánh dấu lại đúng
+      (`.vidcc/agent_run.json`; lượt bị ngắt tự làm tiếp; tiến trình sót lại của lần chạy trước bị dừng; công đoạn thành "Bị ngắt")
+- [x] Render dở dang tiếp tục từ đoạn chưa xong (đã có cache theo đoạn; cần dọn `.part.mp4`)
+      (ai giữ khoá `render` thì dọn file dở; đoạn thiếu `.json` render lại; `mix.m4a` ghi nguyên tử; fsync trước khi đổi tên)
+- [x] Tải tư liệu dở dang tiếp tục (đã có `done_queries`; kiểm tra file hỏng)
+      (ảnh ghi nguyên tử; ảnh thiếu/hỏng bị bỏ và truy vấn của nó chạy lại; ảnh người dùng đã duyệt chỉ cảnh báo)
+- [ ] Chạy thử trên Windows với agent thật: tắt app / tắt máy giữa từng công đoạn rồi mở lại
 - **Xong khi:** tắt app giữa mỗi công đoạn rồi mở lại, việc tiếp tục mà không làm lại phần đã xong.
 
-### 0.3 Hạn mức và chi phí `[ ]`
-- [ ] Hiện tổng số lượt/token/thời gian theo dự án (từ các `result` event)
-- [ ] Bắt `rate_limit_event` / `api_retry`: hiện trạng thái "đang chờ hạn mức", không coi là lỗi
+### 0.3 Hạn mức và chi phí `[x]`
+- [x] Hiện tổng số lượt/token/thời gian theo dự án (từ các `result` event)
+      (`.vidcc/usage.json`, phần riêng của từng lượt; ước tính một video theo phút từ các dự án đã bàn giao)
+- [x] Bắt `rate_limit_event` / `api_retry`: hiện trạng thái "đang chờ hạn mức", không coi là lỗi
+      (% hạn mức 5 giờ / tuần; hết hạn mức thì chờ tới giờ đặt lại rồi tự làm tiếp, giữ cả khi thoát app; nút "Tiếp tục ngay")
 - **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
 
 ### 0.4 Hoàn thiện đóng gói `[ ]`
@@ -31,6 +37,28 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
 - **Xong khi:** cài đặt / cập nhật không cần thao tác kỹ thuật.
 
+### 0.5 Chế độ tự động hoàn toàn `[~]`
+Mỗi video chọn **Có duyệt** (như hiện nay) hoặc **Tự động**: agent làm từ đầu vào tới bộ file sẵn sàng đăng
+YouTube mà không hỏi ai. Cần 0.2 và 0.3 xong trước (chạy dài không người trông); 1.2 làm song song để bù cho
+việc không còn người duyệt.
+- [x] `project.json` → `mode: 'guided' | 'auto'` (`types.ts`); chọn khi tạo dự án
+      (`autoRun`: bắt đầu, kết quả, lý do, số lần nhắc; màn tạo dự án kiểm tra máy trước khi cho chọn Tự động)
+- [x] Kiểm tra trước khi chạy: có audio + SRT, bộ công cụ đã cài, intro/outro đã chọn hoặc ghi rõ không dùng; thiếu thì không cho bật
+      (`preflight` trong `src/main/auto.ts`; thiếu thì "Chưa chạy được" kèm lý do, nút Thử lại / chuyển sang có duyệt)
+- [x] Playbook mục "Autonomous mode": tự duyệt tư liệu với tiêu chí chặt hơn, bỏ tư liệu giấy phép chưa rõ, không tốn tiền,
+      không lệch brief (không làm được thì dừng và báo thất bại kèm lý do); agent biết chế độ qua `VIDCC_MODE`
+- [x] `state.py approval` không chặn ở chế độ tự động: agent tự trả lời, ghi `answered_by: "agent"`
+      (bắt buộc `--decision` + `--reason`; tab Duyệt hiện nhãn "Agent tự quyết")
+- [x] App tự nhắc agent làm tiếp khi hết lượt mà `deliver` chưa xong (có giới hạn số lần); hết hạn mức thì chờ
+      (3 lần liền không tiến triển hoặc 40 lần tổng thì dừng "không tiến triển"; công đoạn `failed` thì dừng "thất bại")
+- [x] Trong lúc chạy: mọi tab chỉ xem, không chat, không duyệt; nút **Dừng & chuyển sang thủ công** (xác nhận, một chiều)
+      (main cũng từ chối mọi thao tác sửa; Xem trước và Hoạt động vẫn dùng được)
+- [x] Kết thúc ở `output/` đủ file đã qua kiểm tra; không tự tải Drive, không tự đăng YouTube
+- [x] `report.md` có mục "Các quyết định agent tự đưa ra"; sau bàn giao dự án về chế độ thường
+      (tiêu đề `## Quyết định tự đưa ra`; thiếu thì app nhắc agent bổ sung trước khi kết thúc)
+- [ ] Chạy thật một video 45 phút ở chế độ Tự động với agent thật trên Windows
+- **Xong khi:** tạo dự án ở chế độ Tự động rồi không đụng tới, sáng ra có đủ `final.mp4`, thumbnail, mô tả, chương, report.
+
 ## Phase 1: Video đẹp hơn, ít phải sửa
 
 ### 1.1 Không cần `.srt` (Whisper trên máy) `[ ]`
@@ -38,10 +66,14 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng, cập nhật
 - [ ] Ingest: thiếu SRT thì tự chạy, báo tiến độ
 - **Xong khi:** chỉ cần kịch bản + audio, thẻ chương vẫn khớp ±0.3 s.
 
-### 1.2 Agent tự kiểm tra hình `[ ]`
-- [ ] `toolkit/review_shots.py`: bảng ảnh theo cảnh kèm lời thoại để agent Read và chấm
-- [ ] Playbook: bước QA chấm từng cảnh (khớp nội dung, hiện đại/sai thời kỳ, trùng lặp) và tự thay
-- [ ] Ghi kết quả vào `work/qa.json`; UI hiện cảnh bị gắn cờ
+### 1.2 Agent tự kiểm tra hình `[~]`
+- [x] `toolkit/review_shots.py`: bảng ảnh theo cảnh kèm lời thoại để agent Read và chấm
+      (16 cảnh/bảng, gợi ý ×n / DUP / SOFT / LOCKED; `candidates` + `swap` để thay ảnh, `plan.py` giữ ảnh đã thay)
+- [x] Playbook: bước QA chấm từng cảnh (khớp nội dung, hiện đại/sai thời kỳ, trùng lặp) và tự thay
+      (trước khi render; bắt buộc ở chế độ tự động)
+- [x] Ghi kết quả vào `work/qa.json`; UI hiện cảnh bị gắn cờ
+      (tab Cảnh: số cảnh đạt / đã thay / gắn cờ / chưa xem, lọc cảnh bị gắn cờ)
+- [ ] Đo trên 3 video thật: số cảnh người dùng phải đổi so với trước
 - **Xong khi:** số cảnh người dùng phải đổi giảm rõ so với MVP (đo trên 3 video).
 
 ### 1.3 Thêm nguồn tư liệu + bộ nhớ đệm chung `[ ]`

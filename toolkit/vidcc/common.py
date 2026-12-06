@@ -216,7 +216,7 @@ def project_lock(project: "Project", name: str, wait: float = 0.0):
 
 
 LOCK_WHAT = {"plan": "work/plan.json", "manifest": "work/assets/manifest.json",
-             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json",
+             "approvals": ".vidcc/approvals.json", "audio": "work/audio.json", "qa": "work/qa.json",
              "render": "rendering / assembling (work/segments, work/audio, output)"}
 _HELD_ENV = "VIDCC_HELD_LOCKS"   # "name:pid,..." — locks held by an ancestor process
 
@@ -251,6 +251,49 @@ def hold_lock(project: "Project", name: str, wait: float = 30.0) -> None:
         die(f"{LOCK_WHAT.get(name, name)} is being changed by {who}, pid {pid}; wait a moment and retry")
     atexit.register(cm.__exit__, None, None, None)
     os.environ[_HELD_ENV] = ",".join(filter(None, [os.environ.get(_HELD_ENV, ""), f"{name}:{os.getpid()}"]))
+    if name == "render":
+        # Only the render lock's holder writes these, so whatever half-written file is left now
+        # belongs to a run that was cut short (app closed, crash, power loss). A child that
+        # inherits the lock returned above: its parent's partials may be in progress.
+        gone = clear_partials(project)
+        if gone:
+            print(f"removed {gone} half-written file(s) of an interrupted run", flush=True)
+
+
+PARTIAL_DIRS = ("work/segments", "output", "work/audio", "work/stock")
+PARTIAL_RE = re.compile(r"\.part\.(mp4|wav|m4a)$|\.joined\.mp4$")   # also in src/main/jobs.ts
+
+
+def clear_partials(project: "Project") -> int:
+    """Delete the half-written outputs of render / assemble / music / mix (call holding `render`)."""
+    gone = 0
+    for sub in PARTIAL_DIRS:
+        d = project.root / sub
+        if not d.is_dir():
+            continue
+        for f in d.iterdir():
+            if PARTIAL_RE.search(f.name):
+                try:
+                    f.unlink()
+                    gone += 1
+                except OSError:
+                    pass
+    return gone
+
+
+def fsync_file(path: Path) -> None:
+    """Flush a finished file to disk before it is renamed into place, so a power cut never
+    leaves a complete-looking name over a file the disk did not get."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 # --------------------------------------------------------------------------- progress / state

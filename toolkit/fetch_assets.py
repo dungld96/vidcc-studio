@@ -28,6 +28,7 @@ import hashlib
 import html
 import io
 import json
+import os
 import re
 import sys
 import time
@@ -37,7 +38,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import Project, emit, hold_lock, project_from_argv, read_json, update_stage, write_json  # noqa: E402
+from vidcc.common import (Project, decided_by_human, emit, fsync_file, hold_lock, project_from_argv, read_json,
+                          replace_file, update_stage, write_json)  # noqa: E402
 
 UA = "VidCC-Studio/0.1 (desktop documentary tool; non-commercial research)"
 BAD_TITLE = re.compile(
@@ -186,8 +188,51 @@ def save_image(data: bytes, dest: Path, stereo_hint: bool) -> tuple[int, int] | 
         im = im.crop((int(w * 0.06), int(h * 0.1), int(w * (split - 0.02)), int(h * 0.9)))
     if min(im.size) < 400:
         return None
-    im.save(dest, quality=92)
+    part = dest.with_name(dest.stem + ".part.jpg")   # renamed once complete: a cut-short run leaves no half image
+    im.save(part, "JPEG", quality=92)
+    fsync_file(part)
+    replace_file(part, dest)
     return im.size
+
+
+def whole_jpeg(path: Path) -> bool:
+    """Complete JPEG on disk: starts with SOI and ends with EOI (cheap; catches truncation)."""
+    try:
+        with open(path, "rb") as f:
+            if f.read(2) != b"\xff\xd8":
+                return False
+            f.seek(-2, os.SEEK_END)
+            return f.read(2) == b"\xff\xd9"
+    except OSError:
+        return False
+
+
+def check_library(p, manifest: dict) -> int:
+    """Before resuming: drop downloaded images whose file is missing or broken (a run cut short,
+    a disk problem) and reopen the queries that fed them, so this run fetches them again.
+    Images the human decided on stay listed (their decision stands) with a warning."""
+    for d in {p.assets / s for s in SOURCES}:
+        for f in d.glob("*.part.jpg") if d.is_dir() else []:
+            f.unlink(missing_ok=True)
+    bad, keep = [], []
+    for a in manifest["assets"]:
+        broken = a.get("kind") == "image" and a.get("source") in SOURCES and a.get("file") \
+            and not whole_jpeg(p.abs(a["file"]))
+        if broken and decided_by_human(a):
+            print(f"WARNING: {a['file']} ({a['id']}) is missing or damaged; it was {a.get('status')} by the human, "
+                  "so it stays in the library", flush=True)
+        if broken and not decided_by_human(a):
+            bad.append(a)
+            p.abs(a["file"]).unlink(missing_ok=True)
+        else:
+            keep.append(a)
+    if not bad:
+        return 0
+    reopen = {(a["source"], k) for a in bad for k in a.get("keys", [])}
+    manifest["assets"] = keep
+    manifest["done_queries"] = [q for q in manifest.get("done_queries", [])
+                                if tuple(q.split("|", 2)[:2]) not in reopen]
+    return len(bad)
 
 
 def main():
@@ -203,6 +248,10 @@ def main():
         sys.exit(2)
     mpath = p.assets / "manifest.json"
     manifest = read_json(mpath, {"assets": [], "done_queries": []})
+    broken = check_library(p, manifest)
+    if broken:
+        write_json(mpath, manifest)
+        print(f"{broken} image(s) missing or damaged; fetching them again", flush=True)
     done = set(manifest.get("done_queries", []))
     known = {a["uid"] for a in manifest["assets"]}
     update_stage(p, "research", "running", 0.0, "Downloading archival material")

@@ -5,13 +5,15 @@ import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentStatus, FeedEvent } from '@shared/types'
+import type { AgentStatus, FeedEvent, LimitWait } from '@shared/types'
 import { push } from './bus'
-import { descendants, killPids, spawnTree } from './proctree'
+import { commandLine, descendants, killPids, spawnTree } from './proctree'
 import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
-import { projectDir, readJson, readMeta, writeJson } from './projects'
+import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
+import { pidAlive } from './locks'
+import { addLimitWait, addTurn, diffUse, noteLimits, resetTime, sumModels, type RateInfo, type TurnUse } from './usage'
 
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite']
 
@@ -29,14 +31,35 @@ interface Session {
   closing: boolean
   /** --resume found no such session (folder moved, cleaned up after ~30 days, other machine). */
   resumeLost: boolean
+  /** A turn is running (from its system/init to its result). */
+  inTurn: boolean
+  /** The app is quitting: what .vidcc/agent_run.json says now is what the next start resumes. */
+  quitting: boolean
+  /** This turn was refused by the plan's usage limit (a rate_limit_event with status "rejected"). */
+  limitHit: RateInfo | null
+  /** Claude Code's usage figures are per process: the totals at the last result, to take each turn's share. */
+  cum: TurnUse
 }
 
 interface Pending { text: string; app: boolean; retried: boolean }
 
 const sessions = new Map<string, Session>()
 
+const turnEndListeners: ((id: string) => void)[] = []
+/** Called after a turn ends (idle or error, not a limit wait) or Claude Code exits on its own. */
+export function onTurnEnd(cb: (id: string) => void): void { turnEndListeners.push(cb) }
+function turnEnded(id: string): void {
+  setTimeout(() => { for (const cb of turnEndListeners) { try { cb(id) } catch (e) { console.error(e) } } }, 0)
+}
+
+/** A Claude Code process is running for the project (whatever its turn is doing). */
+export function agentAlive(id: string): boolean {
+  return !!sessions.get(id)?.proc
+}
+
 export function agentStatus(id: string): AgentStatus {
-  return sessions.get(id)?.status ?? 'stopped'
+  const st = sessions.get(id)?.status ?? 'stopped'
+  return waits.has(id) && st !== 'working' && st !== 'starting' ? 'limited' : st
 }
 
 function setStatus(id: string, s: Session, status: AgentStatus) {
@@ -101,7 +124,10 @@ function ensureProcess(id: string): Session {
   const dir = projectDir(id)
   const saved = readJson<{ sessionId?: string; started?: boolean }>(join(dir, '.vidcc', 'session.json'), {})
   if (!s) {
-    s = { proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true, unconfirmed: [], closing: false, resumeLost: false }
+    s = {
+      proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true,
+      unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false, limitHit: null, cum: sumModels({})
+    }
     sessions.set(id, s)
   }
   const resume = !!saved.started
@@ -110,9 +136,12 @@ function ensureProcess(id: string): Session {
   const args = buildArgs(id, s, resume)
   setStatus(id, s, 'starting')
   const proc = spawnTree(cmd, shell ? args.map(quoteArg) : args, {
-    cwd: dir, env: toolEnv(), windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
+    cwd: dir, env: { ...toolEnv(), VIDCC_MODE: readMeta(dir)?.mode ?? 'guided' }, windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
   })
   s.proc = proc
+  s.inTurn = false
+  s.cum = sumModels({})
+  saveRun(id, s)
   s.buf = ''
   s.stderr = ''
   proc.stdout!.setEncoding('utf-8')
@@ -142,8 +171,12 @@ function ensureProcess(id: string): Session {
     if (s!.proc !== proc) return // already handled by 'error'
     const err = s!.stderr.trim()
     s!.proc = null
+    if (s!.quitting) return // agent_run.json keeps the cut-short turn for the next start (0.2)
+    s!.inTurn = false
     const lost = s!.unconfirmed
     s!.unconfirmed = []
+    saveRun(id, s!) // re-sent messages below queue themselves again
+    settleStages(id)
     const wanted = s!.closing
     s!.closing = false
     if (s!.resumeLost || /No conversation found with session ID/i.test(err)) {
@@ -174,6 +207,7 @@ function ensureProcess(id: string): Session {
     } else {
       setStatus(id, s!, 'stopped')
     }
+    if (!wanted) turnEnded(id)
   })
   return s
 }
@@ -244,6 +278,7 @@ export function toolkitInstalled(projectIds: string[]): void {
 }
 
 export function sendMessage(id: string, text: string, opts: { silent?: boolean; app?: boolean; retried?: boolean } = {}): void {
+  clearWait(id, true) // the human (or the app) goes on now: if the limit still holds, the turn says so again
   if (!toolkitReady() && !sessions.get(id)?.proc) {
     if (!opts.silent) record(id, { type: 'user', text })
     const q = [...waiting(id), text]
@@ -255,6 +290,7 @@ export function sendMessage(id: string, text: string, opts: { silent?: boolean; 
   if (!opts.silent) record(id, { type: 'user', text })
   // Queued even if this write fails: the process is about to close and 'close' re-sends it.
   s.unconfirmed.push({ text, app: !!opts.app, retried: !!opts.retried })
+  saveRun(id, s)
   write(s, { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: s.sessionId })
   if (s.status !== 'working') setStatus(id, s, 'working')
 }
@@ -269,7 +305,11 @@ export function interrupt(id: string): void {
 /** "Tắt agent" / quitting: end the turn cleanly (interrupt, so Claude Code saves the session),
  * close its input, give it 5 s, then stop it and everything it started (Bash commands such as
  * a render.py it is running). Resolves when all of it is gone. */
-export async function stop(id: string, graceMs = 5000): Promise<void> {
+export async function stop(id: string, graceMs = 5000, quitting = false): Promise<void> {
+  if (!quitting && waits.has(id)) {
+    clearWait(id, true)
+    record(id, { type: 'app', text: 'Đã tắt agent: không tự làm tiếp khi hạn mức được đặt lại.' })
+  }
   if (waiting(id).length) {
     rmSync(waitFile(id), { force: true })
     const dir = projectDir(id)
@@ -281,6 +321,7 @@ export async function stop(id: string, graceMs = 5000): Promise<void> {
   if (!s?.proc) return
   const p = s.proc
   s.closing = true
+  s.quitting = quitting
   const tree = p.pid ? [p.pid, ...descendants(p.pid)] : []
   if (s.status === 'working' || s.status === 'starting') {
     write(s, { type: 'control_request', request_id: `stop_${Date.now()}`, request: { subtype: 'interrupt' } })
@@ -291,8 +332,170 @@ export async function stop(id: string, graceMs = 5000): Promise<void> {
   await killPids(tree, p.pid)
 }
 
+/** Quitting the app: every agent stops, and a turn cut short is resumed at the next start (0.2). */
 export function stopAll(): Promise<void> {
-  return Promise.all([...sessions.keys()].map((id) => stop(id))).then(() => undefined)
+  return Promise.all([...sessions.keys()].map((id) => stop(id, 5000, true))).then(() => undefined)
+}
+
+// ------------------------------------------------------------------ resuming after a restart (0.2)
+// .vidcc/agent_run.json: whether a turn was running and which of the human's messages no turn
+// had picked up yet, kept current while the agent runs. Quitting leaves it as it was; a crash
+// leaves it as it was by itself. At the next start such a project resumes on its own.
+interface RunFile { inTurn: boolean; queued: string[]; pid?: number; sessionId?: string; at?: number; limit?: LimitWait | null }
+const runFile = (id: string) => join(projectDir(id), '.vidcc', 'agent_run.json')
+
+function saveRun(id: string, s: Session): void {
+  if (s.quitting) return
+  try {
+    writeJson(runFile(id), {
+      inTurn: s.inTurn, queued: s.unconfirmed.filter((m) => !m.app).map((m) => m.text),
+      pid: s.proc?.pid, sessionId: s.sessionId, at: Date.now(), limit: limitWaitOf(id)
+    } satisfies RunFile)
+  } catch { /* project folder gone */ }
+}
+
+/** A Claude Code of this project still running from before the restart (it outlived a crash):
+ * stopped with everything it started, so two never work on one session. The pid is only trusted
+ * when that process's command line names our session id (pids are reused). */
+async function stopOrphan(r: RunFile): Promise<boolean> {
+  if (!r.pid || !r.sessionId || !pidAlive(r.pid)) return false
+  if (!(commandLine(r.pid) ?? '').includes(r.sessionId)) return false
+  await killPids([r.pid, ...descendants(r.pid)], process.platform === 'win32' ? undefined : r.pid)
+  return true
+}
+
+/** At app start: stop what a crash left running and continue every turn that was cut short. */
+export async function resumeInterrupted(ids: string[]): Promise<string[]> {
+  const resumed: string[] = []
+  for (const id of ids) {
+    let r: RunFile | null
+    try { r = readJson<RunFile | null>(runFile(id), null) } catch { continue }
+    if (!r || sessions.get(id)?.proc) continue
+    const orphan = await stopOrphan(r).catch(() => false)
+    const queued = (r.queued ?? []).filter((t) => typeof t === 'string' && t.trim())
+    const limit = r.limit?.until ? r.limit : null
+    if (!r.inTurn && !queued.length && !limit) continue
+    settleStages(id)
+    if (limit && !queued.length && limit.until > Date.now()) { // still waiting for the plan's limit (0.3)
+      waitForLimit(id, limit)
+      record(id, { type: 'app', text: `Agent đang chờ hạn mức gói Claude được đặt lại; tự làm tiếp lúc ${when(limit.until)}.` })
+      continue
+    }
+    writeJson(runFile(id), { ...r, inTurn: false, queued: [], limit: null }) // taken: sendMessage records what it sends
+    if (limit) addLimitWait(projectDir(id), Date.now() - limit.since)
+    const started = !!readJson<{ started?: boolean }>(join(projectDir(id), '.vidcc', 'session.json'), {}).started
+    record(id, {
+      type: 'app',
+      text: !r.inTurn && limit
+        ? 'Hạn mức gói Claude đã được đặt lại trong lúc app đóng. Đang mở lại phiên để agent làm tiếp.'
+        : `App đã đóng khi agent đang làm dở${orphan ? ' (đã dừng phiên Claude Code cũ còn chạy sót)' : ''}. Đang mở lại phiên để agent làm tiếp từ chỗ dừng.`
+    })
+    if (started) sendMessage(id, !r.inTurn && limit ? limitResumePrompt(queued) : resumePrompt(queued), { silent: true })
+    else for (const t of queued) sendMessage(id, t, { silent: true }) // no turn ever started: send what was asked
+    resumed.push(id)
+  }
+  return resumed
+}
+
+export function resumePrompt(queued: string[]): string {
+  return [
+    'App VidCC đã đóng (người dùng thoát app hoặc app gặp sự cố) khi bạn đang làm dở lượt trước, nên lượt đó bị ngắt giữa chừng.',
+    'Mọi lệnh đang chạy lúc đó, kể cả lệnh chạy nền, đã dừng.',
+    'Làm tiếp từ chỗ dừng: đọc lại .vidcc/state.json (công đoạn "interrupted" là bị ngắt giữa chừng) và các file trong work/, output/ để biết đã xong tới đâu,',
+    'rồi chạy lại bước đang dở. render.py, assemble.py và fetch_assets.py tự bỏ qua phần đã xong và tự dọn file dở dang. Không làm lại phần đã xong.',
+    ...(queued.length ? ['', 'Tin nhắn người dùng gửi trước khi app đóng mà bạn chưa nhận được:', ...queued] : [])
+  ].join('\n')
+}
+
+// ------------------------------------------------------------------ the plan's usage limit (0.3)
+// A turn refused by the Claude plan's usage limit is not an error: the agent waits until the
+// limit resets (the time comes with the rate_limit_event), then resumes by itself. The wait is
+// kept in agent_run.json "limit", so it survives quitting the app. A message ends it early.
+const waits = new Map<string, { timer: ReturnType<typeof setTimeout> | null; w: LimitWait }>()
+const RETRY_WITHOUT_RESET_MS = 15 * 60_000
+/** Claude Code's own words when the plan refuses a turn (the rate_limit_event is the main signal). */
+const LIMIT_TEXT = /usage limit reached|hit your (?:\w+ )?limit|out of (?:extra )?usage|limit will reset|claude ai usage limit/i
+
+export function limitWaitOf(id: string): LimitWait | null {
+  return waits.get(id)?.w ?? null
+}
+
+function when(t: number): string {
+  const d = new Date(t)
+  const sameDay = d.toDateString() === new Date().toDateString()
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (sameDay ? '' : ` ngày ${d.toLocaleDateString('vi-VN')}`)
+}
+
+const WINDOW_NAME: Record<string, string> = { five_hour: 'giới hạn 5 giờ', seven_day: 'giới hạn tuần', seven_day_opus: 'giới hạn tuần của Opus', seven_day_sonnet: 'giới hạn tuần của Sonnet' }
+
+/** Write the wait into agent_run.json (the session's own saveRun does it while one exists). */
+function persistLimit(id: string): void {
+  const s = sessions.get(id)
+  if (s?.quitting) return
+  if (s?.proc) return saveRun(id, s)
+  try {
+    const r = readJson<RunFile | null>(runFile(id), null) ?? { inTurn: false, queued: [] }
+    writeJson(runFile(id), { ...r, limit: limitWaitOf(id), at: Date.now() })
+  } catch { /* project folder gone */ }
+}
+
+function waitForLimit(id: string, w: LimitWait): void {
+  const old = waits.get(id)
+  if (old?.timer) clearTimeout(old.timer)
+  const entry: { timer: ReturnType<typeof setTimeout> | null; w: LimitWait } = { timer: null, w }
+  const arm = () => {
+    const left = Math.min(Math.max(0, w.until - Date.now()), 2 ** 31 - 1)
+    entry.timer = setTimeout(() => (Date.now() < w.until - 1000 ? arm() : resumeAfterLimit(id)), left)
+  }
+  arm()
+  waits.set(id, entry)
+  persistLimit(id)
+  push({ kind: 'agent-status', projectId: id, status: agentStatus(id) })
+}
+
+/** End the wait; `counted` adds the time waited to the project's usage. */
+function clearWait(id: string, counted: boolean): void {
+  const e = waits.get(id)
+  if (!e) return
+  if (e.timer) clearTimeout(e.timer)
+  waits.delete(id)
+  if (counted) { try { addLimitWait(projectDir(id), Date.now() - e.w.since) } catch { /* project folder gone */ } }
+  persistLimit(id)
+  push({ kind: 'agent-status', projectId: id, status: agentStatus(id) })
+}
+
+function resumeAfterLimit(id: string): void {
+  if (!waits.has(id)) return
+  clearWait(id, true)
+  record(id, { type: 'app', text: 'Hạn mức gói Claude đã được đặt lại: agent làm tiếp.' })
+  sendMessage(id, limitResumePrompt([]), { silent: true })
+}
+
+/** "Tiếp tục ngay": stop waiting (the human knows the limit is back, or switched plan). */
+export function resumeNow(id: string): void {
+  if (waits.has(id)) resumeAfterLimit(id)
+}
+
+function onLimit(id: string, s: Session, text: string): void {
+  const info = s.limitHit
+  const reset = resetTime(info, text)
+  const now = Date.now()
+  const until = reset && reset > now + 30_000 ? reset + 60_000 : now + RETRY_WITHOUT_RESET_MS
+  const type = info?.rateLimitType ?? Object.entries(info?.unifiedWindows ?? {}).find(([, w]) => w.status === 'rejected')?.[0]
+  record(id, {
+    type: 'system',
+    text: `Đã hết hạn mức gói Claude${type && WINDOW_NAME[type] ? ` (${WINDOW_NAME[type]})` : ''}. Đây không phải lỗi: agent tạm dừng và tự làm tiếp lúc ${when(until)}${reset ? '' : ' (chưa biết giờ đặt lại, sẽ thử lại)'}. Bạn vẫn có thể nhắn cho agent hoặc bấm “Tiếp tục ngay”.`
+  })
+  s.status = 'limited'
+  waitForLimit(id, { until, type, since: now })
+}
+
+export function limitResumePrompt(queued: string[]): string {
+  return [
+    'Hạn mức sử dụng gói Claude đã được đặt lại. Lượt trước của bạn dừng giữa chừng vì hết hạn mức.',
+    'Làm tiếp từ chỗ dừng: đọc lại .vidcc/state.json và các file trong work/, output/ để biết đã xong tới đâu, rồi chạy lại bước đang dở. Không làm lại phần đã xong.',
+    ...(queued.length ? ['', 'Tin nhắn người dùng gửi trong lúc chờ mà bạn chưa nhận được:', ...queued] : [])
+  ].join('\n')
 }
 
 /** Agents that are in the middle of something, for the quit confirmation. */
@@ -332,6 +535,12 @@ export function kickoffPrompt(id: string): string {
     meta.brief || '(không có mô tả thêm — hãy làm video tài liệu khớp với kịch bản và audio)',
     '',
     `Bàn giao: output/final.mp4 khớp audio${meta.light ? ', kèm bản nhẹ 720p để xem trước' : ''}, thumbnail, mô tả YouTube, báo cáo.`,
+    ...(meta.mode === 'auto' ? [
+      '',
+      'Chế độ TỰ ĐỘNG: tôi không xem và không trả lời trong lúc bạn làm. Làm trọn từ đầu tới bàn giao theo mục "Autonomous mode" trong playbook:',
+      'không hỏi, không chờ duyệt, tự quyết và ghi lại quyết định (report.md có mục "## Quyết định tự đưa ra"); không làm được như yêu cầu thì đánh dấu công đoạn failed kèm lý do.',
+      `Intro/outro: ${meta.intro || meta.outro ? 'đã chọn sẵn' : 'tôi đã chọn không dùng'}.`
+    ] : []),
     'Làm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi.'
   ].join('\n')
 }
@@ -376,16 +585,35 @@ function handleLine(id: string, s: Session, line: string) {
     case 'system':
       if (m.subtype === 'init') {
         s.unconfirmed.shift() // a turn started: the oldest queued message reached Claude Code
+        s.inTurn = true
+        s.limitHit = null
+        saveRun(id, s)
         writeJson(join(projectDir(id), '.vidcc', 'session.json'), { sessionId: s.sessionId, started: true })
         setStatus(id, s, 'working')
         record(id, { type: 'system', text: `Phiên Claude Code sẵn sàng · ${m.model ?? ''}`, data: { session: m.session_id } })
       } else if (m.subtype === 'api_retry') {
-        record(id, { type: 'system', text: `API thử lại lần ${m.attempt}/${m.max_retries} (${m.error})` })
+        if (m.error_status === 429 || /rate.?limit/i.test(String(m.error ?? ''))) {
+          // Claude Code waits and retries by itself: a pause, not an error
+          const sec = Math.round(Number(m.retry_delay_ms ?? 0) / 1000)
+          record(id, { type: 'system', text: `Đang chờ hạn mức (429): Claude Code tự thử lại${sec ? ` sau ${sec} s` : ''} (lần ${m.attempt}/${m.max_retries}).` })
+          if (s.status === 'working') setStatus(id, s, 'limited')
+        } else {
+          record(id, { type: 'system', text: `API thử lại lần ${m.attempt}/${m.max_retries} (${m.error})` })
+        }
       } else if (m.subtype === 'permission_denied' || m.subtype === 'compact_boundary') {
         record(id, { type: 'system', text: `${m.subtype}: ${short(m, 300)}` })
       }
       break
+    case 'rate_limit_event': {
+      const info = m.rate_limit_info as RateInfo | undefined
+      if (info) {
+        noteLimits(info)
+        if (info.status === 'rejected') s.limitHit = info
+      }
+      break
+    }
     case 'assistant': {
+      if (s.status === 'limited' && !waits.has(id)) setStatus(id, s, 'working') // a 429 retry went through
       if (m.parent_tool_use_id) break // subagent internals: keep the feed readable
       for (const b of m.message?.content ?? []) {
         if (b.type === 'text' && b.text?.trim()) record(id, { type: 'assistant', text: b.text })
@@ -411,13 +639,28 @@ function handleLine(id: string, s: Session, line: string) {
         break
       }
       s.unconfirmed = [] // the turn ended: everything queued before it was read
-      const cost = typeof m.total_cost_usd === 'number' ? ` · ~$${m.total_cost_usd.toFixed(2)} (ước tính)` : ''
+      s.inTurn = false
+      // usage (0.3): Claude Code reports totals per process; model_usage_since_last_result is this turn's share
+      const totals = m.modelUsage ? sumModels(m.modelUsage) : null
+      const turn = m.model_usage_since_last_result ? sumModels(m.model_usage_since_last_result) : totals ? diffUse(totals, s.cum) : sumModels({})
+      if (totals) s.cum = totals
+      try { addTurn(projectDir(id), Number(m.num_turns) || 0, Number(m.duration_ms) || 0, turn) } catch { /* project folder gone */ }
+      const text = String(m.result ?? '')
+      if (s.limitHit || m.api_error_status === 429 || (LIMIT_TEXT.test(text) && (m.is_error || text.length < 200))) {
+        onLimit(id, s, text)
+        s.limitHit = null
+        saveRun(id, s)
+        break
+      }
+      saveRun(id, s)
+      const cost = turn.costUsd ? ` · ~$${turn.costUsd.toFixed(2)} nếu tính theo giá API` : ''
       const dur = m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ''
       record(id, {
         type: 'result', isError: !!m.is_error,
         text: (m.is_error ? `Lượt kết thúc với lỗi: ${m.subtype ?? ''} ${short(m.result ?? '', 400)}` : 'Agent đã xong lượt này') + dur + cost
       })
       setStatus(id, s, m.is_error ? 'error' : 'idle')
+      turnEnded(id)
       break
     }
     default:

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, FeedEvent, JobInfo, ProjectSnapshot, ShotEdit } from '@shared/types'
+import { autoRunning } from '@shared/types'
 import { agentRendering, api, fmtBytes } from '../lib'
 import Activity from '../components/Activity'
+import AutoBanner from '../components/AutoBanner'
 import Approvals from '../components/Approvals'
 import Assets from '../components/Assets'
 import AudioPanel from '../components/AudioPanel'
@@ -36,7 +38,7 @@ export default function ProjectView({ id }: { id: string }) {
     const off = api.onPush((ev) => {
       if (!('projectId' in ev) || ev.projectId !== id) return
       if (ev.kind === 'feed') setFeed((f) => [...f.slice(-2500), ev.event])
-      else if (ev.kind === 'agent-status') setStatus(ev.status)
+      else if (ev.kind === 'agent-status') { setStatus(ev.status); refresh() }   // the limit wait and usage live in the summary
       else if (ev.kind === 'job') {
         setJobs((js) => [ev.job, ...js.filter((j) => j.id !== ev.job.id)].slice(0, 30))
         if (ev.job.status !== 'running') refresh()
@@ -57,6 +59,7 @@ export default function ProjectView({ id }: { id: string }) {
   if (!snap) return <div className="page muted">Đang mở dự án…</div>
   const open = snap.approvals.filter((a) => a.status === 'open').length
   const runningJobs = jobs.filter((j) => j.status === 'running')
+  const locked = autoRunning(snap.summary)   // 0.5: watch only; the main process refuses edits too
   // The agent's own render / assemble shows here too, with its stage progress; it is stopped
   // from the Activity tab (so the agent knows), never by the job bar's Cancel.
   const agentRun = agentRendering(snap.locks)
@@ -92,6 +95,7 @@ export default function ProjectView({ id }: { id: string }) {
         <button className="ghost" onClick={() => api.openPath(id, '.')}>Mở thư mục</button>
       </div>
       <StageBoard state={snap.summary.state} />
+      <AutoBanner summary={snap.summary} />
       {agentRun && (
         <div className="jobs">
           <div className="job">
@@ -123,35 +127,37 @@ export default function ProjectView({ id }: { id: string }) {
         ))}
       </div>
       <div className="tab-body">
-        {tab === 'activity' && <Activity id={id} feed={feed} status={status} notesDelivered={snap.notesDelivered} />}
-        {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
-        {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} jobs={jobs} locks={snap.locks} />}
-        {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments}
-          locks={snap.locks} edits={shotEdits} setEdits={setShotEdits} />}
-        {tab === 'audio' && <AudioPanel snap={snap} jobs={jobs} />}
+        {tab === 'activity' && <Activity id={id} feed={feed} status={status} notesDelivered={snap.notesDelivered} summary={snap.summary} />}
         {tab === 'preview' && <Preview snap={snap} />}
-        {tab === 'delivery' && <Delivery snap={{ ...snap, jobs }} />}
-        {tab === 'inputs' && (
-          <div className="page-inner">
-            <div className="row"><h3 className="grow">Đầu vào</h3>
-              <button disabled={importing} onClick={async () => { const f = await api.pickFiles(); if (f.length) api.project.addInputs(id, f).catch(() => undefined) }}>+ Thêm file</button>
-              <button className="ghost" disabled={importing} title={snap.summary.source.kind === 'local' ? `Chép lại từ ${snap.summary.source.path}; file đã đủ được giữ` : 'Tải lại từ thư mục Google Drive; file đã đủ được giữ'}
-                onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
-              <button className="ghost" disabled={importing} onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
-              <button className="ghost" onClick={() => api.openPath(id, 'input')}>Mở thư mục</button></div>
-            <p className="small muted">Nguồn: {snap.summary.source.kind === 'local' ? snap.summary.source.path : snap.summary.source.url}</p>
-            {importProblem && (
-              <div className="banner warn small">
-                {importProblem} <button className="small" onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
-                {' '}<button className="small" onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
-              </div>
-            )}
-            {changingSource && <ChangeSource id={id} current={snap.summary.source} close={() => setChangingSource(false)} />}
-            {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
-            <h3>Yêu cầu ban đầu</h3>
-            <pre className="desc">{snap.summary.brief || '(trống)'}</pre>
-          </div>
-        )}
+        <fieldset className="readonly" disabled={locked}>
+          {tab === 'approvals' && <Approvals id={id} items={snap.approvals} goAssets={() => setTab('assets')} />}
+          {tab === 'assets' && <Assets id={id} assets={snap.assets} usage={usage} jobs={jobs} locks={snap.locks} />}
+          {tab === 'shots' && <Shots id={id} plan={snap.plan} assets={snap.assets} jobs={jobs} segments={snap.segments}
+            locks={snap.locks} edits={shotEdits} setEdits={setShotEdits} qa={snap.qa} />}
+          {tab === 'audio' && <AudioPanel snap={snap} jobs={jobs} />}
+          {tab === 'delivery' && <Delivery snap={{ ...snap, jobs }} />}
+          {tab === 'inputs' && (
+            <div className="page-inner">
+              <div className="row"><h3 className="grow">Đầu vào</h3>
+                <button disabled={importing} onClick={async () => { const f = await api.pickFiles(); if (f.length) api.project.addInputs(id, f).catch(() => undefined) }}>+ Thêm file</button>
+                <button className="ghost" disabled={importing} title={snap.summary.source.kind === 'local' ? `Chép lại từ ${snap.summary.source.path}; file đã đủ được giữ` : 'Tải lại từ thư mục Google Drive; file đã đủ được giữ'}
+                  onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
+                <button className="ghost" disabled={importing} onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
+                <button className="ghost" onClick={() => api.openPath(id, 'input')}>Mở thư mục</button></div>
+              <p className="small muted">Nguồn: {snap.summary.source.kind === 'local' ? snap.summary.source.path : snap.summary.source.url}</p>
+              {importProblem && (
+                <div className="banner warn small">
+                  {importProblem} <button className="small" onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
+                  {' '}<button className="small" onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
+                </div>
+              )}
+              {changingSource && !locked && <ChangeSource id={id} current={snap.summary.source} close={() => setChangingSource(false)} />}
+              {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
+              <h3>Yêu cầu ban đầu</h3>
+              <pre className="desc">{snap.summary.brief || '(trống)'}</pre>
+            </div>
+          )}
+        </fieldset>
       </div>
     </div>
   )

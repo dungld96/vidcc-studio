@@ -3,7 +3,9 @@
 
 export const STAGES = ['ingest', 'analyze', 'research', 'review_assets', 'plan', 'render', 'qa', 'deliver'] as const
 export type StageName = (typeof STAGES)[number]
-export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped'
+/** 'interrupted' is set by the app only: the stage was 'running' when everything working on the
+ * project stopped (app closed or crashed, agent stopped); whoever resumes it sets 'running' again. */
+export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'interrupted'
 
 export interface StageState {
   status: StageStatus
@@ -48,8 +50,31 @@ export interface ProjectMeta {
   outro?: ChannelClipRef | null
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
+  /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the
+   * human can only watch; when the run ends (delivered, failed, handed over) the project is 'guided' again. */
+  mode?: ProjectMode
+  autoRun?: AutoRun
   import?: { status: 'running' | 'done' | 'failed' | 'cancelled'; at: number; message?: string }
 }
+
+export type ProjectMode = 'guided' | 'auto'
+
+/** One fully autonomous run (project.json "autoRun", written by the app). No `outcome` = running. */
+export interface AutoRun {
+  startedAt: number
+  /** blocked: the pre-flight check failed (nothing started) · delivered · failed: the agent marked a stage failed ·
+   * stalled: it kept stopping without progress · handed_over: the human switched to guided mode */
+  outcome?: 'blocked' | 'delivered' | 'failed' | 'stalled' | 'handed_over'
+  endedAt?: number
+  reason?: string
+  nudges: number        // "continue" messages the app sent when a turn ended early
+  idle: number          // of those, in a row without any progress on disk
+  sig?: string          // progress signature at the last nudge
+}
+
+/** Running in autonomous mode right now: the app refuses the human's edits. */
+export const autoRunning = (m: Pick<ProjectMeta, 'mode' | 'autoRun'> | null | undefined): boolean =>
+  m?.mode === 'auto' && !!m.autoRun && !m.autoRun.outcome
 
 export interface ProjectSummary extends ProjectMeta {
   dir: string
@@ -57,6 +82,9 @@ export interface ProjectSummary extends ProjectMeta {
   agent: AgentStatus
   openApprovals: number
   hasOutput: boolean
+  usage: UsageTotals | null
+  limitWait: LimitWait | null
+  videoMinutes: number | null   // work/plan.json duration, once planned
 }
 
 export interface Asset {
@@ -99,6 +127,19 @@ export interface Shot {
   locked?: boolean
   cue_text?: string        // chapter cards: the subtitle the chapter starts at (plan.py re-finds it after SRT edits)
   cue?: number             // chapter cards: the "cue" structure.json gave (a changed one is a deliberate move)
+  picked?: 'qa'            // the agent chose this picture while reviewing the shots (plan.py keeps it, 1.2)
+}
+
+/** work/qa.json (toolkit/review_shots.py, 1.2): the agent's review of each shot's picture. An entry
+ * counts only while the shot still shows `asset` (a re-plan or a human edit makes it unreviewed). */
+export type QaIssue = 'mismatch' | 'period' | 'duplicate' | 'quality' | 'other'
+export interface QaEntry { asset?: string | null; verdict: 'ok' | 'flagged' | 'fixed'; issues?: QaIssue[]; note?: string; at: number }
+export interface QaFile { shots: Record<string, QaEntry>; updatedAt?: number }
+
+/** The review that still applies to a shot, or null. */
+export const qaOf = (qa: QaFile | null | undefined, s: Pick<Shot, 'id' | 'asset'>): QaEntry | null => {
+  const e = qa?.shots?.[s.id]
+  return e && (e.asset ?? null) === (s.asset ?? null) ? e : null
 }
 
 /** A shot edit made in the app. `base_s` is the shot's start time when it was edited:
@@ -150,13 +191,48 @@ export interface Approval {
   files: string[]
   stage?: StageName
   status: 'open' | 'answered'
+  /** 'agent': decided by the agent itself in autonomous mode (state.py approval --decision) */
+  answered_by?: 'human' | 'agent'
   answer?: string
   note?: string
   createdAt: number
   answeredAt?: number
 }
 
-export type AgentStatus = 'stopped' | 'starting' | 'working' | 'idle' | 'error'
+/** 'limited': the Claude plan's usage limit was reached; the agent resumes by itself when it resets (0.3). */
+export type AgentStatus = 'stopped' | 'starting' | 'working' | 'idle' | 'error' | 'limited'
+
+/** What the agent has used on a project, from Claude Code's result events (.vidcc/usage.json, written by the app). */
+export interface UsageTotals {
+  turns: number                 // agent turns (one per result)
+  apiCalls: number              // model requests inside those turns (sum of num_turns)
+  durationMs: number            // time the agent was working
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  costUsd: number               // what the same tokens would cost on the API (an estimate; the plan is not billed per token)
+  limitWaits: number            // times it had to wait for the plan's usage limit
+  limitWaitMs: number
+  updatedAt: number
+}
+
+/** A usage window of the Claude plan, as the latest rate_limit_event reported it (account-wide). */
+export interface PlanWindow { type: string; utilization: number; resetsAt?: number; status?: string }
+export interface PlanLimits {
+  status: string                // allowed | allowed_warning | rejected
+  type?: string                 // the window this status is about (five_hour, seven_day…)
+  resetsAt?: number             // ms
+  windows: PlanWindow[]         // utilization 0..1, resetsAt in ms
+  at: number
+}
+
+/** The agent waits for the plan's usage limit to reset, then resumes (agent_run.json "limit"). */
+export interface LimitWait { until: number; type?: string; since: number }
+
+/** Average use per minute of finished video, over the projects that were delivered. */
+export interface UsageEstimate {
+  projects: number
+  minutes: number               // their total video length
+  perMinute: { turns: number; apiCalls: number; durationMs: number; tokens: number; costUsd: number }
+}
 
 // Normalised event shown in the activity feed (persisted to .vidcc/events.jsonl).
 export interface FeedEvent {
@@ -280,6 +356,7 @@ export interface NewProjectInput {
   intro: string | null   // StockClip id, null = none
   outro: string | null
   autoStart: boolean
+  mode: ProjectMode
 }
 
 /** One segment of the current plan. `state` comes from work/segments/status.json
@@ -308,6 +385,7 @@ export interface ProjectSnapshot {
   notesDelivered: number             // how many of .vidcc/app_notes.jsonl the agent has received
   audio: AudioConfig                 // work/audio.json with defaults (the agent may change it too)
   locks: Record<string, LockInfo>   // live locks only
+  qa: QaFile | null                  // work/qa.json, the agent's shot review (1.2)
 }
 
 export type PushEvent =
@@ -316,3 +394,4 @@ export type PushEvent =
   | { kind: 'project-changed'; projectId: string; what: string[] }
   | { kind: 'job'; projectId: string; job: JobInfo }
   | { kind: 'projects-changed' }
+  | { kind: 'limits'; limits: PlanLimits }

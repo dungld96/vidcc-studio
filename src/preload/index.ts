@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanSaveResult, PushEvent, Settings, ShotEdit, ThumbImport, ThumbPrompt
+  AudioConfig, CheckResult, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -19,6 +19,7 @@ const api = {
   },
   pickFolder: () => inv<string | null>('dialog:pickFolder'),
   pickFiles: () => inv<string[]>('dialog:pickFiles'),
+  usage: () => inv<{ limits: PlanLimits | null; estimate: UsageEstimate | null }>('usage:overview'),
   projects: {
     list: () => inv<ProjectSummary[]>('projects:list'),
     create: (i: NewProjectInput) => inv<string>('projects:create', i)
@@ -35,7 +36,13 @@ const api = {
     start: (id: string) => inv<void>('agent:start', id),
     send: (id: string, text: string) => inv<void>('agent:send', id, text),
     interrupt: (id: string) => inv<void>('agent:interrupt', id),
-    stop: (id: string) => inv<void>('agent:stop', id)
+    stop: (id: string) => inv<void>('agent:stop', id),
+    resumeNow: (id: string) => inv<void>('agent:resumeNow', id)
+  },
+  auto: {
+    handover: (id: string) => inv<void>('auto:handover', id),
+    start: (id: string) => inv<void>('auto:start', id),
+    toGuided: (id: string) => inv<void>('auto:toGuided', id)
   },
   answerApproval: (id: string, approvalId: string, answer: string, note: string) =>
     inv<void>('approvals:answer', id, approvalId, answer, note),

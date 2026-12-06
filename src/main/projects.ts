@@ -6,12 +6,13 @@ import {
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS, orphanTarget } from '@shared/types'
 import type {
-  Approval, Asset, AudioConfig, PlanSaveResult, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
+  Approval, Asset, AudioConfig, PlanSaveResult, QaFile, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
-import { agentStatus } from './agent'
-import { jobsFor } from './jobs'
+import { agentAlive, agentStatus, limitWaitOf } from './agent'
+import { readUsage, videoMinutes } from './usage'
+import { busy, jobsFor } from './jobs'
 import { liveLocks, withLock } from './locks'
 import { copyOne } from './copy'
 import { isChecking, onChecked, scheduleCheck } from './segcheck'
@@ -68,6 +69,35 @@ export function writeJson(file: string, data: unknown): void {
       sleepSync(25 * (i + 1))
     }
   }
+}
+
+/**
+ * 0.2: a stage left 'running' with nothing working on the project any more (app closed or
+ * crashed, agent stopped, an app job cancelled) becomes 'interrupted', so the board never shows
+ * work that is not happening. Only while nobody else can write state.json: no agent process, no
+ * app job and no live lock (an orphaned render from a crashed run still holds its lock).
+ */
+export function settleStages(id: string): void {
+  let dir: string
+  try { dir = projectDir(id) } catch { return }
+  if (agentAlive(id) || busy(id) || Object.keys(liveLocks(dir)).length) return
+  const file = join(dir, '.vidcc', 'state.json')
+  if (!existsSync(file)) return
+  let st: ProjectState
+  try { st = readJsonStrict<ProjectState>(file, { stages: {} }) } catch { return }
+  const now = Date.now() / 1000
+  let changed = false
+  for (const s of Object.values(st.stages ?? {})) {
+    if (s?.status !== 'running') continue
+    s.status = 'interrupted'
+    s.updatedAt = now
+    changed = true
+  }
+  if (!changed) return
+  st.updatedAt = now
+  writeJson(file, st)
+  push({ kind: 'project-changed', projectId: id, what: ['state'] })
+  push({ kind: 'projects-changed' })
 }
 
 const projectDirs = new Map<string, string>()
@@ -129,7 +159,8 @@ function summary(meta: ProjectMeta, dir: string): ProjectSummary {
   return {
     ...meta, dir, state, agent: agentStatus(meta.id),
     openApprovals: approvals.filter((a) => a.status === 'open').length,
-    hasOutput: existsSync(join(dir, 'output', 'final.mp4'))
+    hasOutput: existsSync(join(dir, 'output', 'final.mp4')),
+    usage: readUsage(dir), limitWait: limitWaitOf(meta.id), videoMinutes: videoMinutes(dir)
   }
 }
 
@@ -158,7 +189,8 @@ export function snapshot(id: string): ProjectSnapshot {
     segmentsChecking: isChecking(id),
     notesDelivered: (() => { try { return Number(readFileSync(join(dir, '.vidcc', 'app_notes.delivered'), 'utf-8').trim()) || 0 } catch { return 0 } })(),
     audio: readAudioConfig(id),
-    locks: liveLocks(dir)
+    locks: liveLocks(dir),
+    qa: readJson<QaFile | null>(join(dir, 'work', 'qa.json'), null)
   }
 }
 
@@ -281,6 +313,7 @@ export function answerApproval(id: string, approvalId: string, answer: string, n
     const a = items.find((x) => x.id === approvalId)
     if (!a) return null
     a.status = 'answered'
+    a.answered_by = 'human'
     a.answer = answer
     a.note = note
     a.answeredAt = Date.now() / 1000
@@ -330,6 +363,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('.vidcc/app_notes')) return 'notes'
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
+  if (r === 'work/qa.json') return 'qa'
   if (r === 'work/render.json') return 'render-config'
   if (r.startsWith('work/segments')) return 'segments'
   if (r.startsWith('work/audio')) return 'audio'

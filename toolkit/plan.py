@@ -252,11 +252,16 @@ def build(p, seed: int, fresh: bool = False):
     before = {} if fresh else {(cls(o["kind"]), round(o["s"], 2), round(o["e"], 2)): o
                                for o in old.get("shots", []) if not o.get("locked")}
 
+    qa_pick: dict = {}   # slot start -> the previous shot, when its picture was chosen by review_shots.py
+
     def keep_prev(sl, keys) -> dict | None:
-        """The previous plan's picture for this exact slot, if it may stay."""
+        """The previous plan's picture for this exact slot, if it may stay. A picture the agent chose
+        while reviewing the shots ("picked": "qa") stays whatever the keywords say (1.2)."""
         o = before.get((cls(sl["kind"]), round(sl["s"], 2), round(sl["e"], 2)))
         x = alive.get(o.get("asset")) if o else None
-        if not x or not keys or not set(x["keys"]) & set(keys) or set(keys) & new_keys:
+        if x and o.get("picked") == "qa" and (sl["kind"] != "chapter" or x.get("kind") == "image"):
+            qa_pick[sl["s"]] = o
+        elif not x or not keys or not set(x["keys"]) & set(keys) or set(keys) & new_keys:
             return None
         use[x["id"]] = use.get(x["id"], 0) + 1
         return x
@@ -277,7 +282,7 @@ def build(p, seed: int, fresh: bool = False):
                 b = keep_prev(sl, list(sl["defaults"]) + list(fallback))
                 kept_picks += bool(b)
                 b = b or pick(sl["defaults"], recent) or pick(fallback, recent)
-                bg = {"asset": b and b["id"], "file": b and b["file"]}
+                bg = {"asset": b and b["id"], "file": b and b["file"], **({"picked": "qa"} if sl["s"] in qa_pick else {})}
             if bg.get("asset"):
                 use[bg["asset"]] = use.get(bg["asset"], 0) + (1 if lk else 0)
             shots.append({**base, "num": sl["num"], "title": sl["title"], "cue_text": sl["cue_text"], "cue": sl["cue"], **bg})
@@ -293,7 +298,9 @@ def build(p, seed: int, fresh: bool = False):
             kw_pool = kw and any(pools.get(k) for k in kw["keys"])
             prev = keep_prev(sl, kw["keys"] if kw_pool else list(defaults) + list(fallback))
             kept_picks += bool(prev)
-            if prev:
+            if prev and sl["s"] in qa_pick:
+                asset, label = prev, qa_pick[sl["s"]].get("label")
+            elif prev:
                 asset = prev
                 label = kw.get("label") if (kw_pool and set(prev["keys"]) & set(kw["keys"])) else None
             else:
@@ -308,7 +315,8 @@ def build(p, seed: int, fresh: bool = False):
             if asset:
                 recent = (recent + [asset["id"]])[-3:]
             shots.append({**base, "kind": "clip" if asset and asset.get("kind") == "clip" else "image",
-                          "asset": asset and asset["id"], "file": asset and asset["file"], "label": label, "text": txt})
+                          "asset": asset and asset["id"], "file": asset and asset["file"], "label": label, "text": txt,
+                          **({"picked": "qa"} if prev and sl["s"] in qa_pick else {})})
         if si is not None:
             update_stage(p, "plan", progress=0.1 + 0.9 * (si + 1) / len(sections))
     plan = {"title": structure.get("title", ""), "subtitle": structure.get("subtitle", ""), "duration": duration,

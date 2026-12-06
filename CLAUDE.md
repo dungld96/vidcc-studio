@@ -57,6 +57,34 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (`startup_failure_reason: resume_target_not_found`: folder moved, cleaned up, other machine) starts a new
   session briefed from the project files, the brief and the recent chat (`recoveryPrompt` in `agent.ts`).
   A human message no turn picked up is re-sent once if Claude Code dies first.
+- After a quit or crash (0.2): `.vidcc/agent_run.json` (`inTurn`, queued human messages, pid, session id) is kept
+  current while the agent runs and left as it was by a quit (`stopAll`) or a crash. At start `recoverAfterRestart`
+  (`index.ts`) stops what outlived the last run (an app-owned lock holder, or a Claude Code whose command line names
+  our session id), resumes cut-short turns with `resumePrompt`, and `settleStages` turns `running` stages into
+  `interrupted` whenever nothing works on the project (no agent process, app job or live lock). A stop by hand
+  ("Tắt agent") does not resume. Half-written files are cleared by whoever takes the `render` lock (`clear_partials`
+  in `vidcc/common.py`, same pattern as `removePartials` in `jobs.ts`); `fetch_assets.py` drops broken images
+  (`check_library`) and reopens their queries; files are fsync'ed before the rename that makes them final.
+- Usage and plan limits (0.3, `src/main/usage.ts`): each `result` adds that turn's share to `.vidcc/usage.json`
+  (`model_usage_since_last_result`; `modelUsage` and `total_cost_usd` are per-process totals, so never add those).
+  `rate_limit_event` → `<userData>/limits.json` (the plan's windows, account-wide). A turn the plan refuses
+  (`rate_limit_event` status `rejected`, `api_error_status` 429 or Claude Code's limit text) is not an error: agent
+  status `limited`, a wait until the reset (+1 min; 15 min when unknown) kept in `agent_run.json` `limit`, then
+  `limitResumePrompt`. A message or "Tiếp tục ngay" ends the wait; "Tắt agent" cancels it. An `api_retry` 429 is
+  Claude Code waiting by itself: `limited` until the next assistant event.
+- Autonomous mode (0.5, `src/main/auto.ts`): `project.json` `mode: "auto"` + `autoRun` (no `outcome` = running).
+  `startAuto` runs `preflight` (inputs, toolkit, intro/outro files) then the kickoff; failing it leaves the run
+  `blocked` (retry or guided). Every turn end (`agent.onTurnEnd`) goes to `auto.onTurnEnd`: a `failed` stage ends the
+  run as failed, `deliver` done + complete `output/` (`missingOutputs`, incl. report.md's `## Quyết định tự đưa ra`)
+  as delivered, otherwise a "continue" nudge (3 in a row with nothing changed on disk, or 40 in all: stalled). Any
+  end switches back to `mode: "guided"` and leaves the agent a note. While it runs the main process refuses edits
+  (`hp`/`ha` handlers in `index.ts`) and the UI is read-only; "Dừng & chuyển sang thủ công" is `auto.handover`.
+  The agent learns the mode from the kickoff, `VIDCC_MODE` and `project.json`; `state.py approval` needs
+  `--decision`/`--reason` in auto mode and records `answered_by: "agent"`.
+- Shot review (1.2, `toolkit/review_shots.py`): sheets of shots with their narration, `flag`/`ok` into `work/qa.json`
+  (an entry counts only while the shot shows the same asset), `swap` writes `plan.json` under the `plan` lock, refuses
+  locked shots and marks the shot `"picked": "qa"`, which `plan.py` keeps for the same slot (`--fresh` drops it).
+  `picked` is not a pixel key. The Shots tab shows the flags (`qaOf` in `types.ts`).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.
