@@ -170,8 +170,15 @@ pre.inline { display: inline; }
 .confirm-body p { margin: 6px 0; line-height: 1.5; }
 select.unset { border-color: #6a5420; color: var(--muted); }
 .clip-preview { width: 100%; max-height: 160px; background: #000; border-radius: 6px; margin-top: 6px; }
+.stock-col { min-width: 0; }
+.grid2.stock-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.stock-head { margin: 14px 0 8px; }
+.stock-head h3 { margin: 0; }
+.stock-none { margin-bottom: 8px; }
+.stock-meta { min-width: 0; }
+.stock-meta > input { width: 100%; }
 .stock-list { display: flex; flex-direction: column; gap: 6px; }
-.stock-item { display: grid; grid-template-columns: 160px 1fr auto; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+.stock-item { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
 .stock-item video { width: 160px; height: 90px; object-fit: cover; background: #000; border-radius: 4px; }
 
 /* thumbnails + "re-make with another AI" */

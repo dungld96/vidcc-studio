@@ -11,6 +11,7 @@ import Delivery from '../components/Delivery'
 import Preview from '../components/Preview'
 import Shots from '../components/Shots'
 import StageBoard from '../components/StageBoard'
+import ChangeSource from '../components/ChangeSource'
 import { agentLabel } from './Home'
 
 type Tab = 'activity' | 'approvals' | 'assets' | 'shots' | 'audio' | 'preview' | 'delivery' | 'inputs'
@@ -22,6 +23,7 @@ export default function ProjectView({ id }: { id: string }) {
   const [jobs, setJobs] = useState<JobInfo[]>([])
   const [tab, setTab] = useState<Tab>('activity')
   // Unsaved shot edits live here, not in the Shots tab, so switching tabs keeps them.
+  const [changingSource, setChangingSource] = useState(false)
   const [shotEdits, setShotEdits] = useState<Record<string, ShotEdit>>({})
   const refreshTimer = useRef<NodeJS.Timeout | null>(null)
 
@@ -140,12 +142,16 @@ export default function ProjectView({ id }: { id: string }) {
                 <button disabled={importing} onClick={async () => { const f = await api.pickFiles(); if (f.length) api.project.addInputs(id, f).catch(() => undefined) }}>+ Thêm file</button>
                 <button className="ghost" disabled={importing} title={snap.summary.source.kind === 'local' ? `Chép lại từ ${snap.summary.source.path}; file đã đủ được giữ` : 'Tải lại từ thư mục Google Drive; file đã đủ được giữ'}
                   onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
+                <button className="ghost" disabled={importing} onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
                 <button className="ghost" onClick={() => api.openPath(id, 'input')}>Mở thư mục</button></div>
+              <p className="small muted">Nguồn: {snap.summary.source.kind === 'local' ? snap.summary.source.path : snap.summary.source.url}</p>
               {importProblem && (
                 <div className="banner warn small">
                   {importProblem} <button className="small" onClick={() => api.project.reimport(id).catch(() => undefined)}>Nhập lại từ nguồn</button>
+                  {' '}<button className="small" onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
                 </div>
               )}
+              {changingSource && !locked && <ChangeSource id={id} current={snap.summary.source} close={() => setChangingSource(false)} />}
               {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
               <h3>Yêu cầu ban đầu</h3>
               <pre className="desc">{snap.summary.brief || '(trống)'}</pre>

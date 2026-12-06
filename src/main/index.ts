@@ -109,16 +109,8 @@ function clipRef(id: string | null | undefined): ChannelClipRef | null {
  * (a large folder used to freeze the app while it was copied). */
 async function createProject(input: NewProjectInput): Promise<string> {
   const { id, dir } = createProjectDir(input.name)
-  let source: ProjectMeta['source']
-  let deliverTo: ProjectMeta['deliverTo'] = null
-  if (input.source.kind === 'local') {
-    source = { kind: 'local', path: input.source.path }
-  } else {
-    const folderId = google.parseFolderId(input.source.url)
-    if (!folderId) throw new Error('Link thư mục Google Drive không hợp lệ')
-    source = { kind: 'drive', folderId, url: input.source.url }
-    if (input.deliverToSourceFolder) deliverTo = { kind: 'drive', folderId }
-  }
+  const source = resolveSource(input.source)
+  const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId } : null
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
     intro: clipRef(input.intro), outro: clipRef(input.outro), autoStart: input.autoStart || input.mode === 'auto',
@@ -130,6 +122,40 @@ async function createProject(input: NewProjectInput): Promise<string> {
   watchProject(id)
   void importInputs(id, false)
   return id
+}
+
+function resolveSource(src: NewProjectInput['source']): ProjectMeta['source'] {
+  if (src.kind === 'local') return { kind: 'local', path: src.path }
+  const folderId = google.parseFolderId(src.url.trim())
+  if (!folderId) throw new Error('Link thư mục Google Drive không hợp lệ')
+  return { kind: 'drive', folderId, url: src.url.trim() }
+}
+
+/** "Đổi nguồn…" in the Inputs tab: point the project at another folder (a wrong Drive link, a moved
+ * folder) and import from it. `clear` empties input/ first, so nothing from the old source stays. A
+ * delivery target that was the old Drive source folder follows the new one (or is dropped). */
+async function changeSource(id: string, src: NewProjectInput['source'], clear: boolean): Promise<void> {
+  if (importing.has(id)) throw new Error('Đang nhập đầu vào cho dự án này')
+  if (clear && ['working', 'starting'].includes(agent.agentStatus(id))) throw new Error('Agent đang làm việc và có thể đang đọc input/. Dừng agent trước khi xoá đầu vào cũ.')
+  const source = resolveSource(src)
+  if (source.kind === 'local' && !existsSync(source.path)) throw new Error(`Không tìm thấy thư mục ${source.path}`)
+  const dir = projectDir(id)
+  const meta = readMeta(dir)!
+  const old = meta.source
+  const followed = old.kind === 'drive' && meta.deliverTo?.kind === 'drive' && meta.deliverTo.folderId === old.folderId
+  const deliverTo = followed ? (source.kind === 'drive' ? { kind: 'drive' as const, folderId: source.folderId } : null) : meta.deliverTo
+  if (clear) {
+    const inputDir = join(dir, 'input')
+    if (existsSync(inputDir)) for (const n of readdirSync(inputDir)) rmSync(join(inputDir, n), { recursive: true, force: true })
+  }
+  writeJson(join(dir, 'project.json'), { ...meta, source, deliverTo })
+  push({ kind: 'projects-changed' })
+  const where = source.kind === 'local' ? source.path : source.url
+  agent.record(id, { type: 'app', text: `Đã đổi nguồn đầu vào sang ${where}${clear ? ' (đã xoá file đầu vào cũ)' : ''}.` })
+  if (existsSync(join(dir, '.vidcc', 'session.json'))) {
+    agent.notifyAgent(id, `Người dùng đã đổi nguồn đầu vào sang ${where}${clear ? ' và xoá các file cũ trong input/' : ''}; app đang nhập lại input/. Đọc lại input/ trước khi dùng.`)
+  }
+  void importInputs(id, !clear)
 }
 
 const importing = new Set<string>()
@@ -301,6 +327,7 @@ function registerIpc() {
   h('project:history', (id: string) => agent.history(id))
   hp('project:addInputs', (id: string, files: string[]) => addInputs(id, files))
   hp('project:reimport', (id: string) => { if (importing.has(id)) throw new Error('Đang nhập đầu vào cho dự án này'); void importInputs(id, true) })
+  hp('project:changeSource', (id: string, src: NewProjectInput['source'], clear: boolean) => changeSource(id, src, clear))
   hp('project:updateMeta', (id: string, patch: Partial<ProjectMeta>) => {
     const dir = projectDir(id)
     writeJson(join(dir, 'project.json'), { ...readMeta(dir), ...patch })

@@ -29,6 +29,7 @@ const api = {
     history: (id: string) => inv<FeedEvent[]>('project:history', id),
     addInputs: (id: string, files: string[]) => inv<void>('project:addInputs', id, files),
     reimport: (id: string) => inv<void>('project:reimport', id),
+    changeSource: (id: string, src: NewProjectInput['source'], clear: boolean) => inv<void>('project:changeSource', id, src, clear),
     updateMeta: (id: string, p: Partial<ProjectMeta>) => inv<void>('project:updateMeta', id, p)
   },
   agent: {

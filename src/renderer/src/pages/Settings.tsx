@@ -6,8 +6,16 @@ import StockLibrary from '../components/StockLibrary'
 // Intro/outro defaults are saved by StockLibrary itself; never overwrite them with this page's stale copy.
 const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, ...rest }: Settings) => (void _i, void _o, rest)
 
+// Claude Code's model aliases (always the latest of each family); anything else goes under "Khác…".
+const MODELS: [string, string][] = [
+  ['', 'Mặc định của Claude Code'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']
+]
+const CUSTOM = '__custom__'
+const isAlias = (m: string) => MODELS.some(([v]) => v === m)
+
 export default function SettingsPage() {
   const [s, setS] = useState<Settings | null>(null)
+  const [customModel, setCustomModel] = useState(false)
   const [checks, setChecks] = useState<CheckResult[] | null>(null)
   const [setupLog, setSetupLog] = useState('')
   const [installing, setInstalling] = useState(false)
@@ -16,7 +24,7 @@ export default function SettingsPage() {
 
   const recheck = () => { setChecks(null); api.checks().then(setChecks); api.google.status().then(setG) }
   useEffect(() => {
-    api.settings.get().then(setS)
+    api.settings.get().then((v) => { setS(v); setCustomModel(!isAlias(v.model)) })
     recheck()
     return api.onPush((ev) => { if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000)) })
   }, [])
@@ -62,7 +70,17 @@ export default function SettingsPage() {
         <label className="field"><span>Lệnh / đường dẫn claude</span><input value={s.claudePath} onChange={(e) => set({ claudePath: e.target.value })} /></label>
         <label className="field"><span>Git Bash (bash.exe) — để trống để tự tìm</span><input value={s.gitBashPath} onChange={(e) => set({ gitBashPath: e.target.value })} placeholder="C:\Program Files\Git\bin\bash.exe" /></label>
         <div className="grid2">
-          <label className="field"><span>Model (trống = mặc định của Claude Code)</span><input value={s.model} onChange={(e) => set({ model: e.target.value })} placeholder="opus / sonnet / fable" /></label>
+          <div className="field"><span>Model</span>
+            <select value={customModel ? CUSTOM : s.model} onChange={(e) => {
+              const v = e.target.value
+              setCustomModel(v === CUSTOM)
+              if (v !== CUSTOM) set({ model: v })
+            }}>
+              {MODELS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              <option value={CUSTOM}>Khác…</option>
+            </select>
+            {customModel && <input value={s.model} onChange={(e) => set({ model: e.target.value.trim() })} placeholder="Tên model đầy đủ, ví dụ claude-opus-5-5" autoFocus />}
+          </div>
           <label className="field"><span>Effort</span>
             <select value={s.effort} onChange={(e) => set({ effort: e.target.value as Settings['effort'] })}>
               <option value="">Mặc định</option><option value="low">low</option><option value="medium">medium</option>

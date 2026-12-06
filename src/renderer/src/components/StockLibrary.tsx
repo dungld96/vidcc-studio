@@ -25,15 +25,15 @@ export default function StockLibrary() {
     const list = clips.filter((c) => c.kind === kind)
     const def = kind === 'intro' ? s.defaultIntro : s.defaultOutro
     return (
-      <div>
-        <div className="row"><h3 className="grow">{kind === 'intro' ? 'Intro' : 'Outro'}</h3><button onClick={() => add(kind)}>+ Thêm {kind}</button></div>
-        <label className="check small"><input type="radio" name={`def-${kind}`} checked={!def} onChange={() => setDefault(kind, null)} /> Không có mặc định</label>
+      <div className="stock-col">
+        <div className="row stock-head"><h3 className="grow">{kind === 'intro' ? 'Intro' : 'Outro'}</h3><button onClick={() => add(kind)}>+ Thêm {kind}</button></div>
+        <label className="check small stock-none"><input type="radio" name={`def-${kind}`} checked={!def} onChange={() => setDefault(kind, null)} /> Không có mặc định</label>
         <div className="stock-list">
           {list.length === 0 && <p className="small muted">Chưa có {kind} nào.</p>}
           {list.map((c) => (
             <div key={c.id} className="stock-item">
               {c.missing ? <div className="small bad">Mất file</div> : <video src={`vidcc://stock/${c.id}`} muted preload="metadata" controls />}
-              <div>
+              <div className="stock-meta">
                 <input defaultValue={c.name} onBlur={async (e) => { if (e.target.value.trim() && e.target.value !== c.name) { await api.stock.rename(c.id, e.target.value.trim()); reload() } }} />
                 <label className="check small" style={{ marginTop: 6 }}>
                   <input type="radio" name={`def-${kind}`} checked={def === c.id} onChange={() => setDefault(kind, c.id)} /> Mặc định cho dự án mới
@@ -57,7 +57,7 @@ export default function StockLibrary() {
     <section className="card">
       <h2>Intro / Outro của kênh</h2>
       <p className="small muted">Thư viện dùng chung cho mọi dự án. Mỗi dự án tự chọn intro/outro (hoặc không dùng) khi tạo và ở tab Bàn giao; “mặc định” chỉ là lựa chọn được chọn sẵn, đổi được.</p>
-      <div className="grid2">{column('intro')}{column('outro')}</div>
+      <div className="grid2 stock-grid">{column('intro')}{column('outro')}</div>
       {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
       <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </section>
