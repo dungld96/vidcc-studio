@@ -305,13 +305,21 @@ function registerIpc() {
     h(ch, (id: string, ...a: A) => { auto.assertAgentAllowed(id); return fn(id, ...a) })
 
   h('settings:get', () => getSettings())
-  h('settings:save', (p: Partial<Settings>) => saveSettings(p))
-  h('checks:run', () => runChecks())
+  h('settings:save', (p: Partial<Settings>) => {
+    const r = saveSettings(p)
+    if (p.gitBashPath !== undefined) agent.releaseWaiting(listProjects().map((m) => m.id))
+    return r
+  })
+  h('checks:run', async () => {
+    const r = await runChecks()   // looks for Git Bash afresh
+    agent.releaseWaiting(listProjects().map((m) => m.id))
+    return r
+  })
   h('toolkit:setup', async () => {
     const log: string[] = []
     const ok = await setupToolkit((l) => { log.push(l); push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: 'running', message: l, startedAt: Date.now() } }) })
     push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: ok ? 'done' : 'failed', message: log.slice(-3).join('\n'), startedAt: Date.now() } })
-    if (ok) agent.toolkitInstalled(listProjects().map((m) => m.id))
+    if (ok) agent.releaseWaiting(listProjects().map((m) => m.id))
     return { ok, log: log.slice(-40).join('\n') }
   })
   h('google:status', () => ({ configured: !!getSettings().googleClientId, connected: google.isConnected() }))

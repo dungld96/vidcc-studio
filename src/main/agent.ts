@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { AgentStatus, FeedEvent, LimitWait } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
-import { playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
+import { gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
@@ -262,13 +262,24 @@ function notDelivered(id: string, m: Pending, why: string): void {
 }
 
 // M11: the agent never starts without the toolkit's Python environment: it would find no
-// libraries and could try to pip-install them into the user's own Python. What it was asked
-// waits in .vidcc/toolkit_wait.json (kept across app restarts) and goes out, in order, as soon
-// as "Cài bộ công cụ" succeeds.
+// libraries and could try to pip-install them into the user's own Python. Nor on Windows without
+// Git Bash, which Claude Code exits for at once. What it was asked waits in .vidcc/toolkit_wait.json
+// (kept across app restarts) and goes out, in order, as soon as nothing blocks the start any more
+// ("Cài bộ công cụ" succeeds, "Kiểm tra lại" finds Git Bash, its path is saved in Settings).
 const waitFile = (id: string) => join(projectDir(id), '.vidcc', 'toolkit_wait.json')
 const waiting = (id: string): string[] => readJson<string[]>(waitFile(id), [])
 
-export function toolkitInstalled(projectIds: string[]): void {
+/** What keeps the agent from starting on this machine, said to the human, or null. */
+export function startBlocker(): string | null {
+  if (!toolkitReady()) return 'Agent đang chờ bộ công cụ Python: vào Cài đặt → “Cài bộ công cụ”. Cài xong agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.'
+  const gb = gitBashProblem()
+  if (gb) return `Agent đang chờ Git Bash. ${gb} Có Git Bash rồi agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.`
+  return null
+}
+
+/** Send what waited for the toolkit / Git Bash, if nothing blocks the start any more. */
+export function releaseWaiting(projectIds: string[]): void {
+  if (startBlocker()) return
   for (const id of projectIds) {
     const texts = waiting(id)
     if (!texts.length) continue
@@ -279,11 +290,12 @@ export function toolkitInstalled(projectIds: string[]): void {
 
 export function sendMessage(id: string, text: string, opts: { silent?: boolean; app?: boolean; retried?: boolean } = {}): void {
   clearWait(id, true) // the human (or the app) goes on now: if the limit still holds, the turn says so again
-  if (!toolkitReady() && !sessions.get(id)?.proc) {
+  const blocked = sessions.get(id)?.proc ? null : startBlocker()
+  if (blocked) {
     if (!opts.silent) record(id, { type: 'user', text })
     const q = [...waiting(id), text]
     writeJson(waitFile(id), q)
-    if (q.length === 1) record(id, { type: 'app', text: 'Agent đang chờ bộ công cụ Python: vào Cài đặt → “Cài bộ công cụ”. Cài xong agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.' })
+    if (q.length === 1) record(id, { type: 'app', text: blocked })
     return
   }
   const s = ensureProcess(id)
@@ -315,7 +327,7 @@ export async function stop(id: string, graceMs = 5000, quitting = false): Promis
     const dir = projectDir(id)
     const meta = readMeta(dir)
     if (meta?.autoStart) writeJson(join(dir, 'project.json'), { ...meta, autoStart: false })   // nor after "Cài bộ công cụ"
-    record(id, { type: 'app', text: 'Đã bỏ các tin nhắn đang chờ bộ công cụ; agent sẽ không tự bắt đầu.' })
+    record(id, { type: 'app', text: 'Đã bỏ các tin nhắn đang chờ (bộ công cụ / Git Bash); agent sẽ không tự bắt đầu.' })
   }
   const s = sessions.get(id)
   if (!s?.proc) return

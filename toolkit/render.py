@@ -28,7 +28,7 @@ import random
 import subprocess
 import sys
 import time
-from multiprocessing import Pool
+import multiprocessing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -581,7 +581,15 @@ def render_segment(job):
                              "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", cfg["preset"],
                              "-crf", str(cfg["crf"]), "-pix_fmt", "yuv420p", "-g", str(fps * 2), "-threads", "2", str(tmp)],
                             stdin=subprocess.PIPE)
+    parent = multiprocessing.parent_process()
     for fr in range(f0, f1):
+        # A worker whose render.py died (app crash, killed command) stops instead of finishing its
+        # segment: the next run clears .part files and could be writing this very one.
+        if parent is not None and (fr - f0) % fps == 0 and not parent.is_alive():
+            proc.kill()
+            proc.wait()
+            tmp.unlink(missing_ok=True)
+            os._exit(3)
         proc.stdin.write(frame_at(fr / fps).tobytes())
     proc.stdin.close()
     if proc.wait() != 0:
@@ -655,7 +663,11 @@ def main():
     update_stage(p, "render", "running", 0.0, f"Rendering {len(jobs)} of {len(segs)} segments")
     done = 0
     t0 = time.time()
-    with Pool(min(a.jobs, len(jobs)), initializer=init, initargs=(str(p.root),)) as pool:
+    # "spawn" everywhere: it is the only start method on Windows, so Linux runs test the same path,
+    # and workers never inherit OpenCV/ffmpeg threads or this process's lock from a fork. Each worker
+    # loads the project itself in init(); nothing in G is shared with this process.
+    ctx = multiprocessing.get_context("spawn")
+    with ctx.Pool(min(a.jobs, len(jobs)), initializer=init, initargs=(str(p.root),)) as pool:
         for n in pool.imap_unordered(render_segment, jobs):
             done += 1
             eta = (time.time() - t0) / done * (len(jobs) - done)

@@ -8,7 +8,7 @@ import { autoRunning, STAGES } from '@shared/types'
 import type { Asset, AutoRun, Plan, ProjectMeta, ProjectState } from '@shared/types'
 import * as agent from './agent'
 import { push } from './bus'
-import { toolkitReady } from './env'
+import { gitBashProblem, toolkitReady } from './env'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
 
 const STAGE_VI: Record<string, string> = {
@@ -65,6 +65,8 @@ export function preflight(id: string): string[] {
   if (!names.some((n) => /\.(mp3|wav|m4a|aac|flac)$/i.test(n))) out.push('Thiếu audio thuyết minh (.mp3/.wav/.m4a) trong đầu vào.')
   if (!names.some((n) => /\.srt$/i.test(n))) out.push('Thiếu phụ đề .srt khớp audio trong đầu vào.')
   if (!toolkitReady()) out.push('Chưa cài bộ công cụ Python (Cài đặt → Cài bộ công cụ).')
+  const gb = gitBashProblem()
+  if (gb) out.push(gb)
   for (const k of ['intro', 'outro'] as const) {
     const c = m?.[k]
     if (c && !existsSync(c.path)) out.push(`Không tìm thấy file ${k} “${c.name}” (${c.path}).`)
