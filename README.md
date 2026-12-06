@@ -60,6 +60,10 @@ Trang **Dự án** hiện phần trăm hạn mức 5 giờ và hạn mức tuầ
 
 Thoát app, app gặp sự cố hay máy tắt đột ngột khi agent đang làm: mở lại app là agent tự làm tiếp lượt đang dở, công đoạn bị ngắt hiện **Bị ngắt** cho tới khi agent chạy lại nó. Phần đã xong được giữ: render tiếp từ đoạn chưa xong, tải tư liệu tiếp từ truy vấn chưa xong (ảnh tải dở hoặc hỏng được tải lại), file dở dang tự được dọn. Nếu bạn đã bấm **Tắt agent** trước khi thoát thì agent không tự chạy lại.
 
+### Khi gặp sự cố
+
+Bấm **Gói lỗi** (tab **Hoạt động** của dự án, hoặc **Cài đặt** nếu lỗi không thuộc dự án nào) để lưu một file `.zip` và gửi kèm khi báo lỗi. Gói có log của app, kết quả Kiểm tra máy, trạng thái dự án, nhật ký hoạt động (kể cả trò chuyện với agent), log bộ công cụ, các file kế hoạch/tư liệu dạng JSON và danh sách file kèm dung lượng. Gói **không** có ảnh, video, audio, kịch bản, và không có token hay mật khẩu (Client ID/secret Google được ẩn).
+
 ### Đầu vào cần có
 
 - Audio thuyết minh (`.mp3/.wav/.m4a`) và **phụ đề `.srt` khớp audio** (bản MVP lấy thời gian từ SRT).

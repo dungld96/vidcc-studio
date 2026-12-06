@@ -17,6 +17,8 @@ const api = {
     connect: () => inv<void>('google:connect'),
     disconnect: () => inv<void>('google:disconnect')
   },
+  /** "Gói lỗi": zip for a project (or the app alone with null); the saved path, or null if cancelled. */
+  errorBundle: (id: string | null) => inv<string | null>('bundle:make', id),
   pickFolder: () => inv<string | null>('dialog:pickFolder'),
   pickFiles: () => inv<string[]>('dialog:pickFiles'),
   usage: () => inv<{ limits: PlanLimits | null; estimate: UsageEstimate | null }>('usage:overview'),

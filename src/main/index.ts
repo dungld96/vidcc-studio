@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
-import { createReadStream, existsSync, linkSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, linkSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
@@ -25,6 +25,10 @@ import { LockBusyError, liveLocks, lockInfo } from './locks'
 import { commandLine, descendants, killPids } from './proctree'
 import { estimate, getLimits } from './usage'
 import { getSettings, saveSettings } from './settings'
+import { initAppLog } from './applog'
+import { makeBundle } from './bundle'
+
+initAppLog()
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'vidcc', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }
@@ -318,6 +322,18 @@ function registerIpc() {
   h('google:connect', () => google.connect())
   h('google:disconnect', () => google.disconnect())
 
+  // "Gói lỗi" (0.4): read-only, so it works during an autonomous run too
+  h('bundle:make', async (id: string | null): Promise<string | null> => {
+    const b = await makeBundle(id)
+    const r = await dialog.showSaveDialog({
+      title: 'Lưu gói lỗi', defaultPath: join(app.getPath('desktop'), b.name),
+      filters: [{ name: 'ZIP', extensions: ['zip'] }]
+    })
+    if (r.canceled || !r.filePath) return null
+    writeFileSync(r.filePath, b.data)
+    shell.showItemInFolder(r.filePath)
+    return r.filePath
+  })
   h('dialog:pickFolder', async () => (await dialog.showOpenDialog({ properties: ['openDirectory'] })).filePaths[0] || null)
   h('dialog:pickFiles', async () => (await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] })).filePaths)
 
