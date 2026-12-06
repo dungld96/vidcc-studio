@@ -125,6 +125,12 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
   return out
 }
 
+/** A Drive folder's name (a queued project is named after its input folder). */
+export async function folderName(folderId: string): Promise<string> {
+  const q = new URLSearchParams({ fields: 'name', supportsAllDrives: 'true' })
+  return ((await (await api(`/drive/v3/files/${encodeURIComponent(folderId)}?${q}`)).json()) as { name: string }).name
+}
+
 /** Where a Drive file lands in input/ (Google Docs/Sheets get their export extension). */
 export function driveDest(f: DriveFile, destDir: string): string {
   const exp = EXPORTS[f.mimeType]

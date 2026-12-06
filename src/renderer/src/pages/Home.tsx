@@ -5,9 +5,15 @@ import { STAGES } from '@shared/types'
 import { ago, api, fmtWhen } from '../lib'
 import { StageBar } from '../components/StageBoard'
 import { EstimateLine, PlanLimitsLine, useUsageOverview } from '../components/Usage'
+import QueuePanel, { useQueue } from '../components/QueuePanel'
 
-export default function Home(props: { open: (id: string) => void; onNew: () => void; needsSetup: boolean; onSetup: () => void }) {
+export default function Home(props: {
+  open: (id: string) => void; onNew: () => void; onQueueAdd: () => void; notice?: string[]; needsSetup: boolean; onSetup: () => void
+}) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [notice, setNotice] = useState(props.notice ?? [])
+  const queue = useQueue()
+  const queued = new Map((queue?.items ?? []).filter((i) => i.status === 'waiting').map((i, n) => [i.projectId, n + 1]))
   const overview = useUsageOverview()
 
   useEffect(() => {
@@ -32,6 +38,12 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
       </div>
       <PlanLimitsLine limits={overview.limits} />
       {projects && projects.length > 0 && <EstimateLine estimate={overview.estimate} />}
+      {notice.length > 0 && (
+        <div className="banner error" onClick={() => setNotice([])} style={{ whiteSpace: 'pre-line' }}>
+          Không thêm được vào hàng đợi:{'\n'}{notice.map((n) => `• ${n}`).join('\n')}
+        </div>
+      )}
+      {projects && <QueuePanel projects={projects} open={props.open} onAdd={props.onQueueAdd} />}
       {projects && projects.length === 0 && (
         <div className="empty">
           <p>Chưa có dự án nào.</p>
@@ -47,6 +59,7 @@ export default function Home(props: { open: (id: string) => void; onNew: () => v
               <div className="row">
                 <strong className="grow ellipsis">{p.name}</strong>
                 {autoRunning(p) && <span className="pill auto">Tự động</span>}
+                {queued.has(p.id) && <span className="pill">Hàng đợi #{queued.get(p.id)}</span>}
                 {p.mode === 'auto' && p.autoRun?.outcome === 'blocked' && <span className="pill waiting">Tự động: chưa chạy được</span>}
                 <span className={`pill agent-${p.agent}`}>{agentLabel(p.agent)}{p.agent === 'limited' && p.limitWait ? ` · ${fmtWhen(p.limitWait.until)}` : ''}</span>
               </div>

@@ -212,3 +212,9 @@ fieldset.readonly:disabled button, fieldset.readonly:disabled input, fieldset.re
 .banner.ok-banner { border-color: #2c5a40; background: #13241b; }
 .pill.qa-flag { background: #3a1b19; border-color: #6b2f2c; color: #ffb4ad; }
 .pill.qa-fixed { background: #13241b; border-color: #2c5a40; color: #9fe3bd; }
+/* production queue (3.1) */
+.queue-list { display: flex; flex-direction: column; gap: 4px; }
+.queue-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel2); }
+button.link { background: none; border: none; padding: 0; color: inherit; text-align: left; cursor: pointer; }
+button.link:hover { text-decoration: underline; }
+.source-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }

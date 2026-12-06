@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import Home from './pages/Home'
 import NewProject from './pages/NewProject'
+import QueueAdd from './pages/QueueAdd'
 import ProjectView from './pages/Project'
 import SettingsPage from './pages/Settings'
 import { api } from './lib'
 import logo from './assets/logo.png'
 
-export type View = { name: 'home' } | { name: 'new' } | { name: 'settings' } | { name: 'project'; id: string }
+export type View = { name: 'home'; notice?: string[] } | { name: 'new' } | { name: 'queue-add' } | { name: 'settings' } | { name: 'project'; id: string }
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'home' })
@@ -29,7 +30,9 @@ export default function App() {
         </button>
       </nav>
       <main className="content">
-        {view.name === 'home' && <Home open={(id) => setView({ name: 'project', id })} onNew={() => setView({ name: 'new' })} needsSetup={needsSetup} onSetup={() => setView({ name: 'settings' })} />}
+        {view.name === 'home' && <Home open={(id) => setView({ name: 'project', id })} onNew={() => setView({ name: 'new' })} onQueueAdd={() => setView({ name: 'queue-add' })}
+          notice={view.notice} needsSetup={needsSetup} onSetup={() => setView({ name: 'settings' })} />}
+        {view.name === 'queue-add' && <QueueAdd onDone={(refused) => setView({ name: 'home', notice: refused })} onCancel={() => setView({ name: 'home' })} />}
         {view.name === 'new' && <NewProject onCreated={(id) => setView({ name: 'project', id })} onCancel={() => setView({ name: 'home' })} />}
         {view.name === 'settings' && <SettingsPage />}
         {view.name === 'project' && <ProjectView id={view.id} />}

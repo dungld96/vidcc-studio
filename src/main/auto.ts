@@ -145,6 +145,22 @@ function progressSig(dir: string): string {
   return parts.join(',')
 }
 
+type RunEnd = (id: string, outcome: NonNullable<AutoRun['outcome']>, reason?: string) => void
+const endListeners: RunEnd[] = []
+/** Called once a run has ended and the project is back in guided mode (the production queue, 3.1). */
+export function onRunEnd(cb: RunEnd): void { endListeners.push(cb) }
+
+/** The production queue starts a project: autonomous mode with a fresh run (a project that ran
+ * before goes on from where it is), then the usual pre-flight and kickoff. Returns how it went:
+ * 'running', or 'blocked' with the pre-flight's reason. */
+export function startFromQueue(id: string): { started: boolean; reason?: string } {
+  if (isAutoRunning(id)) return { started: true }
+  patchMeta(id, { mode: 'auto', autoRun: undefined })
+  startAuto(id)
+  const run = meta(id)?.autoRun
+  return run && !run.outcome ? { started: true } : { started: false, reason: run?.reason || 'không bắt đầu được' }
+}
+
 function finish(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?: string): void {
   const m = meta(id)
   if (!m?.autoRun || m.autoRun.outcome) return
@@ -158,6 +174,7 @@ function finish(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?: s
   }[outcome]
   agent.record(id, { type: outcome === 'delivered' || outcome === 'handed_over' ? 'app' : 'error', text })
   agent.notifyAgent(id, 'Chế độ tự động đã kết thúc; dự án đã về chế độ có duyệt (project.json "mode": "guided"). Từ giờ hỏi người dùng và chờ duyệt như bình thường.')
+  setTimeout(() => { for (const cb of endListeners) { try { cb(id, outcome, reason) } catch (e) { console.error(e) } } }, 0)
 }
 
 /** A turn ended (or Claude Code exited) during a run: finished, failed, or nudge the agent on. */

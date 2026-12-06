@@ -83,6 +83,12 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (`hp`/`ha` handlers in `index.ts`) and the UI is read-only; "Dừng & chuyển sang thủ công" is `auto.handover`.
   The agent learns the mode from the kickoff, `VIDCC_MODE` and `project.json`; `state.py approval` needs
   `--decision`/`--reason` in auto mode and records `answered_by: "agent"`.
+- Production queue (3.1, `src/main/queue.ts`): `<userData>/queue.json` (`QueueState` in `types.ts`), account-wide. Only
+  autonomous runs, one at a time, started by "Chạy hàng đợi"; `auto.startFromQueue` switches a project to `mode: "auto"`
+  with a fresh run, `auto.onRunEnd` reports every end (failed/stalled/blocked/handed_over are noted and skipped), the
+  finished project's Claude Code is stopped and the next one starts. A queued project waits for its input import
+  (`importEnded`); batch-created projects are guided with no `autoStart`, so only the queue starts them. Pause = start no
+  other. After a restart `queue.afterRestart` settles the running entry and goes on.
 - Shot review (1.2, `toolkit/review_shots.py`): sheets of shots with their narration, `flag`/`ok` into `work/qa.json`
   (an entry counts only while the shot shows the same asset), `swap` writes `plan.json` under the `plan` lock, refuses
   locked shots and marks the shot `"picked": "qa"`, which `plan.py` keeps for the same slot (`--fresh` drops it).
