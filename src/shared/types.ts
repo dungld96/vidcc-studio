@@ -389,10 +389,43 @@ export interface ProjectSnapshot {
   qa: QaFile | null                  // work/qa.json, the agent's shot review (1.2)
 }
 
+// <userData>/queue.json — the production queue (3.1): autonomous runs one after another, account-wide
+export type QueueItemStatus = 'waiting' | 'running' | 'delivered' | 'failed' | 'removed'
+export interface QueueItem {
+  projectId: string
+  name: string               // kept so the summary still reads when the project is gone
+  addedAt: number
+  status: QueueItemStatus
+  startedAt?: number
+  endedAt?: number
+  /** how the autonomous run ended (AutoRun outcome), or 'skipped' when the queue could not start it */
+  outcome?: NonNullable<AutoRun['outcome']> | 'skipped'
+  reason?: string
+}
+export interface QueueState {
+  /** "Chạy hàng đợi" was pressed and the queue was not paused since: it starts the next waiting item */
+  running: boolean
+  items: QueueItem[]
+  startedAt?: number
+  /** set when the queue ran out of waiting items */
+  finishedAt?: number
+}
+
+/** Batch creation for the queue: one project per folder / Drive link, with a shared brief. */
+export interface QueueBatchInput {
+  sources: NewProjectInput['source'][]
+  brief: string
+  light: boolean
+  intro: string | null
+  outro: string | null
+  deliverToSourceFolder: boolean
+}
+
 export type PushEvent =
   | { kind: 'feed'; projectId: string; event: FeedEvent }
   | { kind: 'agent-status'; projectId: string; status: AgentStatus }
   | { kind: 'project-changed'; projectId: string; what: string[] }
   | { kind: 'job'; projectId: string; job: JobInfo }
   | { kind: 'projects-changed' }
+  | { kind: 'queue'; queue: QueueState }
   | { kind: 'limits'; limits: PlanLimits }

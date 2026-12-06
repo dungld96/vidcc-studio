@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react'
+import type { ProjectSummary, QueueItem, QueueState } from '@shared/types'
+import { autoRunning } from '@shared/types'
+import { ago, api, errMsg, fmtWhen } from '../lib'
+
+const STATUS: Record<QueueItem['status'], { label: string; cls: string }> = {
+  waiting: { label: 'Đang chờ', cls: '' },
+  running: { label: 'Đang chạy', cls: 'auto' },
+  delivered: { label: 'Đã bàn giao', cls: 'qa-fixed' },
+  failed: { label: 'Bỏ qua', cls: 'qa-flag' },
+  removed: { label: 'Đã bỏ', cls: '' }
+}
+const OUTCOME: Record<string, string> = {
+  failed: 'Thất bại', stalled: 'Không tiến triển', blocked: 'Chưa chạy được', handed_over: 'Bạn đã chuyển sang thủ công', skipped: 'Không bắt đầu được'
+}
+
+export function useQueue(): QueueState | null {
+  const [q, setQ] = useState<QueueState | null>(null)
+  useEffect(() => {
+    api.queue.get().then(setQ)
+    return api.onPush((ev) => { if (ev.kind === 'queue') setQ(ev.queue) })
+  }, [])
+  return q
+}
+
+/** Production queue (3.1) on the projects page: autonomous runs one after another. */
+export default function QueuePanel(props: { projects: ProjectSummary[]; open: (id: string) => void; onAdd: () => void }) {
+  const q = useQueue()
+  const [err, setErr] = useState('')
+  const [pick, setPick] = useState('')
+  if (!q) return null
+  const waiting = q.items.filter((i) => i.status === 'waiting')
+  const running = q.items.find((i) => i.status === 'running')
+  const done = q.items.filter((i) => i.status === 'delivered' || i.status === 'failed')
+  const queued = new Set(q.items.filter((i) => i.status === 'waiting' || i.status === 'running').map((i) => i.projectId))
+  const candidates = props.projects.filter((p) => !queued.has(p.id) && !autoRunning(p))
+  const act = (f: () => Promise<unknown>) => { setErr(''); f().catch((e) => setErr(errMsg(e))) }
+  const addExisting = () => {
+    if (!pick) return
+    act(async () => { const r = await api.queue.add([pick]); setPick(''); if (r.refused.length) setErr(r.refused.join('\n')) })
+  }
+
+  return (
+    <section className="card queue">
+      <div className="row">
+        <h2 className="grow">Hàng đợi sản xuất</h2>
+        {q.running
+          ? <>
+              <span className="pill auto">Đang chạy{q.startedAt ? ` từ ${fmtWhen(q.startedAt)}` : ''}</span>
+              <button title="Video đang chạy làm tiếp tới khi xong; không bắt đầu video mới" onClick={() => act(api.queue.pause)}>⏸ Tạm dừng sau video này</button>
+            </>
+          : <button className="primary" disabled={!waiting.length && !running} onClick={() => act(api.queue.start)}>▶ Chạy hàng đợi</button>}
+        <button onClick={props.onAdd}>+ Thêm video</button>
+      </div>
+      <p className="small muted">
+        Các video chạy <b>tự động</b> lần lượt từng cái, tới khi bàn giao. Video nào thất bại hoặc không chạy được thì được ghi lý do và bỏ qua, hàng đợi chạy tiếp video kế.
+        Hết hạn mức gói Claude thì cả hàng chờ rồi tự làm tiếp. App phải để mở (máy không được ngủ); tắt app thì lần mở sau hàng đợi chạy tiếp.
+        {!q.running && running && ' Hàng đợi đang tạm dừng: video đang chạy vẫn làm tới khi xong.'}
+      </p>
+      {err && <div className="banner error" onClick={() => setErr('')} style={{ whiteSpace: 'pre-line' }}>{err}</div>}
+
+      {q.items.length === 0 && <p className="muted small">Chưa có video nào trong hàng đợi.</p>}
+      <div className="queue-list">
+        {[...(running ? [running] : []), ...waiting].map((it) => {
+          const w = waiting.indexOf(it)
+          return (
+            <div key={it.projectId} className="queue-row">
+              <span className={`pill ${STATUS[it.status].cls}`}>{STATUS[it.status].label}</span>
+              <button className="link grow ellipsis" onClick={() => props.open(it.projectId)}>{it.name}</button>
+              {it.status === 'running'
+                ? <span className="small muted">{it.startedAt ? `bắt đầu ${fmtWhen(it.startedAt)}` : ''}</span>
+                : <>
+                    <button className="ghost small" disabled={w <= 0} title="Lên trước" onClick={() => act(() => api.queue.move(it.projectId, -1))}>↑</button>
+                    <button className="ghost small" disabled={w >= waiting.length - 1} title="Xuống sau" onClick={() => act(() => api.queue.move(it.projectId, 1))}>↓</button>
+                    <button className="ghost small" title="Bỏ khỏi hàng đợi (dự án vẫn giữ nguyên)" onClick={() => act(() => api.queue.remove(it.projectId))}>✕</button>
+                  </>}
+            </div>
+          )
+        })}
+      </div>
+
+      {candidates.length > 0 && (
+        <div className="row small" style={{ marginTop: 8 }}>
+          <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Thêm dự án đã có vào hàng đợi…</option>
+            {candidates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button disabled={!pick} onClick={addExisting}>Thêm</button>
+        </div>
+      )}
+
+      {done.length > 0 && (
+        <>
+          <div className="row" style={{ marginTop: 12 }}>
+            <h3 className="grow">Kết quả{q.finishedAt ? ` · hàng đợi xong ${fmtWhen(q.finishedAt)}` : ''}</h3>
+            <span className="small muted">{done.filter((i) => i.status === 'delivered').length}/{done.length} đã bàn giao</span>
+            <button className="ghost small" disabled={q.running && !!running} onClick={() => act(api.queue.clearFinished)}>Xoá kết quả</button>
+          </div>
+          <div className="queue-list">
+            {done.map((it) => (
+              <div key={`${it.projectId}-${it.endedAt}`} className="queue-row">
+                <span className={`pill ${STATUS[it.status].cls}`}>{STATUS[it.status].label}</span>
+                <button className="link ellipsis" onClick={() => props.open(it.projectId)}>{it.name}</button>
+                <span className="small muted grow ellipsis" title={it.reason}>
+                  {it.status === 'failed' ? `${OUTCOME[it.outcome ?? ''] ?? ''}${it.reason ? `: ${it.reason}` : ''}` : ''}
+                </span>
+                <span className="small muted">{it.endedAt ? ago(it.endedAt) : ''}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

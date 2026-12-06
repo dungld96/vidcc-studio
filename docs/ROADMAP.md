@@ -141,8 +141,13 @@ việc không còn người duyệt.
 
 ## Phase 3: Nhiều video và xuất bản
 
-### 3.1 Hàng đợi sản xuất `[ ]`
-- [ ] Thả nhiều thư mục / link Drive; chạy lần lượt; chỉ báo khi cần duyệt
+### 3.1 Hàng đợi sản xuất `[~]`
+- [x] Thả nhiều thư mục / link Drive; chạy lần lượt; chỉ báo khi cần duyệt
+      (đã chốt: chỉ chế độ Tự động; mỗi thư mục/link một dự án đặt theo tên thư mục, mô tả dùng chung; thêm được cả dự án đã có;
+      bấm "Chạy hàng đợi" mới chạy, "Tạm dừng" để video đang chạy làm xong; video thất bại / không tiến triển / chưa chạy được
+      thì ghi lý do và bỏ qua; thông báo Windows khi một video xong, bị bỏ qua, và khi cả hàng xong; mở lại app sau sự cố thì chạy tiếp;
+      không giữ máy thức: để máy không ngủ là việc của người dùng)
+- [ ] Chạy thật qua đêm 3 video trên Windows
 - **Xong khi:** để qua đêm 3 video, sáng ra chỉ còn bước duyệt.
 
 ### 3.2 Đăng YouTube `[ ]`

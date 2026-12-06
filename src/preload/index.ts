@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt
+  AudioConfig, CheckResult, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -21,6 +21,17 @@ const api = {
   errorBundle: (id: string | null) => inv<string | null>('bundle:make', id),
   pickFolder: () => inv<string | null>('dialog:pickFolder'),
   pickFiles: () => inv<string[]>('dialog:pickFiles'),
+  pickFolders: () => inv<string[]>('dialog:pickFolders'),
+  queue: {
+    get: () => inv<QueueState>('queue:get'),
+    createBatch: (i: QueueBatchInput) => inv<{ added: string[]; refused: string[] }>('queue:createBatch', i),
+    add: (ids: string[]) => inv<{ added: string[]; refused: string[] }>('queue:add', ids),
+    remove: (id: string) => inv<void>('queue:remove', id),
+    move: (id: string, by: -1 | 1) => inv<void>('queue:move', id, by),
+    clearFinished: () => inv<void>('queue:clearFinished'),
+    start: () => inv<void>('queue:start'),
+    pause: () => inv<void>('queue:pause')
+  },
   usage: () => inv<{ limits: PlanLimits | null; estimate: UsageEstimate | null }>('usage:overview'),
   projects: {
     list: () => inv<ProjectSummary[]>('projects:list'),

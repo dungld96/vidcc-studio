@@ -3,10 +3,11 @@ import { createReadStream, existsSync, linkSync, mkdirSync, readdirSync, realpat
 import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
-import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
 import * as agent from './agent'
 import * as auto from './auto'
+import * as queue from './queue'
 import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -128,6 +129,36 @@ async function createProject(input: NewProjectInput): Promise<string> {
   return id
 }
 
+/** "Thêm vào hàng đợi" (3.1): one project per folder / Drive link, named after the folder, with the
+ * shared brief; none starts by itself (the queue starts them). Returns the ids added to the queue
+ * and, per source that could not be used, why. */
+async function createBatch(input: QueueBatchInput): Promise<{ added: string[]; refused: string[] }> {
+  const ids: string[] = []
+  const refused: string[] = []
+  for (const src of input.sources) {
+    const where = src.kind === 'local' ? src.path : src.url
+    try {
+      let name: string
+      if (src.kind === 'local') {
+        if (!existsSync(src.path)) throw new Error('không tìm thấy thư mục')
+        name = basename(src.path.replace(/[\\/]+$/, '')) || src.path
+      } else {
+        const folderId = google.parseFolderId(src.url.trim())
+        if (!folderId) throw new Error('link thư mục Google Drive không hợp lệ')
+        name = await google.folderName(folderId).catch(() => `Drive ${folderId.slice(0, 8)}`)
+      }
+      ids.push(await createProject({
+        name, brief: input.brief, source: src, deliverToSourceFolder: input.deliverToSourceFolder, light: input.light,
+        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided'
+      }))
+    } catch (e) {
+      refused.push(`${where}: ${(e as Error).message}`)
+    }
+  }
+  const r = queue.add(ids)
+  return { added: r.added, refused: [...refused, ...r.refused] }
+}
+
 function resolveSource(src: NewProjectInput['source']): ProjectMeta['source'] {
   if (src.kind === 'local') return { kind: 'local', path: src.path }
   const folderId = google.parseFolderId(src.url.trim())
@@ -208,7 +239,8 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     updateJob(id, job, { status: 'done', progress: 1, message: `${got.length} file${kept ? `, giữ ${kept} file đã có` : ''}` })
     setImport(id, { status: 'done', at: Date.now() })
     agent.record(id, { type: 'app', text: `${again ? 'Đã nhập lại' : 'Đã nhập'} ${got.length} file đầu vào${got.length ? ': ' + got.join(', ') : ''}${kept ? ` (giữ ${kept} file đã có)` : ''}.` })
-    if (meta.mode === 'auto' && !meta.autoRun) auto.startAuto(id)   // 0.5: checks the project, then kicks off
+    if (queue.inQueue(id)) queue.importEnded(id)   // 3.1: the queue starts it in its turn
+    else if (meta.mode === 'auto' && !meta.autoRun) auto.startAuto(id)   // 0.5: checks the project, then kicks off
     else if (meta.autoStart && meta.mode !== 'auto' && !existsSync(join(dir, '.vidcc', 'session.json'))) agent.sendMessage(id, agent.kickoffPrompt(id))
   } catch (e) {
     const cancelled = signal.aborted
@@ -220,6 +252,7 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     end()
     importing.delete(id)
   }
+  if (queue.inQueue(id) && readMeta(dir)?.import?.status !== 'done') queue.importEnded(id)   // skipped with the reason
 }
 
 /**
@@ -368,6 +401,16 @@ function registerIpc() {
   h('agent:resumeNow', (id: string) => agent.resumeNow(id))
   h('auto:handover', (id: string) => auto.handover(id))
   h('auto:start', (id: string) => auto.startAuto(id))
+  // production queue (3.1): app-level, so not refused while a project runs on its own
+  h('queue:get', () => queue.getQueue())
+  h('queue:createBatch', (input: QueueBatchInput) => createBatch(input))
+  h('queue:add', (ids: string[]) => queue.add(ids))
+  h('queue:remove', (id: string) => queue.remove(id))
+  h('queue:move', (id: string, by: -1 | 1) => queue.move(id, by))
+  h('queue:clearFinished', () => queue.clearFinished())
+  h('queue:start', () => queue.start())
+  h('queue:pause', () => queue.pause())
+  h('dialog:pickFolders', async () => (await dialog.showOpenDialog({ properties: ['openDirectory', 'multiSelections'] })).filePaths)
   h('auto:toGuided', (id: string) => auto.toGuided(id))
   h('usage:overview', () => ({ limits: getLimits(), estimate: estimate(listProjects()) }))
 
@@ -525,6 +568,9 @@ function registerIpc() {
   h('shell:openExternal', (url: string) => { if (/^https?:\/\//.test(url)) shell.openExternal(url) })
 }
 
+// Windows shows notifications (the production queue's) only for an app with this id (electron-builder appId)
+if (process.platform === 'win32') app.setAppUserModelId('app.vidcc.studio')
+
 app.whenReady().then(() => {
   protocol.handle('vidcc', handleProtocol)
   registerIpc()
@@ -532,6 +578,7 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
   onJobEnd(settleStages)
   agent.onTurnEnd(auto.onTurnEnd)
+  queue.init()
   void recoverAfterRestart()
 })
 
@@ -548,6 +595,7 @@ async function recoverAfterRestart(): Promise<void> {
   let resumed: string[] = []
   try { resumed = await agent.resumeInterrupted(ids) } catch (e) { console.error('resume failed', e) }
   try { auto.afterRestart(ids, resumed) } catch (e) { console.error('auto after restart failed', e) }
+  try { queue.afterRestart() } catch (e) { console.error('queue after restart failed', e) }
   for (const id of ids) {
     try { settleStages(id) } catch { /* project folder gone */ }
   }
