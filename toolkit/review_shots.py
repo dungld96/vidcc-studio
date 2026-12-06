@@ -20,7 +20,8 @@ candidates  work/review/cand_<shot>.jpg: approved pictures for that shot (its ke
          chapter's defaults), least used first, numbered c0, c1…
 swap     put another asset in the shot (holds the plan lock; locked shots are refused). The shot is
          marked "picked": "qa", so plan.py keeps it while the shot's timing stays the same.
-status   counts; open flags are listed.
+status   counts; open flags are listed, and pictures in the plan enhance.py has not sharpened yet
+         (`enhance.py <project> run` before rendering).
 
 Results live in work/qa.json {"shots": {<shot id>: {"asset", "verdict": ok|flagged|fixed,
 "issues", "note", "at"}}}. An entry counts only while the shot still shows that asset: a re-plan
@@ -35,7 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vidcc.common import (LockBusy, emit, ffmpeg_bin, font, hold_lock, parse_srt, project_from_argv,  # noqa: E402
-                          project_lock, read_json, write_json)
+                          project_lock, read_json, unsharpened, write_json)
 
 ISSUES = ("mismatch", "period", "duplicate", "quality", "other")
 PER, COLS, TW, TH, TXT = 16, 4, 480, 270, 118   # shots per sheet, columns, thumb size, text block height
@@ -382,13 +383,17 @@ def summary(plan, qa):
 
 
 def cmd_status(p, _a):
-    plan, _assets, qa = load(p)
+    plan, assets, qa = load(p)
     c, flagged = summary(plan, qa)
     print(f"{c['ok']} ok, {c['fixed']} fixed, {c['flagged']} flagged, {c['unreviewed']} not reviewed, {c['locked']} locked by the human")
     for s in flagged:
         e = qa["shots"][s["id"]]
         print(f"  {s['id']} {fmt(s['s'])} {','.join(e.get('issues', []))}: {e.get('note', '')}")
-    emit("qa_status", **c)
+    soft = unsharpened(p, {"assets": list(assets.values())}, plan)
+    if soft:
+        print(f"{len(soft)} picture(s) in the plan not sharpened yet: run enhance.py . run before rendering "
+              f"({', '.join(x['id'] for x in soft[:8])}{' …' if len(soft) > 8 else ''})")
+    emit("qa_status", **c, unsharpened=len(soft))
 
 
 def main():

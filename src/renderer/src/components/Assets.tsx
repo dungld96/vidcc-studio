@@ -23,7 +23,7 @@ export default function Assets(props: { id: string; assets: Asset[]; usage: Map<
     try { await fn(); after?.() } catch (e) { setErr(errMsg(e)) }
   }
   const running = props.jobs.some((j) => j.status === 'running' && j.kind !== 'upload')
-  const blurry = props.assets.filter((a) => a.kind === 'image' && a.status !== 'rejected' && a.quality && a.quality !== 'ok' && !a.enhanced && !a.enhance_tried)
+  const blurry = props.assets.filter((a) => a.kind === 'image' && a.status !== 'rejected' && a.quality && a.quality !== 'ok' && !a.enhanced && !a.enhance_tried && !a.enhance_reverted)
   const open = (a: Asset) => { setOriginal(false); setPreview(a) }
 
   const keys = useMemo(() => [...new Set(props.assets.flatMap((a) => a.keys))].sort(), [props.assets])

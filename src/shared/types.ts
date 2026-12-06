@@ -109,6 +109,7 @@ export interface Asset {
   quality?: 'ok' | 'soft' | 'blurry'   // toolkit/enhance.py: how it will look on the 1080p canvas
   enhanced?: string                    // sharpened copy used by render.py instead of `file`
   enhance_tried?: number              // enhance.py: too little real detail even for AI, no better scan: replace if prominent
+  enhance_reverted?: 'human' | 'agent' // back to the original ("Dùng ảnh gốc" / enhance.py revert): enhance.py run leaves it
   enhance?: { methods: ('source' | 'ai')[]; from: [number, number]; to: [number, number]; source_url?: string }
 }
 

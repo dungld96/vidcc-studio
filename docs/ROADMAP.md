@@ -56,6 +56,9 @@ việc không còn người duyệt.
 - [x] Kết thúc ở `output/` đủ file đã qua kiểm tra; không tự tải Drive, không tự đăng YouTube
 - [x] `report.md` có mục "Các quyết định agent tự đưa ra"; sau bàn giao dự án về chế độ thường
       (tiêu đề `## Quyết định tự đưa ra`; thiếu thì app nhắc agent bổ sung trước khi kết thúc)
+- [x] Làm nét ảnh mờ là bước bắt buộc: agent chạy `enhance.py . run` sau khi duyệt tư liệu và lại trước khi render
+      (ảnh thêm/đổi lúc kiểm tra cảnh); `review_shots.py status` / `enhance.py status` báo ảnh còn chưa làm nét;
+      app không kết thúc lượt tự động khi còn ảnh như vậy (`unsharpened` trong `auto.ts`)
 - [ ] Chạy thật một video 45 phút ở chế độ Tự động với agent thật trên Windows
 - **Xong khi:** tạo dự án ở chế độ Tự động rồi không đụng tới, sáng ra có đủ `final.mp4`, thumbnail, mô tả, chương, report.
 
@@ -104,6 +107,7 @@ việc không còn người duyệt.
 - [x] Ưu tiên bản gốc độ phân giải cao (LoC master/TIFF, Commons original), tự căn đúng vùng cắt (kể cả nửa ảnh stereo)
 - [x] Phần còn thiếu: Real-ESRGAN (realesr-general-x4v3, ONNX qua OpenCV, không thêm thư viện); ảnh scan mờ được thu về độ phân giải thực trước rồi mới phóng (trộn nhẹ 60%); quá 3,2× thì không dùng AI mà gắn cờ thay ảnh; chỉ làm nét, không tô màu, không mô hình khuôn mặt
 - [x] Giữ ảnh gốc; render dùng bản làm nét qua trường `enhanced`; app: nhãn mờ/✨, nút làm nét, so sánh trước/sau, dùng lại ảnh gốc
+- [x] "Dùng ảnh gốc" được nhớ (`enhance_reverted`): lần làm nét sau không làm nét lại ảnh đó
 
 ### 1.6 Đồ hoạ tạo thêm `[ ]`
 - [ ] Dòng thời gian, thẻ số liệu, bản đồ động (đường di chuyển, vùng lan rộng)
