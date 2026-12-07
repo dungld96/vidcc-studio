@@ -12,7 +12,7 @@ import * as agent from './agent'
 import * as auto from './auto'
 import { push } from './bus'
 import { gitBashProblem, toolkitReady } from './env'
-import { projectDir, readJson, readMeta, writeJson } from './projects'
+import { isDelivered, projectDir, readJson, readMeta, writeJson } from './projects'
 
 const file = () => join(app.getPath('userData'), 'queue.json')
 const NEXT_DELAY_MS = 3000   // between one run's end and the next start
@@ -73,6 +73,8 @@ export function add(ids: string[]): { added: string[]; refused: string[] } {
     if (!m) { refused.push(`${id}: không tìm thấy dự án`); continue }
     if (inQueue(id)) { refused.push(`${m.name}: đã có trong hàng đợi`); continue }
     if (autoRunning(m)) { refused.push(`${m.name}: đang chạy tự động`); continue }
+    // a new autonomous run would only spend the plan's limits finding that out, or redo finished work
+    if (isDelivered(projectDir(id))) { refused.push(`${m.name}: đã bàn giao xong`); continue }
     q().items.push({ projectId: id, name: m.name, addedAt: Date.now(), status: 'waiting' })
     added.push(id)
   }
