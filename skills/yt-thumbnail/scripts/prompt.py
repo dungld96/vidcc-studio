@@ -186,7 +186,8 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
                   f"text, very bold Japanese sans-serif (Gothic), about {24 if last else 18}% of the image height: "
                   f"「{t}」 in {'yellow ' + C['headline_punch'] if last else 'white ' + C['headline']} with a thick black outline and a soft shadow."]
             n += 1
-        L += [f"{n}. Small channel name 「{st['channel']}」 in gold {C['brand']} serif at the bottom {side if side != 'right' else 'left'} "
+        where = "at the top right, just under the label" if layout == "right" else "at the bottom left"  # as make.py
+        L += [f"{n}. Small channel name 「{st['channel']}」 in gold {C['brand']} serif {where} "
               "(never bottom-right). Text never covers a face. A soft dark shade right behind the headline is fine; no big black box.",
               "Before finishing, compare every Japanese character with: " + " / ".join([label] * bool(label) + lines),
               ""]
