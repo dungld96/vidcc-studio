@@ -9,8 +9,12 @@ Writes into --out:
                         and let make.py add text + brand (make.py <spec> --background <img>)
   prompt_with_text.txt  the same, asking the AI to write the Japanese text itself
                         (for use without the app; check every character)
-  1_subject.jpg, 2_context.jpg (split), 3_layout.jpg   images to attach, in this order
+  1_subject.jpg, 2_context.jpg (split), N_layout.jpg   images to attach, in this order
   prompt.json           what was used (spec, references), read by the app
+
+N_layout.jpg is a plain sketch of where the subject and the text go. The current thumbnail is
+not attached any more (--thumb is accepted and ignored): it pulled every re-make back to the
+old picture instead of the layout in the spec.
 
 Optional spec block, written by whoever makes the thumbnail (English):
   "ai": {"subject": "Admiral Tōgō Heihachirō, 1905 portrait in naval uniform",
@@ -21,13 +25,20 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from make import AI_BOXES, SPLIT_CUT  # noqa: E402
+from make import AI_BOXES, SPLIT_CUT, headline_lines  # noqa: E402
+
+# Where the text goes in a headline thumbnail (fractions of the frame), for the sketch and prompt
+TEXT_ZONES = {
+    "left": [0.035, 0.12, 0.53, 0.85],
+    "right": [0.47, 0.12, 0.965, 0.82],
+    "split": [0.53, 0.12, 0.965, 0.82],
+    "center": [0.08, 0.55, 0.92, 0.82],
+}
 
 LAYOUT_TEXT = {
     "left": "the LEFT 48% of the frame",
@@ -60,6 +71,37 @@ def enhanced_copy(img: Path) -> Path:
                     return e if e.exists() else img
             return img
     return img
+
+
+def sketch(layout: str, st: dict, headline: bool):
+    """A plain picture of the layout: where the subject goes and where the text goes."""
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = st["canvas"]
+    im = Image.new("RGB", (W, H), (150, 150, 150))
+    d = ImageDraw.Draw(im)
+    try:
+        f = ImageFont.load_default(size=34)
+    except TypeError:  # Pillow < 10.1
+        f = ImageFont.load_default()
+    boxes = AI_BOXES[layout]
+    s = boxes["subject"]
+    d.rectangle([s[0] * W, s[1] * H, s[2] * W, s[3] * H], fill=(205, 190, 165), outline=(60, 60, 60), width=4)
+    d.text((s[0] * W + 20, s[1] * H + 20), "SUBJECT\n(face: large, bright)", font=f, fill=(30, 30, 30))
+    if "context" in boxes:
+        c = boxes["context"]
+        d.rectangle([c[0] * W, c[1] * H, c[2] * W, c[3] * H], outline=(60, 60, 60), width=3)
+        d.text((c[0] * W + 20, c[3] * H - 60), "CONTEXT", font=f, fill=(30, 30, 30))
+    if layout == "split":
+        x0, x1 = SPLIT_CUT
+        d.line([(x0 * W, 0), (x1 * W, H)], fill=(60, 60, 60), width=6)
+    t = TEXT_ZONES[layout] if headline else {"left": [0.035, 0.05, 0.56, 0.84], "right": [0.44, 0.05, 0.965, 0.84],
+                                            "split": [0.53, 0.05, 0.965, 0.84], "center": [0.08, 0.62, 0.92, 0.84]}[layout]
+    d.rectangle([t[0] * W, t[1] * H, t[2] * W, t[3] * H], outline=(230, 230, 230), width=4)
+    d.text((t[0] * W + 20, t[1] * H + 20), "TEXT AREA\n(simple background,\nno faces)", font=f, fill=(245, 245, 245))
+    tz = st["rules"]["timestamp_zone"]
+    d.rectangle([tz[0] * W, tz[1] * H, W - 1, H - 1], fill=(110, 110, 110))
+    d.text((tz[0] * W + 10, tz[1] * H + 20), "keep empty", font=f, fill=(230, 230, 230))
+    return im
 
 
 def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) -> str:
@@ -103,11 +145,23 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
             "face in the upper third, looking toward the empty side. Brightest, sharpest, "
             "highest-contrast element of the picture.",
             f"- Mood \"{mood}\" ({moods[mood]['use']}): shadows {moods[mood]['shadow']}, highlights "
-            f"{moods[mood]['highlight']}; the surroundings darker and desaturated, soft vignette.",
+            f"{moods[mood]['highlight']}"
+            + ("." if headline_lines(spec) else "; the surroundings darker and desaturated, soft vignette."),
+        ]
+    if headline_lines(spec):
+        L += [
+            f"- {LAYOUT_TEXT[layout][0].upper() + LAYOUT_TEXT[layout][1:]} carries two lines of very large text, "
+            "so keep it simple and uncluttered there (sky, sea, a wall, a softly lit street), with no "
+            "faces or important detail. It does NOT need to be dark: the text gets its own shading.",
+            "- Natural, bright colours and warm daylight or firelight on faces; no heavy vignette, no "
+            "black areas, no overall dark grading.",
+        ]
+    else:
+        L += [
+            f"- Keep {LAYOUT_TEXT[layout]} dark, calm and low in detail: big text goes there"
+            + (" (a short line at the top, a huge title at the bottom)." if layout != "center" else "."),
         ]
     L += [
-        f"- Keep {LAYOUT_TEXT[layout]} dark, calm and low in detail: big text goes there"
-        + (" (a short line at the top, a huge title at the bottom)." if layout != "center" else "."),
         "- Keep the bottom-right corner (rightmost 20%, bottom 16%) free of anything important: "
         "YouTube shows the video length there.",
         "- Keep faces at least 5% away from every edge.",
@@ -115,7 +169,29 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
         "",
     ]
     avoid = list(st["ai"]["avoid"])
-    if with_text:
+    if with_text and headline_lines(spec):
+        avoid = [a for a in avoid if not a.startswith("any text")]
+        C = st["colors"]
+        lines, label = headline_lines(spec), (spec.get("label") or "").strip()
+        side = {"left": "left", "right": "right", "split": "right", "center": "centre"}[layout]
+        L += ["Text (spell every character exactly as written; no other text anywhere):"]
+        n = 1
+        if label:
+            L += [f"{n}. Small label at the top {side}: 「{label}」 in white bold sans-serif on a solid red "
+                  f"({C['label_band']}) band, about 5% of the image height."]
+            n += 1
+        for i, t in enumerate(lines):
+            last = i == len(lines) - 1
+            L += [f"{n}. {'Last' if last else 'First'} headline line, {side}, the {'BIGGEST' if last else 'second biggest'} "
+                  f"text, very bold Japanese sans-serif (Gothic), about {24 if last else 18}% of the image height: "
+                  f"「{t}」 in {'yellow ' + C['headline_punch'] if last else 'white ' + C['headline']} with a thick black outline and a soft shadow."]
+            n += 1
+        where = "at the top right, just under the label" if layout == "right" else "at the bottom left"  # as make.py
+        L += [f"{n}. Small channel name 「{st['channel']}」 in gold {C['brand']} serif {where} "
+              "(never bottom-right). Text never covers a face. A soft dark shade right behind the headline is fine; no big black box.",
+              "Before finishing, compare every Japanese character with: " + " / ".join([label] * bool(label) + lines),
+              ""]
+    elif with_text:
         avoid = [a for a in avoid if not a.startswith("any text")]
         C, S = st["colors"], st["sizes"]
         hook, title, acc = spec.get("hook") or "", spec["title"], spec.get("title_accent") or ""
@@ -143,7 +219,7 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
-    ap.add_argument("--thumb", help="the thumbnail made from this spec (attached as layout reference)")
+    ap.add_argument("--thumb", help="accepted for compatibility; no longer attached (a layout sketch is)")
     ap.add_argument("--out")
     ap.add_argument("--style", default=str(HERE.parent / "style.json"))
     a = ap.parse_args()
@@ -173,11 +249,11 @@ def main():
         Image.open(src).convert("RGB").save(out / name, quality=93)
         refs.append((name, f"{what} (real archival photo: reference for {role})"))
         sources[name] = str(src)
-    if a.thumb and Path(a.thumb).exists():
-        name = f"{len(refs) + 1}_layout.jpg"
-        shutil.copyfile(a.thumb, out / name)
-        refs.append((name, "the channel's current thumbnail: follow its layout, colours and mood, not its exact pixels"))
-        sources[name] = str(Path(a.thumb).resolve())
+    name = f"{len(refs) + 1}_layout.jpg"
+    sketch(layout, st, bool(headline_lines(spec))).save(out / name, quality=90)
+    refs.append((name, "a layout sketch: grey boxes only, showing where the subject and the text go "
+                       "(follow the positions, not its colours)"))
+    sources[name] = "sketch"
 
     (out / "prompt.txt").write_text(build(spec, st, refs, False), encoding="utf-8")
     (out / "prompt_with_text.txt").write_text(build(spec, st, refs, True), encoding="utf-8")

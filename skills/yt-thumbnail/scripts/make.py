@@ -6,25 +6,30 @@
 
 Spec (paths relative to the spec file; boxes are fractions of the source image):
   {
-    "layout": "left",                  # text side: left | right | split | center (title only)
+    "layout": "left",                  # text side: left | right | split | center
     "image": "togo.jpg",
     "subject": [0.28, 0.02, 0.72, 0.55],   # box around the ONE thing the eye must land on
     "mood": "victory",                 # tragic | victory | mystery | fear | neutral
     "image2": "riot.jpg", "subject2": [0.1, 0.35, 0.9, 0.95], "mood2": "tragic",   # split: context panel
-    "hook": "勝ったのに、なぜ？",           # ONE short line: the question the picture raises
-    "title": "日露戦争",                 # the topic, huge
-    "title_accent": "の真実"             # optional angle, 2-4 chars
+    "headline": ["東京が燃えた", "賠償金ゼロ"],   # 1-2 lines, the BIGGEST text; the last line is the punch
+    "label": "日露戦争・1905",            # the topic, small, on a red band
+    "facts": [{"text": "6000人", "cue": 42}]     # every number / name in the headline, as the subtitles say it
   }
+Older specs with "hook" / "title" / "title_accent" (topic huge, hook small) still render the
+old way, e.g. as the control variant of a Test & Compare.
 
 The subject is zoomed to fill its zone, kept bright and warm, while the rest of the frame is
-darkened, desaturated and tinted by the mood (warm/cool and light/dark contrast). Text is
-placed from real ink boxes, shrinks instead of colliding, and never enters YouTube's duration
-corner. Writes the JPEG (under the size limit) and <out>.layout.json for check.py.
+graded by the mood. Headline specs: the frame stays bright and only the area right behind the
+text is shaded, more if the text would not stand out (style.json "headline"). Text is placed
+from real ink boxes, shrinks instead of colliding, and never enters YouTube's duration corner.
+Writes the JPEG (under the size limit) and <out>.layout.json for check.py.
 
---background: the picture was made elsewhere (an image-generation AI, from prompt.py's
-prompt, which asks for the subject inside AI_BOXES). It is cover-fitted as is, and the same
-legibility shade, cut line, text and brand mark are drawn on top, so the result is still
-in the channel's style and goes through check.py like any other thumbnail.
+--background (or "background" in the spec): the picture was made elsewhere (an image-generation
+AI, from prompt.py's prompt, which asks for the subject inside AI_BOXES). It is cover-fitted as
+is, and the same shade, text and brand mark are drawn on top, so the result is still in the
+channel's style and goes through check.py like any other thumbnail. The AI does not always put
+the subject where the sketch asked: "ai_subject": [x0, y0, x1, y1] (fractions of that picture;
+or a list of such boxes) says where it really is, so check.py measures the right place.
 """
 from __future__ import annotations
 
@@ -162,6 +167,139 @@ def render_panel(path, subject, mood, zone, W, H, G):
     return out, box
 
 
+# ----------------------------------------------------------------------------- headline style
+def headline_lines(spec: dict) -> list[str]:
+    """The headline as 1-2 lines ([] for an older hook/title spec)."""
+    h = spec.get("headline")
+    if not h:
+        return []
+    lines = [h] if isinstance(h, str) else list(h)
+    lines = [str(x).strip() for x in lines if str(x).strip()]
+    if not 1 <= len(lines) <= 2:
+        sys.exit("headline: one or two lines")
+    return lines
+
+
+def rel_lum(a: np.ndarray) -> float:
+    """Mean WCAG relative luminance of an RGB array (0-255)."""
+    c = a.reshape(-1, 3) / 255.0
+    c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return float((0.2126 * c[:, 0] + 0.7152 * c[:, 1] + 0.0722 * c[:, 2]).mean())
+
+
+def contrast(l1: float, l2: float) -> float:
+    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+
+def draw_headline_text(canvas: Image.Image, spec: dict, lines: list[str], layout: str, st: dict,
+                       margin: int, boxes: list) -> Image.Image:
+    """Label (topic, small, red band) at the top of the text side, then the headline: the biggest
+    text, the last line in the punch colour. Only the area right behind the headline is shaded,
+    as much as it takes for the text to stand out from the picture (up to shade_max)."""
+    C, S, R, HL = st["colors"], st["sizes"], st["rules"], st["headline"]
+    W, H = canvas.size
+    tz = R["timestamp_zone"]
+    text_w = W * {"left": HL["text_width"], "right": HL["text_width"], "split": 0.43, "center": 0.84}[layout]
+
+    def ax(width):
+        if layout == "center":
+            return (W - width) / 2
+        return margin if layout == "left" else W - margin - width
+
+    probe = ImageDraw.Draw(canvas)
+
+    def fit(text, start):
+        size = start
+        while size > S["headline_min"]:
+            f = font(st["fonts"]["headline"], size)
+            bb = probe.textbbox((0, 0), text, font=f, stroke_width=max(6, size // 12))
+            if bb[2] - bb[0] <= text_w:
+                return size
+            size -= 4
+        return S["headline_min"]
+
+    label = (spec.get("label") or "").strip()
+    fl = font(st["fonts"]["label"], S["label"])
+    pad_x, pad_y = int(S["label"] * 0.45), int(S["label"] * 0.28)
+    lb = probe.textbbox((0, 0), label, font=fl) if label else (0, 0, 0, 0)
+    band_w, band_h = lb[2] - lb[0] + 2 * pad_x, lb[3] - lb[1] + 2 * pad_y
+    label_top = int(H * 0.055)
+    label_bottom = label_top + band_h if label else label_top
+
+    sizes = [fit(t, S["headline_punch_max"] if i == len(lines) - 1 else S["headline_max"]) for i, t in enumerate(lines)]
+    # the punch (last line) stays the biggest: a longer punch pulls the first line down with it
+    sizes = [min(z, int(sizes[-1] * 0.8)) if i < len(lines) - 1 else z for i, z in enumerate(sizes)]
+    sizes = [max(S["headline_min"], z) for z in sizes]
+    gap = int(H * 0.02)
+    # bottom limit: the duration corner sits under right-side and centred text
+    limit = int(H * (tz[1] - 0.03)) if layout in ("right", "center") else int(H * 0.93) - S["brand"] - 10
+    while True:
+        fonts = [font(st["fonts"]["headline"], z) for z in sizes]
+        strokes = [max(6, z // 12) for z in sizes]
+        bbs = [probe.textbbox((0, 0), t, font=f, stroke_width=sw) for t, f, sw in zip(lines, fonts, strokes)]
+        block_h = sum(b[3] - b[1] for b in bbs) + gap * (len(lines) - 1)
+        if layout == "center":
+            top = limit - block_h
+        else:
+            top = int(H * 0.56 - block_h / 2)
+            top = min(top, limit - block_h)
+        room_top = (label_bottom + int(H * 0.04)) if label and layout != "center" else int(H * 0.04)
+        if top >= room_top or min(sizes) <= S["headline_min"]:
+            top = max(top, room_top)
+            break
+        sizes = [max(S["headline_min"], z - 6) for z in sizes]
+
+    placed = []
+    y = top
+    for t, f, sw, bb in zip(lines, fonts, strokes, bbs):
+        x = ax(bb[2] - bb[0]) - bb[0]
+        placed.append((t, f, sw, (x, y - bb[1]), (x + bb[0], y, x + bb[2], y + bb[3] - bb[1])))
+        y += bb[3] - bb[1] + gap
+
+    # local shade: a soft dark patch behind the headline, stronger until the text stands out
+    x0 = min(p[4][0] for p in placed) - 40
+    x1 = max(p[4][2] for p in placed) + 40
+    y0, y1 = top - 40, y - gap + 45
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([x0, y0, x1, y1], radius=60, fill=255)
+    mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(45))).astype(np.float32)[..., None] / 255.0
+    base = np.asarray(canvas.convert("RGB")).astype(np.float32)
+    fills = [rgb(C["headline_punch"]) if i == len(lines) - 1 else rgb(C["headline"]) for i in range(len(lines))]
+    alpha = HL["shade"]
+    while True:
+        shaded = base * (1 - mask * alpha)
+        worst = 99.0
+        bgs = []
+        for (t, f, sw, xy, box), fc in zip(placed, fills):
+            bx0, by0, bx1, by1 = (int(max(0, v)) for v in box)
+            bgl = rel_lum(shaded[by0:by1, bx0:bx1])
+            bgs.append(bgl)
+            worst = min(worst, contrast(rel_lum(np.array([[fc]], np.float32)), bgl))
+        if worst >= R["min_text_bg_contrast"] or alpha >= HL["shade_max"]:
+            break
+        alpha = min(HL["shade_max"], alpha + 0.1)
+    canvas = Image.fromarray(np.clip(shaded, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(canvas)
+
+    if label:
+        lx = margin if layout == "center" else ax(band_w)  # centre: top-left, above the subject's face
+        d.rectangle([lx, label_top, lx + band_w, label_top + band_h], fill=rgb(C["label_band"]))
+        d.text((lx + pad_x - lb[0], label_top + pad_y - lb[1]), label, font=fl, fill=rgb(C["label_text"]))
+        boxes.append({"kind": "label", "text": label,
+                      "box": [lx / W, label_top / H, (lx + band_w) / W, (label_top + band_h) / H],
+                      "fill": C["label_text"].lower(), "stroke": False, "stroke_color": None,
+                      "band": C["label_band"].lower()})
+    for i, ((t, f, sw, xy, box), fc, bgl) in enumerate(zip(placed, fills, bgs)):
+        off = max(3, sw // 2)
+        d.text((xy[0] + off, xy[1] + off), t, font=f, fill=(0, 0, 0), stroke_width=sw, stroke_fill=(0, 0, 0))
+        d.text(xy, t, font=f, fill=fc, stroke_width=sw, stroke_fill=rgb(C["headline_stroke"]))
+        boxes.append({"kind": "headline", "text": t, "line": i + 1, "punch": i == len(lines) - 1,
+                      "box": [box[0] / W, box[1] / H, box[2] / W, box[3] / H],
+                      "fill": "#%02x%02x%02x" % fc, "stroke": True, "stroke_color": C["headline_stroke"].lower(),
+                      "bg_lum": round(bgl, 4), "shade": round(alpha, 2)})
+    return canvas
+
+
 # ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -179,12 +317,16 @@ def main():
     if layout not in ("left", "right", "center", "split"):
         sys.exit(f"unknown layout {layout}")
     background = a.background or spec.get("background")
-    for k in (("title",) if background else ("image", "subject", "title")):
+    headline = headline_lines(spec)
+    text_key = "headline" if headline else "title"
+    for k in ((text_key,) if background else ("image", "subject", text_key)):
         if k not in spec:
-            sys.exit(f"spec needs '{k}'")
+            sys.exit(f"spec needs '{k}' (or 'headline')" if k == "title" else f"spec needs '{k}'")
+    if headline:  # brighter frame: the text gets its own local shade instead
+        G = {**G, **st["headline"]["image"]}
     if layout == "split" and not background and not ("image2" in spec and "subject2" in spec):
         sys.exit("split layout needs image2 and subject2")
-    if layout == "center" and spec.get("hook"):
+    if layout == "center" and spec.get("hook") and not headline:
         sys.exit("the centre layout is title-only (the picture is the hook); use left/right/split for a hook line")
     mood = spec.get("mood", "neutral")
     for m in (mood, spec.get("mood2", mood)):
@@ -196,6 +338,7 @@ def main():
 
     # ---- picture: subject zone opposite the text, spotlight + mood grade
     margin = int(W * R["safe_margin_ratio"] * 1.15)
+    subject_source = "photo"
     subjects = []
     context = []
     cut = SPLIT_CUT
@@ -204,7 +347,16 @@ def main():
         bg = bg if bg.is_absolute() or bg.exists() else (spec_path.parent / bg)
         pic = cover(Image.open(bg.resolve()).convert("RGB"), W, H)
         px = lambda b: (b[0] * W, b[1] * H, b[2] * W, b[3] * H)  # noqa: E731
-        subjects = [px(AI_BOXES[layout]["subject"])]
+        marked = spec.get("ai_subject")
+        if marked:
+            boxes_ai = marked if isinstance(marked[0], (list, tuple)) else [marked]
+            if not all(len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1 for b in boxes_ai):
+                sys.exit("ai_subject: [x0, y0, x1, y1] as fractions of the picture (0-1), or a list of such boxes")
+            subjects = [px(b) for b in boxes_ai]
+            subject_source = "ai_subject"
+        else:
+            subjects = [px(AI_BOXES[layout]["subject"])]
+            subject_source = "sketch"
         context = [px(AI_BOXES[layout]["context"])] if "context" in AI_BOXES[layout] else []
     elif layout == "split":
         # Story by juxtaposition: the subject panel (left) against a context panel (right) that
@@ -218,15 +370,18 @@ def main():
         pic = left * (1 - mask) + right * mask
         subjects, context = [b1], [b2]
     else:
-        zone = {"left": (W * 0.42, H * 0.04, W * 0.98, H * 0.96),
-                "right": (W * 0.02, H * 0.04, W * 0.58, H * 0.96),
+        z = st["headline"]["subject_zone"] if headline else 0.42
+        zone = {"left": (W * z, H * 0.04, W * 0.98, H * 0.96),
+                "right": (W * 0.02, H * 0.04, W * (1 - z), H * 0.96),
                 "center": (W * 0.12, H * 0.03, W * 0.88, H * 0.60)}[layout]
         pic, b1 = render_panel(img1, spec["subject"], mood, zone, W, H, G)
         subjects = [b1]
     # legibility shade where the text sits (never over the subject's centre)
     xs = np.linspace(0, 1, W, dtype=np.float32)
     ys = np.linspace(0, 1, H, dtype=np.float32)
-    if layout == "left":
+    if headline:
+        shade = np.ones((1, 1, 1), np.float32)  # local shade behind the text, added below
+    elif layout == "left":
         shade = np.clip(0.30 + 0.70 * xs / 0.55, 0, 1)[None, :, None]
     elif layout in ("right", "split"):
         shade = np.clip(0.30 + 0.70 * (1 - xs) / 0.55, 0, 1)[None, :, None]
@@ -235,10 +390,32 @@ def main():
     pic = pic * shade
     canvas = Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(canvas)
+    if headline:
+        boxes: list[dict] = []
+        canvas = draw_headline_text(canvas, spec, headline, layout, st, margin, boxes)
+        d = ImageDraw.Draw(canvas)
+        if layout == "split":
+            d.line([(W * cut[0], 0), (W * cut[1], H)], fill=rgb(C["cut_line"]), width=8)
+        fb = font(st["fonts"]["brand"], S["brand"])
+        bw = fb.getlength(st["channel"])
+        # bottom of the text side, never the bottom-right duration corner
+        bx, by = (margin, H - margin - S["brand"] - 8)
+        if layout == "right":
+            bx, by = W - margin - bw, int(H * 0.055) + S["label"] + 40
+        d.text((bx, by), st["channel"], font=fb, fill=rgb(C["brand"]), stroke_width=3, stroke_fill=(0, 0, 0))
+        bb = d.textbbox((bx, by), st["channel"], font=fb, stroke_width=3)
+        boxes.append({"kind": "brand", "text": st["channel"], "box": [bb[0] / W, bb[1] / H, bb[2] / W, bb[3] / H],
+                      "fill": C["brand"].lower(), "stroke": True, "stroke_color": "#000000"})
+        save(canvas, out, st, {"spec": str(spec_path), "background": str(background) if background else None,
+                               "layout": layout, "mood": mood, "style": "headline", "canvas": [W, H],
+                               "subject_source": subject_source,
+                               "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
+                               "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes})
+        return
     if layout == "split":
         d.line([(W * cut[0], 0), (W * cut[1], H)], fill=rgb(C["cut_line"]), width=8)
 
-    boxes: list[dict] = []
+    boxes = []
     text_w = W * {"left": 0.56, "right": 0.56, "split": 0.44, "center": 0.84}[layout]
 
     def ax(width):
@@ -314,7 +491,15 @@ def main():
         bx, by = margin, H - margin - S["brand"] - 8
     draw_text(st["channel"], fb, (bx, by), rgb(C["brand"]), 3, (0, 0, 0), "brand")
 
-    # ---- save under the size limit
+    save(canvas, out, st, {"spec": str(spec_path), "background": str(background) if background else None,
+                           "layout": layout, "mood": mood, "style": "classic", "canvas": [W, H],
+                           "subject_source": subject_source,
+                           "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
+                           "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes})
+
+
+def save(canvas: Image.Image, out: Path, st: dict, info: dict) -> None:
+    """JPEG under YouTube's size limit, plus <out>.layout.json for check.py."""
     q = 92
     while True:
         buf = io.BytesIO()
@@ -323,9 +508,7 @@ def main():
             break
         q -= 4
     out.write_bytes(buf.getvalue())
-    info = {"spec": str(spec_path), "background": str(background) if background else None, "layout": layout, "mood": mood, "quality": q, "canvas": [W, H],
-            "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
-            "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes}
+    info["quality"] = q
     out.with_suffix(".layout.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{out}  ({buf.tell() / 1e6:.2f} MB, quality {q})")
 

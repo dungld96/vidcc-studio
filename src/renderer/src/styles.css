@@ -185,6 +185,7 @@ select.unset { border-color: #6a5420; color: var(--muted); }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
 .thumb { border: 2px solid var(--line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
 .thumb.main { border-color: var(--blue); }
+.thumb .row > .grow { white-space: nowrap; flex: 1 0 auto; }   /* the label keeps one line; the buttons wrap instead */
 .thumb img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; cursor: zoom-in; }
 .modal-body.ai-thumb { width: min(980px, 92vw); }
 .ai-thumb .step { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }

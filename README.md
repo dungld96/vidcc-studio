@@ -149,12 +149,12 @@ Font: app kèm sẵn Noto Serif JP Bold và Noto Sans JP Bold (giấy phép SIL 
 Thumbnail của kênh được làm bằng một **skill của Claude Code**, để mọi video cùng một phong cách và cùng các nguyên tắc thu hút người xem:
 
 - **Một chủ thể nổi bật:** spec chỉ ra khung chủ thể; script zoom cho chủ thể chiếm phần lớn khung, giữ nó sáng và ấm, làm tối và nhuộm tông cảm xúc cho phần nền (bi kịch / chiến thắng / bí ẩn / sợ hãi / trung tính).
-- **Ít chữ, một thông điệp:** 1 dòng hook + tiêu đề lớn, tổng ≤ 15 ký tự.
+- **Headline cụ thể là chữ lớn nhất:** 1–2 dòng (dòng chốt màu vàng), có một con số / một người / một hình ảnh của chính video; tên sự kiện chỉ là nhãn nhỏ trên dải đỏ. Nền giữ sáng, chỉ làm tối nhẹ ngay sau chữ (tự tối thêm nếu chữ chưa nổi). Con số trong headline phải ghi nguồn trong `facts` và có trong phụ đề/kịch bản (`check.py` đối chiếu, hiểu cả 六千 = 6,000 = 6000). Spec kiểu cũ (`hook` + `title` lớn) vẫn chạy, dùng làm phương án đối chứng khi A/B.
 - **Bố cục:** chữ trái, chữ phải, **đối lập** (hai ảnh ngăn bằng nhát cắt vàng, kể chuyện bằng hình), **giữa** (chỉ tiêu đề, hình ảnh chính là câu hook).
 - `style.json`: toàn bộ nhận diện 時代の断面. Đổi phong cách kênh = sửa file này.
-- `scripts/prompt.py`: viết prompt + ảnh tham chiếu để tạo lại *hình* thumbnail bằng AI tạo ảnh khác (nút "Tạo lại bằng AI khác…" ở tab Bàn giao). Ảnh mang về được `make.py --background` chèn chữ, tên kênh đúng phong cách rồi qua `check.py`. Thumbnail của Claude vẫn là mặc định.
+- `scripts/prompt.py`: viết prompt + ảnh tham chiếu để tạo lại *hình* thumbnail bằng AI tạo ảnh khác (nút "Tạo lại bằng AI khác…" ở tab Bàn giao). Đính kèm ảnh gốc và một bản phác bố cục (không còn đính kèm thumbnail hiện tại, vì nó kéo hình mới về kiểu cũ); yêu cầu nhân vật lớn, sáng, vùng đặt chữ đơn giản nhưng không tối. Ảnh mang về có spec riêng (`work/<spec>_ai_N.json`), được `make.py` chèn chữ, tên kênh đúng phong cách rồi qua `check.py`. Thumbnail của Claude vẫn là mặc định. AI vẽ không phải lúc nào cũng đặt nhân vật đúng chỗ của bản phác: nút "Nhờ agent khoanh nhân vật" để agent ghi `ai_subject` (vị trí thật của nhân vật) và kiểm tra lại, nhờ đó `check.py` biết chữ có che nhân vật không.
 - `scripts/check.py`: chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) + quy tắc kênh: chủ thể đủ lớn và sáng hơn nền, chữ không che chủ thể, không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, số chữ. Xuất ảnh xem trước ở các cỡ YouTube và bản "nheo mắt".
-- `SKILL.md`: quy trình chọn ảnh/khung chủ thể/bố cục/tông, viết hook, 2–3 phương án cho *Test & Compare*, quy định nội dung của YouTube. Ví dụ trong `examples/`.
+- `SKILL.md`: quy trình chọn ảnh/khung chủ thể/bố cục/tông, viết headline + nhãn + facts, 2–3 phương án cho *Test & Compare* (khác nhau ở chữ headline), quy định nội dung của YouTube. Ví dụ trong `examples/` (`headline_*` là kiểu hiện tại, làm lại được từ `examples/src/`).
 
 Trong app, skill được chép vào `.claude/skills/` của mỗi dự án nên agent tự dùng ở bước bàn giao. Muốn dùng với Claude Code bình thường: chép `skills/yt-thumbnail` vào `~/.claude/skills/`.
 

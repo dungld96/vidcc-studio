@@ -1,0 +1,11 @@
+{
+ "layout": "left",
+ "image": "src/togo_painting.jpg",
+ "subject": [0.12, 0.02, 0.92, 0.62],
+ "mood": "victory",
+ "headline": ["東京が燃えた", "賠償金ゼロ"],
+ "label": "日露戦争・1905",
+ "facts": [{"text": "東京の街が燃えました", "cue": 1}, {"text": "賠償金を得られませんでした", "cue": 2}],
+ "ai": {"subject": "Admiral Tōgō Heihachirō, 1905, naval uniform with medals",
+        "scene": "the victorious admiral of a war that ended without reparations"}
+}

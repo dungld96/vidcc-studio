@@ -179,7 +179,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write
    `output/description.txt` (title, hook, chapters from `output/chapters.txt`,
    sources/credits listing archives and films used, hashtags) in the narration's
-   language. Write `output/report.md`: sources, rejected material, known issues.
+   language. Write the YouTube title together with the thumbnail headline: 30–40
+   characters, the concrete thing first (a number, a person, a scene from this video), no
+   leading 【…】 tag, and not the same words as the thumbnail (the headline gives the
+   surprise, the title says what the video is). Phones show only the first ~25 characters. Write `output/report.md`: sources, rejected material, known issues.
    Mark `deliver` done and tell the human what's ready. The app handles uploads.
 
 ## Working with the human's edits

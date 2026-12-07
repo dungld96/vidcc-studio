@@ -2,11 +2,11 @@
 // take a prompt to another image AI, bring the picture back, and the skill puts the channel's
 // text and brand on it (make.py --background) and checks it (check.py).
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join, relative } from 'node:path'
 import type { ThumbImport, ThumbPrompt } from '@shared/types'
 import { skillsDir } from './env'
 import { runPython } from './jobs'
-import { projectDir, readJson, safeJoin } from './projects'
+import { projectDir, readJson, safeJoin, writeJson } from './projects'
 
 const script = (name: string) => join(skillsDir(), 'yt-thumbnail', 'scripts', name)
 const OUT_PROMPT = 'output/thumbnail_prompt'
@@ -38,7 +38,9 @@ export async function thumbPrompt(id: string, thumb: string): Promise<ThumbPromp
     attach: meta.attach.map((f) => `${OUT_PROMPT}/${f}`), source: thumb }
 }
 
-/** Put the channel's text + brand on a picture made by another AI, then check it. */
+/** Put the channel's text + brand on a picture made by another AI, then check it. The picture gets
+ * its own spec next to the original (<spec>_ai_<n>.json, with "background"), so where its subject
+ * really is ("ai_subject", marked later by the agent) belongs to that picture alone. */
 export async function importAiThumb(id: string, thumb: string, picture: string): Promise<ThumbImport> {
   const dir = projectDir(id)
   const spec = specFor(dir, thumb)
@@ -48,9 +50,12 @@ export async function importAiThumb(id: string, thumb: string, picture: string):
   while (taken.has(`thumbnail_ai_${n}.jpg`)) n++
   const src = join(dir, 'work', 'thumb_ai', `ai_${n}${extname(picture).toLowerCase() || '.png'}`)
   copyFileSync(picture, src)
+  const { ai_subject: _old, ...base } = readJson<Record<string, unknown>>(spec, {})
+  const own = join(dirname(spec), `${basename(spec).replace(/\.json$/i, '').replace(/_ai_\d+$/, '')}_ai_${n}.json`)
+  writeJson(own, { ...base, background: relative(dirname(own), src).replace(/\\/g, '/') })
   const out = `output/thumbnail_ai_${n}.jpg`
   const errs: string[] = []
-  if (!(await runPython(id, dir, script('make.py'), [spec, '--background', src, '--out', join(dir, out)],
+  if (!(await runPython(id, dir, script('make.py'), [own, '--out', join(dir, out)],
     'thumbnail', 'Chèn chữ lên ảnh AI', (l) => errs.push(l)))) {
     return { file: null, ok: false, report: errs.slice(-6) }
   }
@@ -58,6 +63,21 @@ export async function importAiThumb(id: string, thumb: string, picture: string):
   const ok = await runPython(id, dir, script('check.py'), [join(dir, out)], 'thumbnail', 'Kiểm tra thumbnail',
     (l) => { if (/^[✓✗!]|^KẾT QUẢ/.test(l.trim())) report.push(l.trim()) })
   return { file: out, ok, report }
+}
+
+/** The message that asks the agent to mark where the subject really is on an AI picture
+ * ("ai_subject" in that picture's spec) and to re-make + re-check the thumbnail. */
+export function subjectRequest(id: string, thumb: string): string {
+  const dir = projectDir(id)
+  const lay = readJson<{ spec?: string; background?: string | null }>(safeJoin(dir, thumb.replace(/\.jpg$/i, '.layout.json')), {})
+  if (!lay.background) throw new Error(`${thumb} không phải thumbnail dựng trên ảnh AI`)
+  const rel = (p: string) => relative(dir, p).replace(/\\/g, '/')
+  const spec = rel(specFor(dir, thumb))
+  const bg = basename(lay.background.replace(/\\/g, '/'))
+  return `Khoanh nhân vật trên ảnh AI của ${thumb} (skill yt-thumbnail, mục "Re-making the picture with another AI"): ` +
+    `xem ảnh work/thumb_ai/${bg}, ghi "ai_subject": [x0, y0, x1, y1] (tỉ lệ 0–1 của ảnh đó, khoanh chặt quanh nhân vật chính) ` +
+    `vào ${spec}, rồi chạy lại make.py ${spec} --out ${thumb} và check.py ${thumb}. Không đổi chữ, bố cục hay ảnh; ` +
+    `nếu check.py báo chữ che nhân vật hoặc nhân vật không nổi, nói rõ và đề xuất cách sửa để người dùng quyết.`
 }
 
 /** Make `thumb` the delivered output/thumbnail.jpg; the skill's original is kept as thumbnail_A.jpg. */

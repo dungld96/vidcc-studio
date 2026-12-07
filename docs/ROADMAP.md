@@ -158,6 +158,8 @@ việc không còn người duyệt.
 ### 3.3 Thumbnail A/B và đa ngôn ngữ `[ ]`
 - [x] 2–3 phương án thumbnail để chọn / Test & Compare (skill `yt-thumbnail`: phong cách kênh cố định trong `style.json`, tự kiểm tra chuẩn YouTube)
 - [x] Tuỳ chọn tạo lại hình bằng AI tạo ảnh khác: prompt + ảnh tham chiếu (`prompt.py`), mang ảnh về để app chèn chữ/tên kênh (`make.py --background`) và kiểm tra (`check.py`); chọn bản dùng chính trong tab Bàn giao
+- [x] Thumbnail kiểu headline: chữ to nhất là một chi tiết cụ thể của video (con số / người / hình ảnh), tên sự kiện thành nhãn nhỏ, nền sáng và chỉ làm tối sau chữ; `facts` đối chiếu với phụ đề; prompt AI dùng bản phác bố cục thay cho thumbnail cũ; kiểu cũ giữ làm đối chứng (CTR kiểu cũ ~1% trên kênh)
+- [x] Ảnh từ AI khác: spec riêng cho mỗi ảnh, `ai_subject` (vị trí thật của nhân vật) để `check.py` đo đúng chỗ; nút "Nhờ agent khoanh nhân vật" ở tab Bàn giao
 - [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
 - **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
 

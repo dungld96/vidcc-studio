@@ -84,7 +84,8 @@ const api = {
   thumb: {
     prompt: (id: string, thumb: string) => inv<ThumbPrompt>('thumb:prompt', id, thumb),
     importAi: (id: string, thumb: string) => inv<ThumbImport | null>('thumb:importAi', id, thumb),
-    setMain: (id: string, thumb: string) => inv<void>('thumb:setMain', id, thumb)
+    setMain: (id: string, thumb: string) => inv<void>('thumb:setMain', id, thumb),
+    askSubject: (id: string, thumb: string) => inv<void>('thumb:askSubject', id, thumb)
   },
   showItem: (id: string, rel: string) => inv<void>('shell:showItem', id, rel),
   openExternal: (url: string) => inv<void>('shell:openExternal', url),
