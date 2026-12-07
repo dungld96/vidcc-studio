@@ -280,6 +280,11 @@ export interface Settings {
   defaultIntro: string | null
   defaultOutro: string | null
   language: string
+  // OpenAI-compatible image API for thumbnail pictures (optional; the key is kept encrypted)
+  imageApiEnabled: boolean
+  imageApiBaseUrl: string   // e.g. https://api.openai.com/v1
+  imageApiKey: string
+  imageApiModel: string
 }
 
 // work/audio.json — mirrors AUDIO_DEFAULTS in toolkit/vidcc/common.py
@@ -321,6 +326,7 @@ export interface ThumbImport {
   file: string | null      // output/thumbnail_ai_<n>.jpg
   ok: boolean              // passed check.py (no hard failure)
   report: string[]         // check.py lines (✓ / ✗ / !)
+  note?: string            // how the picture was made (image API: endpoint used, fallback)
 }
 
 /** File types the app opens with their default program (H6). Anything else is only shown in

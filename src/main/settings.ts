@@ -19,23 +19,32 @@ export function defaultSettings(): Settings {
     renderJobs: 0,
     defaultIntro: null,
     defaultOutro: null,
-    language: 'vi'
+    language: 'vi',
+    imageApiEnabled: false,
+    imageApiBaseUrl: 'https://api.openai.com/v1',
+    imageApiKey: '',
+    imageApiModel: 'gpt-image-1'
   }
 }
 
 let cache: Settings | null = null
 
-// The Google OAuth client secret is kept encrypted like the refresh token (H5): settings.json is
-// a plain file any process of the user can read. Older files with a plain secret are migrated.
-const ENC = 'googleClientSecretEnc'
+// Secrets in settings are kept encrypted like the Google refresh token (H5): settings.json is a
+// plain file any process of the user can read. Older files with a plain secret are migrated.
+const SECRETS = { googleClientSecret: 'googleClientSecretEnc', imageApiKey: 'imageApiKeyEnc' } as const
+type SecretKey = keyof typeof SECRETS
 
 function decrypt(b64: string): string {
   try { return safeStorage.decryptString(Buffer.from(b64, 'base64')) } catch { return '' }
 }
 
 function toDisk(s: Settings): Record<string, unknown> {
-  if (!s.googleClientSecret || !safeStorage.isEncryptionAvailable()) return { ...s }
-  return { ...s, googleClientSecret: '', [ENC]: safeStorage.encryptString(s.googleClientSecret).toString('base64') }
+  const out: Record<string, unknown> = { ...s }
+  if (!safeStorage.isEncryptionAvailable()) return out
+  for (const [k, enc] of Object.entries(SECRETS) as [SecretKey, string][]) {
+    if (s[k]) { out[k] = ''; out[enc] = safeStorage.encryptString(s[k]).toString('base64') }
+  }
+  return out
 }
 
 export function getSettings(): Settings {
@@ -44,11 +53,18 @@ export function getSettings(): Settings {
   let migrate = false
   try {
     if (existsSync(file())) {
-      const raw = JSON.parse(readFileSync(file(), 'utf-8')) as Partial<Settings> & { [ENC]?: string }
-      const { [ENC]: enc, ...rest } = raw
-      s = { ...s, ...rest }
-      if (enc) s.googleClientSecret = decrypt(enc)
-      else if (rest.googleClientSecret && safeStorage.isEncryptionAvailable()) migrate = true
+      const raw = JSON.parse(readFileSync(file(), 'utf-8')) as Record<string, unknown>
+      const encs: Partial<Record<SecretKey, string>> = {}
+      for (const [k, enc] of Object.entries(SECRETS) as [SecretKey, string][]) {
+        if (typeof raw[enc] === 'string') encs[k] = raw[enc] as string
+        delete raw[enc]
+      }
+      s = { ...s, ...(raw as Partial<Settings>) }
+      for (const k of Object.keys(SECRETS) as SecretKey[]) {
+        const enc = encs[k]
+        if (enc) s[k] = decrypt(enc)
+        else if (s[k] && safeStorage.isEncryptionAvailable()) migrate = true
+      }
     }
   } catch {
     /* corrupt settings: fall back to defaults */

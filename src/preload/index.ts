@@ -84,6 +84,7 @@ const api = {
   thumb: {
     prompt: (id: string, thumb: string) => inv<ThumbPrompt>('thumb:prompt', id, thumb),
     importAi: (id: string, thumb: string) => inv<ThumbImport | null>('thumb:importAi', id, thumb),
+    generateAi: (id: string, thumb: string) => inv<ThumbImport>('thumb:generateAi', id, thumb),
     setMain: (id: string, thumb: string) => inv<void>('thumb:setMain', id, thumb),
     askSubject: (id: string, thumb: string) => inv<void>('thumb:askSubject', id, thumb)
   },

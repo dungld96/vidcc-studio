@@ -66,7 +66,12 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<ThumbImport | null>(null)
   const [stamp, setStamp] = useState(0)
+  const [apiOn, setApiOn] = useState<{ model: string } | null>(null)
+  const [making, setMaking] = useState(false)
 
+  useEffect(() => {
+    api.settings.get().then((s) => setApiOn(s.imageApiEnabled ? { model: s.imageApiModel } : null)).catch(() => {})
+  }, [])
   useEffect(() => {
     setBusy(true)
     api.thumb.prompt(id, thumb).then((r) => { setP(r); setStamp(Date.now()) }).catch((e) => setErr(errMsg(e))).finally(() => setBusy(false))
@@ -77,6 +82,11 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
     setBusy(true); setErr('')
     try { const r = await api.thumb.importAi(id, thumb); if (r) { setRes(r); setStamp(Date.now()) } } catch (e) { setErr(errMsg(e)) }
     setBusy(false)
+  }
+  const generate = async () => {
+    setBusy(true); setMaking(true); setErr('')
+    try { const r = await api.thumb.generateAi(id, thumb); setRes(r); setStamp(Date.now()) } catch (e) { setErr(errMsg(e)) }
+    setBusy(false); setMaking(false)
   }
 
   return (
@@ -110,12 +120,19 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
           {!withText && <div className="step">
             <strong>3. Đưa ảnh AI đã tạo vào</strong>
             <div className="row">
-              <button disabled={busy} onClick={bring}>{busy ? 'Đang chèn chữ & kiểm tra…' : 'Chọn ảnh…'}</button>
+              <button disabled={busy} onClick={bring}>{busy && !making ? 'Đang chèn chữ & kiểm tra…' : 'Chọn ảnh…'}</button>
               <span className="small muted">PNG/JPG. App chèn chữ theo thumbnail gốc và lưu thành output/thumbnail_ai_N.jpg.</span>
             </div>
+            {apiOn && <div className="row">
+              <button className="primary" disabled={busy} onClick={generate}>{making ? 'Đang tạo ảnh…' : 'Tạo ảnh ngay'}</button>
+              <span className="small muted">{making
+                ? 'Có thể mất 1–3 phút. Xem tiến trình ở mục công việc; huỷ được bằng nút huỷ công việc.'
+                : `Gửi prompt “Không chữ” + các ảnh ở bước 2 tới ${apiOn.model || 'model'} (Cài đặt → API tạo ảnh), rồi chèn chữ & kiểm tra như ảnh tự chọn. Tính phí theo tài khoản API của bạn.`}</span>
+            </div>}
             {res && <div className="row top">
               {res.file && <img className="result" src={fileUrl(id, res.file, stamp)} />}
               <div className="grow">
+                {res.note && <p className="small muted">{res.note}</p>}
                 <div className={res.ok ? 'ok' : 'bad'}>{res.ok ? 'Đạt chuẩn YouTube' : 'Có lỗi bắt buộc — thử ảnh khác hoặc tạo lại'}</div>
                 <ul className="report small">{res.report.map((l, i) => <li key={i}>{l}</li>)}</ul>
                 {res.file && res.report.some((l) => l.includes('Vị trí chủ thể trên ảnh AI')) &&

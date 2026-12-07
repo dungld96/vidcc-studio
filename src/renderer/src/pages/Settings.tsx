@@ -130,6 +130,26 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      <section className="card">
+        <div className="row">
+          <h2 className="grow">API tạo ảnh (thumbnail)</h2>
+          <label className="switch" title="Bật để có nút “Tạo ảnh ngay” trong hộp thoại tạo thumbnail bằng AI khác">
+            <input type="checkbox" checked={s.imageApiEnabled} onChange={(e) => set({ imageApiEnabled: e.target.checked })} />
+            <span className="slider" />
+          </label>
+        </div>
+        <p className="small muted">
+          Tuỳ chọn. Gọi thẳng một API tạo ảnh chuẩn OpenAI (<code>/images/edits</code>, <code>/images/generations</code>) để tạo hình thumbnail ngay trong hộp thoại “Tạo lại bằng AI khác…”. Chỉ là lựa chọn thêm cho tiện: copy prompt + ảnh sang ChatGPT hay AI khác rồi tải ảnh lên vẫn dùng như cũ. API key được mã hoá, chỉ app dùng, agent không thấy.
+        </p>
+        {s.imageApiEnabled && <>
+          <label className="field"><span>Base URL</span><input value={s.imageApiBaseUrl} onChange={(e) => set({ imageApiBaseUrl: e.target.value })} placeholder="https://api.openai.com/v1" /></label>
+          <div className="grid2">
+            <label className="field"><span>API key</span><input type="password" value={s.imageApiKey} onChange={(e) => set({ imageApiKey: e.target.value })} placeholder="sk-…" /></label>
+            <label className="field"><span>Model</span><input value={s.imageApiModel} onChange={(e) => set({ imageApiModel: e.target.value })} placeholder="gpt-image-1" /></label>
+          </div>
+        </>}
+      </section>
+
       <div className="row sticky-save">
         <button className="primary" onClick={save}>Lưu cài đặt</button>
         {msg && <span className="small">{msg}</span>}
