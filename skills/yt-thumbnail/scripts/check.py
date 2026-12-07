@@ -206,6 +206,9 @@ def main():
 
     # ---- picture: one large subject that stands out
     subs = lay.get("subjects", [])
+    if lay.get("subject_source") == "sketch":
+        check("Vị trí chủ thể trên ảnh AI", False,
+              "đang giả định theo bản phác; khoanh \"ai_subject\" trong spec để đo đúng chỗ (nút \"Nhờ agent khoanh nhân vật\")")
     if subs:
         k = len(subs)
         mask_s = np.zeros((H, W), bool)

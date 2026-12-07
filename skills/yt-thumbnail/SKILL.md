@@ -115,8 +115,19 @@ Your thumbnail stays the default. If the human wants a more striking picture, th
 (`prompt.txt` without text, `prompt_with_text.txt`, reference images to attach: the source
 photos and a plain layout sketch — not the current thumbnail, which would pull the new picture
 back to the old look; the channel's painting style and things to avoid are in `style.json` → `ai`). The picture that comes back goes
-through `make.py <spec> --background <picture> --out output/thumbnail_ai_N.jpg` and `check.py`,
-so text, brand and YouTube rules stay the channel's. Don't do this unprompted; don't regenerate
+through `make.py` and `check.py`, so text, brand and YouTube rules stay the channel's: the app
+writes the picture's own spec next to the original (`work/<spec>_ai_N.json`, with
+`"background": "thumb_ai/ai_N.png"`) and renders `output/thumbnail_ai_N.jpg` from it.
+
+The image AI does not always put the subject where the layout sketch asked, and until told
+otherwise `check.py` measures the sketch's position (it says so with a `!`). When the human
+asks you to mark the subject ("Nhờ agent khoanh nhân vật"): Read the picture in
+`work/thumb_ai/`, add `"ai_subject": [x0, y0, x1, y1]` (fractions of that picture, tight around
+the main subject as for a photo's `subject`; a list of boxes for two subjects) to that
+picture's spec, re-run `make.py <its spec> --out output/thumbnail_ai_N.jpg` and `check.py`. Do
+not change the words, layout or picture on your own: if the text now covers the subject or the
+subject does not stand out, say so and propose a fix (other layout, a shorter headline, another
+picture) for the human to choose. Don't do this unprompted; don't regenerate
 your own thumbnail when the human brings one back.
 
 ## YouTube rules (hard)

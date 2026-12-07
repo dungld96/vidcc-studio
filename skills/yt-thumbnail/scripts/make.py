@@ -24,10 +24,12 @@ text is shaded, more if the text would not stand out (style.json "headline"). Te
 from real ink boxes, shrinks instead of colliding, and never enters YouTube's duration corner.
 Writes the JPEG (under the size limit) and <out>.layout.json for check.py.
 
---background: the picture was made elsewhere (an image-generation AI, from prompt.py's
-prompt, which asks for the subject inside AI_BOXES). It is cover-fitted as is, and the same
-legibility shade, cut line, text and brand mark are drawn on top, so the result is still
-in the channel's style and goes through check.py like any other thumbnail.
+--background (or "background" in the spec): the picture was made elsewhere (an image-generation
+AI, from prompt.py's prompt, which asks for the subject inside AI_BOXES). It is cover-fitted as
+is, and the same shade, text and brand mark are drawn on top, so the result is still in the
+channel's style and goes through check.py like any other thumbnail. The AI does not always put
+the subject where the sketch asked: "ai_subject": [x0, y0, x1, y1] (fractions of that picture;
+or a list of such boxes) says where it really is, so check.py measures the right place.
 """
 from __future__ import annotations
 
@@ -336,6 +338,7 @@ def main():
 
     # ---- picture: subject zone opposite the text, spotlight + mood grade
     margin = int(W * R["safe_margin_ratio"] * 1.15)
+    subject_source = "photo"
     subjects = []
     context = []
     cut = SPLIT_CUT
@@ -344,7 +347,16 @@ def main():
         bg = bg if bg.is_absolute() or bg.exists() else (spec_path.parent / bg)
         pic = cover(Image.open(bg.resolve()).convert("RGB"), W, H)
         px = lambda b: (b[0] * W, b[1] * H, b[2] * W, b[3] * H)  # noqa: E731
-        subjects = [px(AI_BOXES[layout]["subject"])]
+        marked = spec.get("ai_subject")
+        if marked:
+            boxes_ai = marked if isinstance(marked[0], (list, tuple)) else [marked]
+            if not all(len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1 for b in boxes_ai):
+                sys.exit("ai_subject: [x0, y0, x1, y1] as fractions of the picture (0-1), or a list of such boxes")
+            subjects = [px(b) for b in boxes_ai]
+            subject_source = "ai_subject"
+        else:
+            subjects = [px(AI_BOXES[layout]["subject"])]
+            subject_source = "sketch"
         context = [px(AI_BOXES[layout]["context"])] if "context" in AI_BOXES[layout] else []
     elif layout == "split":
         # Story by juxtaposition: the subject panel (left) against a context panel (right) that
@@ -396,6 +408,7 @@ def main():
                       "fill": C["brand"].lower(), "stroke": True, "stroke_color": "#000000"})
         save(canvas, out, st, {"spec": str(spec_path), "background": str(background) if background else None,
                                "layout": layout, "mood": mood, "style": "headline", "canvas": [W, H],
+                               "subject_source": subject_source,
                                "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
                                "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes})
         return
@@ -480,6 +493,7 @@ def main():
 
     save(canvas, out, st, {"spec": str(spec_path), "background": str(background) if background else None,
                            "layout": layout, "mood": mood, "style": "classic", "canvas": [W, H],
+                           "subject_source": subject_source,
                            "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
                            "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes})
 

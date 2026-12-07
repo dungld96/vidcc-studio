@@ -10,6 +10,23 @@ function label(name: string): string {
   return v ? `Claude · ${v[1]}` : name
 }
 
+/** Asks the agent to mark where the subject really is on an AI picture ("ai_subject"), so check.py
+ * measures the right place: the agent looks at the picture, re-makes and re-checks the thumbnail. */
+function AskSubject({ id, file }: { id: string; file: string }) {
+  const [state, setState] = useState<'idle' | 'sent' | string>('idle')
+  const ask = async () => {
+    try { await api.thumb.askSubject(id, file); setState('sent') } catch (e) { setState(errMsg(e)) }
+  }
+  if (state === 'sent') return <span className="small muted">Đã nhờ agent, xem khung chat</span>
+  return (
+    <>
+      <button className="ghost small" title="Ảnh AI có thể không đặt nhân vật đúng chỗ của bản phác: agent xem ảnh, khoanh nhân vật rồi kiểm tra lại (dùng một lượt của agent)"
+        onClick={ask}>Nhờ agent khoanh nhân vật</button>
+      {state !== 'idle' && <span className="small bad">{state}</span>}
+    </>
+  )
+}
+
 /** Thumbnails made by the skill, plus the optional "re-make the picture with another AI" path. */
 export default function ThumbPanel({ snap }: { snap: ProjectSnapshot }) {
   const id = snap.summary.id
@@ -32,6 +49,7 @@ export default function ThumbPanel({ snap }: { snap: ProjectSnapshot }) {
               {t.name !== 'thumbnail.jpg' && <button className="ghost small" onClick={() => api.thumb.setMain(id, `output/${t.name}`)}>Dùng bản này</button>}
               <button className="ghost small" onClick={() => setOpen(`output/${t.name}`)}>Tạo lại bằng AI khác…</button>
             </div>
+            {/^thumbnail_ai_\d+\.jpg$/.test(t.name) && <div className="row small"><AskSubject id={id} file={`output/${t.name}`} /></div>}
           </div>
         ))}
       </div>
@@ -76,7 +94,7 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
             </div>
             <p className="small muted">{withText
               ? 'AI tự viết chữ Nhật: dễ sai chữ Hán và lệch kiểu chữ của kênh. Soát từng chữ trước khi dùng; ảnh này dùng thẳng, không đưa lại vào app.'
-              : 'AI chỉ vẽ hình. Đưa ảnh lại vào app (bước 3), app chèn hook, tiêu đề, tên kênh đúng phong cách và kiểm tra chuẩn YouTube.'}</p>
+              : 'AI chỉ vẽ hình. Đưa ảnh lại vào app (bước 3), app chèn headline, nhãn, tên kênh đúng phong cách và kiểm tra chuẩn YouTube.'}</p>
             <textarea readOnly rows={10} value={text} />
             <button className="primary" onClick={copy}>{copied ? 'Đã copy ✓' : 'Copy prompt'}</button>
           </div>
@@ -100,7 +118,12 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
               <div className="grow">
                 <div className={res.ok ? 'ok' : 'bad'}>{res.ok ? 'Đạt chuẩn YouTube' : 'Có lỗi bắt buộc — thử ảnh khác hoặc tạo lại'}</div>
                 <ul className="report small">{res.report.map((l, i) => <li key={i}>{l}</li>)}</ul>
-                {res.file && <button className="primary" onClick={async () => { await api.thumb.setMain(id, res.file!); close() }}>Dùng làm thumbnail chính</button>}
+                {res.file && res.report.some((l) => l.includes('Vị trí chủ thể trên ảnh AI')) &&
+                  <p className="small muted">App đang đoán vị trí nhân vật theo bản phác. Nếu AI vẽ nhân vật ở chỗ khác, nhờ agent khoanh lại để kiểm tra đúng chỗ (chữ có che nhân vật không, nhân vật có nổi không).</p>}
+                <div className="row">
+                  {res.file && <button className="primary" onClick={async () => { await api.thumb.setMain(id, res.file!); close() }}>Dùng làm thumbnail chính</button>}
+                  {res.file && <AskSubject id={id} file={res.file} />}
+                </div>
               </div>
             </div>}
           </div>}
