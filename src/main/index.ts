@@ -15,7 +15,7 @@ import * as google from './google'
 import { runToolkit, startAbortableJob, startJob, updateJob, busy, cancelJobs, cancelAllJobs, onJobEnd, runningJobs } from './jobs'
 import { alreadyThere, copyFiles, folderFiles } from './copy'
 import { stat } from 'node:fs/promises'
-import { importAiThumb, setMainThumb, subjectRequest, thumbPrompt } from './thumbs'
+import { generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt } from './thumbs'
 import {
   answerApproval, resolveOrphan, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
   setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, watchProject, writeJson,
@@ -509,6 +509,11 @@ function registerIpc() {
     if (!r.filePaths[0]) return null
     const res = await importAiThumb(id, thumb, r.filePaths[0])
     if (res.file) agent.notifyAgent(id, `Người dùng đã đưa vào một ảnh tạo bằng AI khác; app đã chèn chữ theo spec của ${thumb} thành ${res.file} (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}; vị trí nhân vật đang giả định theo bản phác). Không cần làm lại thumbnail; chỉ khoanh "ai_subject" khi người dùng nhờ.`)
+    return res
+  })
+  hp('thumb:generateAi', async (id: string, thumb: string): Promise<ThumbImport> => {
+    const res = await generateAiThumb(id, thumb)
+    if (res.file) agent.notifyAgent(id, `Người dùng đã tạo một ảnh bằng API tạo ảnh (${getSettings().imageApiModel.trim()}) từ prompt của ${thumb}; app đã chèn chữ theo spec thành ${res.file} (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}; vị trí nhân vật đang giả định theo bản phác). Không cần làm lại thumbnail; chỉ khoanh "ai_subject" khi người dùng nhờ.`)
     return res
   })
   ha('thumb:askSubject', (id: string, thumb: string) => agent.sendMessage(id, subjectRequest(id, thumb)))

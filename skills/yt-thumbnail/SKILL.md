@@ -114,7 +114,9 @@ Your thumbnail stays the default. If the human wants a more striking picture, th
 `scripts/prompt.py <spec> --thumb output/thumbnail.jpg` → `output/thumbnail_prompt/`
 (`prompt.txt` without text, `prompt_with_text.txt`, reference images to attach: the source
 photos and a plain layout sketch — not the current thumbnail, which would pull the new picture
-back to the old look; the channel's painting style and things to avoid are in `style.json` → `ai`). The picture that comes back goes
+back to the old look; the channel's painting style and things to avoid are in `style.json` → `ai`).
+The human takes these to an image AI, or, if they set one up, the app sends them to an
+OpenAI-compatible image API itself; you never call an image API. The picture that comes back goes
 through `make.py` and `check.py`, so text, brand and YouTube rules stay the channel's: the app
 writes the picture's own spec next to the original (`work/<spec>_ai_N.json`, with
 `"background": "thumb_ai/ai_N.png"`) and renders `output/thumbnail_ai_N.jpg` from it.

@@ -219,3 +219,11 @@ fieldset.readonly:disabled button, fieldset.readonly:disabled input, fieldset.re
 button.link { background: none; border: none; padding: 0; color: inherit; text-align: left; cursor: pointer; }
 button.link:hover { text-decoration: underline; }
 .source-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+/* on/off switch: <label class="switch"><input type="checkbox"><span class="slider"/></label> */
+.switch { position: relative; display: inline-block; width: 38px; height: 22px; flex: none; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+.switch .slider { position: absolute; inset: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; transition: background .15s, border-color .15s; }
+.switch .slider::before { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: var(--muted); border-radius: 50%; transition: transform .15s, background .15s; }
+.switch input:checked + .slider { background: #3a3122; border-color: var(--accent); }
+.switch input:checked + .slider::before { transform: translateX(16px); background: var(--accent); }
+.switch input:focus-visible + .slider { outline: 2px solid var(--accent2); outline-offset: 1px; }
