@@ -419,7 +419,8 @@ export interface QueueState {
 
 /** Batch creation for the queue: one project per folder / Drive link, with a shared brief. */
 export interface QueueBatchInput {
-  sources: NewProjectInput['source'][]
+  /** one project each; `name` empty = named after the folder */
+  sources: (NewProjectInput['source'] & { name?: string })[]
   brief: string
   light: boolean
   intro: string | null

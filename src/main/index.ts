@@ -138,17 +138,20 @@ async function createBatch(input: QueueBatchInput): Promise<{ added: string[]; r
   for (const src of input.sources) {
     const where = src.kind === 'local' ? src.path : src.url
     try {
-      let name: string
+      let name = src.name?.trim() || ''
+      let source: NewProjectInput['source']
       if (src.kind === 'local') {
         if (!existsSync(src.path)) throw new Error('không tìm thấy thư mục')
-        name = basename(src.path.replace(/[\\/]+$/, '')) || src.path
+        name ||= basename(src.path.replace(/[\\/]+$/, '')) || src.path
+        source = { kind: 'local', path: src.path }
       } else {
         const folderId = google.parseFolderId(src.url.trim())
         if (!folderId) throw new Error('link thư mục Google Drive không hợp lệ')
-        name = await google.folderName(folderId).catch(() => `Drive ${folderId.slice(0, 8)}`)
+        name ||= await google.folderName(folderId).catch(() => `Drive ${folderId.slice(0, 8)}`)
+        source = { kind: 'drive', url: src.url }
       }
       ids.push(await createProject({
-        name, brief: input.brief, source: src, deliverToSourceFolder: input.deliverToSourceFolder, light: input.light,
+        name, brief: input.brief, source, deliverToSourceFolder: input.deliverToSourceFolder, light: input.light,
         intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided'
       }))
     } catch (e) {

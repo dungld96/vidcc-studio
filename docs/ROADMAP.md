@@ -143,7 +143,7 @@ việc không còn người duyệt.
 
 ### 3.1 Hàng đợi sản xuất `[~]`
 - [x] Thả nhiều thư mục / link Drive; chạy lần lượt; chỉ báo khi cần duyệt
-      (đã chốt: chỉ chế độ Tự động; mỗi thư mục/link một dự án đặt theo tên thư mục, mô tả dùng chung; thêm được cả dự án đã có;
+      (đã chốt: chỉ chế độ Tự động; mỗi thư mục/link một dự án, nhập từng cái bằng form như Dự án mới (tên + đầu vào, nút "Thêm dự án"; tên trống thì theo tên thư mục), mô tả dùng chung; thêm được cả dự án đã có;
       bấm "Chạy hàng đợi" mới chạy, "Tạm dừng" để video đang chạy làm xong; video thất bại / không tiến triển / chưa chạy được
       thì ghi lý do và bỏ qua; thông báo Windows khi một video xong, bị bỏ qua, và khi cả hàng xong; mở lại app sau sự cố thì chạy tiếp;
       không giữ máy thức: để máy không ngủ là việc của người dùng)
