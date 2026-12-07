@@ -33,7 +33,21 @@ export default function QueuePanel(props: { projects: ProjectSummary[]; open: (i
   const running = q.items.find((i) => i.status === 'running')
   const done = q.items.filter((i) => i.status === 'delivered' || i.status === 'failed')
   const queued = new Set(q.items.filter((i) => i.status === 'waiting' || i.status === 'running').map((i) => i.projectId))
-  const candidates = props.projects.filter((p) => !queued.has(p.id) && !autoRunning(p))
+  // Existing projects worth queueing: not finished. Those the queue skipped last time come first, with why.
+  const lastSkip = new Map<string, QueueItem>()
+  for (const i of done) {
+    if (i.status !== 'failed') continue
+    const prev = lastSkip.get(i.projectId)
+    if (!prev || (i.endedAt ?? 0) > (prev.endedAt ?? 0)) lastSkip.set(i.projectId, i)
+  }
+  const candidates = props.projects.filter((p) => !queued.has(p.id) && !autoRunning(p) && !p.delivered)
+  const retry = candidates.filter((p) => lastSkip.has(p.id))
+  const unfinished = candidates.filter((p) => !lastSkip.has(p.id))
+  const skipLabel = (id: string) => {
+    const it = lastSkip.get(id)!
+    const why = `${OUTCOME[it.outcome ?? ''] ?? 'Bỏ qua'}${it.reason ? `: ${it.reason}` : ''}`
+    return why.length > 90 ? `${why.slice(0, 89)}…` : why
+  }
   const act = (f: () => Promise<unknown>) => { setErr(''); f().catch((e) => setErr(errMsg(e))) }
   const addExisting = () => {
     if (!pick) return
@@ -82,8 +96,17 @@ export default function QueuePanel(props: { projects: ProjectSummary[]; open: (i
       {candidates.length > 0 && (
         <div className="row small" style={{ marginTop: 8 }}>
           <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
-            <option value="">Thêm dự án đã có vào hàng đợi…</option>
-            {candidates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="">Thêm dự án chưa xong vào hàng đợi…</option>
+            {retry.length > 0 && (
+              <optgroup label="Bị bỏ qua lần trước">
+                {retry.map((p) => <option key={p.id} value={p.id} title={lastSkip.get(p.id)?.reason}>{p.name} · {skipLabel(p.id)}</option>)}
+              </optgroup>
+            )}
+            {unfinished.length > 0 && (
+              <optgroup label="Chưa bàn giao">
+                {unfinished.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </optgroup>
+            )}
           </select>
           <button disabled={!pick} onClick={addExisting}>Thêm</button>
         </div>

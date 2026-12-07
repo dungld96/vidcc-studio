@@ -153,6 +153,13 @@ export function listProjects(): ProjectSummary[] {
   return out.sort((a, b) => b.createdAt - a.createdAt)
 }
 
+/** Delivered: the deliver stage is done and the video is there. Guided deliveries count too, so this does not
+ * ask for the autonomous extras (report.md's decisions) that `missingOutputs` in auto.ts checks. */
+export function isDelivered(dir: string, state?: ProjectState): boolean {
+  const st = state ?? readJson<ProjectState>(join(dir, '.vidcc', 'state.json'), { stages: {} })
+  return st.stages?.deliver?.status === 'done' && existsSync(join(dir, 'output', 'final.mp4'))
+}
+
 function summary(meta: ProjectMeta, dir: string): ProjectSummary {
   const state = readJson<ProjectState>(join(dir, '.vidcc', 'state.json'), { stages: {} })
   const approvals = readJson<Approval[]>(join(dir, '.vidcc', 'approvals.json'), [])
@@ -160,6 +167,7 @@ function summary(meta: ProjectMeta, dir: string): ProjectSummary {
     ...meta, dir, state, agent: agentStatus(meta.id),
     openApprovals: approvals.filter((a) => a.status === 'open').length,
     hasOutput: existsSync(join(dir, 'output', 'final.mp4')),
+    delivered: isDelivered(dir, state),
     usage: readUsage(dir), limitWait: limitWaitOf(meta.id), videoMinutes: videoMinutes(dir)
   }
 }

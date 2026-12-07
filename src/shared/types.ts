@@ -82,6 +82,8 @@ export interface ProjectSummary extends ProjectMeta {
   agent: AgentStatus
   openApprovals: number
   hasOutput: boolean
+  /** the deliver stage is done and output/final.mp4 exists (`isDelivered` in projects.ts): nothing left to queue */
+  delivered: boolean
   usage: UsageTotals | null
   limitWait: LimitWait | null
   videoMinutes: number | null   // work/plan.json duration, once planned
