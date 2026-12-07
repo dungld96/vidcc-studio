@@ -124,7 +124,7 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
               <span className="small muted">PNG/JPG. App chèn chữ theo thumbnail gốc và lưu thành output/thumbnail_ai_N.jpg.</span>
             </div>
             {apiOn && <div className="row">
-              <button className="primary" disabled={busy} onClick={generate}>{making ? 'Đang tạo ảnh qua API…' : 'Tạo luôn bằng API'}</button>
+              <button className="primary" disabled={busy} onClick={generate}>{making ? 'Đang tạo ảnh…' : 'Tạo ảnh ngay'}</button>
               <span className="small muted">{making
                 ? 'Có thể mất 1–3 phút. Xem tiến trình ở mục công việc; huỷ được bằng nút huỷ công việc.'
                 : `Gửi prompt “Không chữ” + các ảnh ở bước 2 tới ${apiOn.model || 'model'} (Cài đặt → API tạo ảnh), rồi chèn chữ & kiểm tra như ảnh tự chọn. Tính phí theo tài khoản API của bạn.`}</span>

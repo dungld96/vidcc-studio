@@ -133,7 +133,7 @@ export default function SettingsPage() {
       <section className="card">
         <div className="row">
           <h2 className="grow">API tạo ảnh (thumbnail)</h2>
-          <label className="switch" title="Bật để có nút “Tạo luôn bằng API” trong hộp thoại tạo thumbnail bằng AI khác">
+          <label className="switch" title="Bật để có nút “Tạo ảnh ngay” trong hộp thoại tạo thumbnail bằng AI khác">
             <input type="checkbox" checked={s.imageApiEnabled} onChange={(e) => set({ imageApiEnabled: e.target.checked })} />
             <span className="slider" />
           </label>

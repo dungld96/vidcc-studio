@@ -160,7 +160,7 @@ việc không còn người duyệt.
 - [x] Tuỳ chọn tạo lại hình bằng AI tạo ảnh khác: prompt + ảnh tham chiếu (`prompt.py`), mang ảnh về để app chèn chữ/tên kênh (`make.py --background`) và kiểm tra (`check.py`); chọn bản dùng chính trong tab Bàn giao
 - [x] Thumbnail kiểu headline: chữ to nhất là một chi tiết cụ thể của video (con số / người / hình ảnh), tên sự kiện thành nhãn nhỏ, nền sáng và chỉ làm tối sau chữ; `facts` đối chiếu với phụ đề; prompt AI dùng bản phác bố cục thay cho thumbnail cũ; kiểu cũ giữ làm đối chứng (CTR kiểu cũ ~1% trên kênh)
 - [x] Ảnh từ AI khác: spec riêng cho mỗi ảnh, `ai_subject` (vị trí thật của nhân vật) để `check.py` đo đúng chỗ; nút "Nhờ agent khoanh nhân vật" ở tab Bàn giao
-- [x] Tuỳ chọn gọi thẳng API tạo ảnh chuẩn OpenAI (Cài đặt → API tạo ảnh: Base URL, API key mã hoá, model): nút "Tạo luôn bằng API" trong hộp thoại AI khác gửi prompt không chữ + ảnh tham chiếu (`/images/edits`, lùi về `/images/generations` khi server không nhận ảnh), kết quả vào như ảnh tự tải lên; cách copy prompt thủ công giữ nguyên
+- [x] Tuỳ chọn gọi thẳng API tạo ảnh chuẩn OpenAI (Cài đặt → API tạo ảnh: Base URL, API key mã hoá, model): nút "Tạo ảnh ngay" trong hộp thoại AI khác gửi prompt không chữ + ảnh tham chiếu (`/images/edits`, lùi về `/images/generations` khi server không nhận ảnh), kết quả vào như ảnh tự tải lên; cách copy prompt thủ công giữ nguyên
 - [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
 - **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
 
