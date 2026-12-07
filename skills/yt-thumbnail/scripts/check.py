@@ -4,9 +4,11 @@
   python check.py <thumbnail.jpg> [--style ../style.json]
 
 ✗ = YouTube hard requirement (1280x720 16:9, JPG/PNG/GIF/BMP, ≤ 2 MB) — exit code 1.
-! = channel rule: text (one hook line, ≤ 15 readable characters, size, contrast, safe
-    margin, nothing in the bottom-right duration corner, no overlaps) and picture (one
-    large subject, clearly brighter than its surroundings, frame not too dark).
+! = channel rule: text (headline: 1-2 lines, the biggest text, few characters, standing out
+    from the picture behind it; label short; or the older hook + title; safe margin, nothing
+    in the bottom-right duration corner, no overlaps), facts (every number in the headline is
+    listed in the spec's "facts", and each fact is found in the project's subtitles/script) and
+    picture (one large subject, brighter than its surroundings, frame not too dark).
 
 Writes <thumbnail>.preview.png: the image at YouTube's display sizes (360x202 home,
 246x138 search, 168x94 sidebar) on light and dark UI with a duration badge, plus a
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -37,6 +40,49 @@ def ratio(l1, l2):
 
 def hexrgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float64)
+
+
+KANJI_DIGIT = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+KANJI_UNIT = {"十": 10, "百": 100, "千": 1000}
+
+
+def kanji_number(run: str) -> str:
+    """六 → 6, 六千 → 6000, 二十六 → 26, 一万二千 → 12000 (numbers written in kanji)."""
+    total, block, digit = 0, 0, None
+    for ch in run:
+        if ch in KANJI_DIGIT:
+            digit = KANJI_DIGIT[ch] if digit is None else digit * 10 + KANJI_DIGIT[ch]
+        elif ch in KANJI_UNIT:
+            block += (1 if digit is None else digit) * KANJI_UNIT[ch]
+            digit = None
+        elif ch == "万":
+            total += (block + (digit or 0) or 1) * 10000
+            block, digit = 0, None
+    return str(total + block + (digit or 0))
+
+
+def norm(t: str) -> str:
+    """For comparing facts: full-width to ASCII, numbers in kanji to digits, no spaces or
+    thousands separators, so 「六千人」, 「6,000人」 and 「６０００人」 all read 6000人."""
+    t = t.translate({c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)})
+    t = re.sub(r"[\s,，、]", "", t)
+    return re.sub(r"[〇零一二三四五六七八九十百千万]+", lambda m: kanji_number(m.group()), t)
+
+
+def project_text(spec: Path) -> tuple[str, list[str]]:
+    """Subtitles and script of the project the spec belongs to (input/*.srt|txt|md)."""
+    for parent in spec.parents:
+        inp = parent / "input"
+        if inp.is_dir():
+            files = [f for ext in ("*.srt", "*.vtt", "*.txt", "*.md") for f in sorted(inp.rglob(ext))]
+            text = ""
+            for f in files:
+                try:
+                    text += f.read_text(encoding="utf-8-sig", errors="ignore") + "\n"
+                except OSError:
+                    pass
+            return norm(text), [f.name for f in files]
+    return "", []
 
 
 def ui_font(size):
@@ -91,11 +137,59 @@ def main():
         if b.get("stroke_color"):
             c = ratio(float(lum(hexrgb(b["fill"]))), float(lum(hexrgb(b["stroke_color"]))))
             check(f"Tương phản: {label}", c >= R["min_contrast"], f"{c:.1f}:1 so với viền")
+        if b.get("band"):
+            c = ratio(float(lum(hexrgb(b["fill"]))), float(lum(hexrgb(b["band"]))))
+            check(f"Tương phản: {label}", c >= R["min_contrast"], f"{c:.1f}:1 so với dải nền")
+        if "bg_lum" in b:
+            c = ratio(float(lum(hexrgb(b["fill"]))), b["bg_lum"])
+            check(f"Chữ nổi trên ảnh: {label}", c >= R["min_text_bg_contrast"],
+                  f"{c:.1f}:1 so với ảnh phía sau (≥ {R['min_text_bg_contrast']}; vùng tối sau chữ {b.get('shade', 0):.0%})")
     clash = [f"{p['kind']}×{q['kind']}" for i, p in enumerate(boxes) for q in boxes[i + 1:]
              if inter(p["box"], q["box"]) and {p["kind"], q["kind"]} != {"title", "title_accent"}]
     check("Không có chữ chồng nhau", not clash, ", ".join(clash) or "các khối tách biệt")
+    punct = set(" 　、。，．,.!?！？…・「」『』（）()―ー-")
+    headline_style = lay.get("style") == "headline"
+    if headline_style:
+        hl = [b for b in texts if b["kind"] == "headline"]
+        labels = [b for b in texts if b["kind"] == "label"]
+        check("Headline 1–2 dòng", 1 <= len(hl) <= R["headline_max_lines"], f"{len(hl)} dòng")
+        for b in hl:
+            n = sum(ch not in punct for ch in b["text"])
+            check(f"Dòng {b.get('line', '?')} ngắn", n <= R["headline_line_max_chars"], f"{n} ký tự (≤ {R['headline_line_max_chars']})")
+        total = sum(sum(ch not in punct for ch in b["text"]) for b in hl)
+        check("Ít chữ (một thông điệp)", total <= R["headline_max_chars"], f"headline {total} ký tự (≤ {R['headline_max_chars']})")
+        punch = [b for b in hl if b.get("punch")]
+        for b in punch:
+            h = b["box"][3] - b["box"][1]
+            check("Dòng chốt là chữ lớn nhất, đọc được ở 168 px", h >= R["min_headline_height_ratio"]
+                  and all(h >= (o["box"][3] - o["box"][1]) - 1e-6 for o in texts), f"cao {h:.0%} khung")
+        for b in labels:
+            n = sum(ch not in punct for ch in b["text"])
+            check("Nhãn chủ đề ngắn", n <= R["label_max_chars"], f"{n} ký tự (≤ {R['label_max_chars']})")
+        # facts: numbers in the headline must come from the video, not from memory
+        spec_path = Path(lay.get("spec") or "")
+        spec = {}
+        if spec_path.is_file():
+            try:
+                spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            except ValueError:
+                spec = {}
+        facts = [f.get("text", "") if isinstance(f, dict) else str(f) for f in spec.get("facts") or []]
+        nums = re.findall(r"\d+(?:\.\d+)?", norm("".join(b["text"] for b in hl)))
+        missing = [n for n in nums if not any(n in norm(f) for f in facts)]
+        check("Con số trong headline có nguồn (facts)", not missing,
+              "mọi con số có trong facts" if not missing else "thiếu nguồn cho " + "、".join(missing))
+        if facts:
+            corpus, files = project_text(spec_path) if spec_path.is_file() else ("", [])
+            if not files:
+                check("Facts có trong phụ đề/kịch bản", False, "không tìm thấy input/ của dự án để đối chiếu")
+            else:
+                absent = [f for f in facts if norm(f) not in corpus]
+                check("Facts có trong phụ đề/kịch bản", not absent,
+                      f"đối chiếu {len(files)} file" if not absent else "không thấy: " + "、".join(absent))
     by = {k: [b for b in texts if b["kind"] == k] for k in ("hook", "title", "title_accent")}
-    check("Một dòng hook", len(by["hook"]) <= 1, f"{len(by['hook'])} dòng")
+    if not headline_style:
+        check("Một dòng hook", len(by["hook"]) <= 1, f"{len(by['hook'])} dòng")
     for b in by["hook"]:
         check("Hook ngắn", len(b["text"]) <= R["hook_max_chars"], f"{len(b['text'])} ký tự (≤ {R['hook_max_chars']})")
         h = b["box"][3] - b["box"][1]
@@ -106,9 +200,9 @@ def main():
         check("Tiêu đề là chữ lớn nhất, đọc được ở 168 px", h >= R["min_title_height_ratio"], f"cao {h:.0%} khung")
     for b in by["title_accent"]:
         check("Phần nhấn ngắn", len(b["text"]) <= R["title_accent_max_chars"], f"{len(b['text'])} ký tự")
-    punct = set(" 　、。，．,.!?！？…・「」『』（）()―ー-")
-    readable = sum(sum(ch not in punct for ch in b["text"]) for k in by for b in by[k])
-    check("Ít chữ (một thông điệp)", readable <= R["readable_max_chars"], f"{readable} ký tự cần đọc (≤ {R['readable_max_chars']})")
+    if not headline_style:
+        readable = sum(sum(ch not in punct for ch in b["text"]) for k in by for b in by[k])
+        check("Ít chữ (một thông điệp)", readable <= R["readable_max_chars"], f"{readable} ký tự cần đọc (≤ {R['readable_max_chars']})")
 
     # ---- picture: one large subject that stands out
     subs = lay.get("subjects", [])
@@ -136,7 +230,8 @@ def main():
         rest = ~mask_s & ~mask_t
         l_bg = float(L[rest].mean()) if rest.any() else 0.0
         c = (l_sub + 0.05) / (l_bg + 0.05)
-        check("Chủ thể nổi bật so với nền", c >= R["min_subject_contrast"], f"sáng gấp {c:.1f} lần nền (≥ {R['min_subject_contrast']})")
+        need = R["min_subject_contrast_headline"] if headline_style else R["min_subject_contrast"]
+        check("Chủ thể nổi bật so với nền", c >= need, f"sáng gấp {c:.1f} lần nền (≥ {need})")
     else:
         check("Chủ thể", False, "layout.json không có subjects")
     mean_l, hi_l = float(L.mean()), float(np.percentile(L, 98))

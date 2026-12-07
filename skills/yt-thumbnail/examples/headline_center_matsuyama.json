@@ -1,0 +1,8 @@
+{
+ "layout": "center",
+ "image": "src/matsuyama_painting.jpg",
+ "subject": [0.1, 0.0, 0.9, 0.55],
+ "mood": "neutral",
+ "headline": "敵兵が温泉に!?",
+ "label": "日露戦争・松山 1905"
+}
