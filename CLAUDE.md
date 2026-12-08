@@ -96,6 +96,11 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.
+- Self-update (0.4, `src/main/updater.ts`, `docs/UPDATES.md`): electron-updater, generic provider (the repo is private,
+  so no GitHub Releases). CI bakes `vars.VIDCC_UPDATE_URL` into `app-update.yml` and, on a `v*` tag matching
+  `package.json`, uploads installer + blockmap then `latest.yml` (S3-compatible). Downloads by itself; installs only on a
+  quit (`autoInstallOnAppQuit`) or "Khởi động lại để cập nhật" (`requestQuit(win, true)`: same confirm and stop as a quit),
+  never mid-run. `VIDCC_UPDATE_URL` at run time overrides the feed (testing).
 - User messages are `{"type":"user","message":{"role":"user","content":…},"parent_tool_use_id":null,"session_id":…}`;
   interrupt is a `control_request` with `subtype: "interrupt"`.
 - Project files reach the renderer through the `vidcc://p/<projectId>/<path>` protocol (Range-capable).

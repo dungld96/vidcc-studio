@@ -28,6 +28,7 @@ import { estimate, getLimits } from './usage'
 import { getSettings, saveSettings } from './settings'
 import { initAppLog } from './applog'
 import { makeBundle } from './bundle'
+import { checkForUpdate, initUpdater, installAndRestart, updateReady, updateState } from './updater'
 
 initAppLog()
 
@@ -574,6 +575,9 @@ function registerIpc() {
     return 'shown'
   })
   h('shell:showItem', (id: string, rel: string) => shell.showItemInFolder(safeJoin(projectDir(id), rel)))
+  h('update:state', () => updateState())
+  h('update:check', () => checkForUpdate())
+  h('update:install', () => requestQuit(BrowserWindow.getAllWindows()[0], true))
   h('shell:openExternal', (url: string) => { if (/^https?:\/\//.test(url)) shell.openExternal(url) })
 }
 
@@ -589,6 +593,7 @@ app.whenReady().then(() => {
   agent.onTurnEnd(auto.onTurnEnd)
   queue.init()
   void recoverAfterRestart()
+  initUpdater()
 })
 
 // ------------------------------------------------------------------ after a crash or a quit (0.2)
@@ -633,14 +638,17 @@ function busyList(): string[] {
   ]
 }
 
-function requestQuit(win?: BrowserWindow): void {
+/** Quit (or, with `update`, restart into the downloaded update): the same stop of everything,
+ * confirmed by the human while something runs. A normal quit also installs a downloaded update. */
+function requestQuit(win?: BrowserWindow, update = false): void {
   if (shutdown.started) return
+  if (update && !updateReady()) return
   const busy = busyList()
   if (busy.length) {
     const opts = {
-      type: 'warning' as const, buttons: ['Thoát và dừng các việc này', 'Quay lại'], defaultId: 1, cancelId: 1, noLink: true,
+      type: 'warning' as const, buttons: [update ? 'Dừng các việc này và cập nhật' : 'Thoát và dừng các việc này', 'Quay lại'], defaultId: 1, cancelId: 1, noLink: true,
       title: 'VidCC Studio', message: 'Đang có việc chạy',
-      detail: `${busy.join('\n')}\n\nThoát sẽ dừng các việc này. Mở lại app: phần đã xong được giữ, agent tự làm tiếp lượt đang dở (render tiếp từ đoạn chưa xong).`
+      detail: `${busy.join('\n')}\n\n${update ? 'Cập nhật' : 'Thoát'} sẽ dừng các việc này. Mở lại app: phần đã xong được giữ, agent tự làm tiếp lượt đang dở (render tiếp từ đoạn chưa xong).`
     }
     const choice = win && !win.isDestroyed() ? dialog.showMessageBoxSync(win, opts) : dialog.showMessageBoxSync(opts)
     if (choice !== 0) return
@@ -649,7 +657,9 @@ function requestQuit(win?: BrowserWindow): void {
   Promise.all([agent.stopAll(), cancelAllJobs()]).catch(() => undefined).finally(() => {
     unwatchAll()
     shutdown.done = true
-    app.quit()
+    // the installer closes this app and starts the new version; if it cannot start, quit anyway
+    // (the update is retried on the next quit)
+    if (!update || !installAndRestart()) app.quit()
   })
 }
 

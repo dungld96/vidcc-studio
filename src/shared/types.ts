@@ -430,6 +430,19 @@ export interface QueueBatchInput {
   deliverToSourceFolder: boolean
 }
 
+/** Self-update (0.4, `src/main/updater.ts`). `off`: this build cannot update itself (`reason`);
+ * `ready`: `version` is downloaded and installs on quit or on "Khởi động lại để cập nhật". */
+export interface UpdateState {
+  status: 'off' | 'idle' | 'checking' | 'latest' | 'downloading' | 'ready' | 'error'
+  current: string
+  version?: string
+  /** 0..1 while downloading */
+  progress?: number
+  error?: string
+  reason?: string
+  checkedAt?: number
+}
+
 export type PushEvent =
   | { kind: 'feed'; projectId: string; event: FeedEvent }
   | { kind: 'agent-status'; projectId: string; status: AgentStatus }
@@ -438,3 +451,4 @@ export type PushEvent =
   | { kind: 'projects-changed' }
   | { kind: 'queue'; queue: QueueState }
   | { kind: 'limits'; limits: PlanLimits }
+  | { kind: 'update'; update: UpdateState }

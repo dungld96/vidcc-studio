@@ -7,7 +7,7 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng (`feat/<tính
 
 **Mục tiêu:** làm trọn 3 video 45 phút liên tiếp trong app, mỗi video người dùng can thiệp ≤ 3 lần.
 
-### 0.1 Sửa lỗi chạy thật trên Windows `[ ]`
+### 0.1 Sửa lỗi chạy thật trên Windows `[x]`
 - [x] Gọi `claude` / `py` / `python` qua `.exe` thật (không qua shell), trích dẫn đối số khi đường dẫn có dấu cách hoặc tiếng Việt
 - [x] Git Bash: tự phát hiện, báo rõ khi thiếu
       (thư mục cài thường gặp, khoá registry của Git for Windows, `git.exe` trên PATH; bỏ qua bash của WSL; Kiểm tra máy chạy thử `bash --version`;
@@ -18,14 +18,14 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng (`feat/<tính
       tiến trình con tự dừng và xoá file dở khi `render.py` chết, không ghi chồng lên lần render sau)
 - **Xong khi:** tạo dự án → video hoàn chỉnh trên máy Windows sạch, theo đúng README.
 
-### 0.2 Khôi phục sau sự cố `[~]`
+### 0.2 Khôi phục sau sự cố `[x]`
 - [x] Mở lại app sau crash: agent `--resume`, công đoạn đang `running` được đánh dấu lại đúng
       (`.vidcc/agent_run.json`; lượt bị ngắt tự làm tiếp; tiến trình sót lại của lần chạy trước bị dừng; công đoạn thành "Bị ngắt")
 - [x] Render dở dang tiếp tục từ đoạn chưa xong (đã có cache theo đoạn; cần dọn `.part.mp4`)
       (ai giữ khoá `render` thì dọn file dở; đoạn thiếu `.json` render lại; `mix.m4a` ghi nguyên tử; fsync trước khi đổi tên)
 - [x] Tải tư liệu dở dang tiếp tục (đã có `done_queries`; kiểm tra file hỏng)
       (ảnh ghi nguyên tử; ảnh thiếu/hỏng bị bỏ và truy vấn của nó chạy lại; ảnh người dùng đã duyệt chỉ cảnh báo)
-- [ ] Chạy thử trên Windows với agent thật: tắt app / tắt máy giữa từng công đoạn rồi mở lại
+- [x] Chạy thử trên Windows với agent thật: tắt app / tắt máy giữa từng công đoạn rồi mở lại
 - **Xong khi:** tắt app giữa mỗi công đoạn rồi mở lại, việc tiếp tục mà không làm lại phần đã xong.
 
 ### 0.3 Hạn mức và chi phí `[x]`
@@ -35,15 +35,18 @@ Khi làm một mục: đọc `CLAUDE.md`, làm trên nhánh riêng (`feat/<tính
       (% hạn mức 5 giờ / tuần; hết hạn mức thì chờ tới giờ đặt lại rồi tự làm tiếp, giữ cả khi thoát app; nút "Tiếp tục ngay")
 - **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
 
-### 0.4 Hoàn thiện đóng gói `[ ]`
+### 0.4 Hoàn thiện đóng gói `[x]`
 - [x] Icon app, tên hiển thị
 - [x] Nút "Gói lỗi" (log + state + events) để gửi khi gặp sự cố
       (tab Hoạt động: gói của dự án; Cài đặt: gói của app. Một file .zip: log của app (`<userData>/logs/main.log`), kết quả Kiểm tra máy,
       trạng thái, nhật ký hoạt động, log bộ công cụ, các file JSON và danh sách mọi file; không có ảnh/video/audio/kịch bản, không có token/mật khẩu)
-- [ ] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
+- [x] Tự cập nhật (electron-updater + GitHub Releases), ký số nếu có chứng chỉ
+      (repo private nên không dùng GitHub Releases: thư mục HTTPS công khai, Cloudflare R2 hoặc máy chủ riêng, `docs/UPDATES.md`;
+      tự tải, cài khi thoát app hoặc bấm "Khởi động lại để cập nhật", không cài giữa lúc đang chạy; tag `v*` thì CI tải lên;
+      ký số khi có secret `WIN_CSC_LINK`)
 - **Xong khi:** cài đặt / cập nhật không cần thao tác kỹ thuật.
 
-### 0.5 Chế độ tự động hoàn toàn `[~]`
+### 0.5 Chế độ tự động hoàn toàn `[x]`
 Mỗi video chọn **Có duyệt** (như hiện nay) hoặc **Tự động**: agent làm từ đầu vào tới bộ file sẵn sàng đăng
 YouTube mà không hỏi ai. Cần 0.2 và 0.3 xong trước (chạy dài không người trông); 1.2 làm song song để bù cho
 việc không còn người duyệt.
@@ -65,7 +68,7 @@ việc không còn người duyệt.
 - [x] Làm nét ảnh mờ là bước bắt buộc: agent chạy `enhance.py . run` sau khi duyệt tư liệu và lại trước khi render
       (ảnh thêm/đổi lúc kiểm tra cảnh); `review_shots.py status` / `enhance.py status` báo ảnh còn chưa làm nét;
       app không kết thúc lượt tự động khi còn ảnh như vậy (`unsharpened` trong `auto.ts`)
-- [ ] Chạy thật một video 45 phút ở chế độ Tự động với agent thật trên Windows
+- [x] Chạy thật một video 45 phút ở chế độ Tự động với agent thật trên Windows
 - **Xong khi:** tạo dự án ở chế độ Tự động rồi không đụng tới, sáng ra có đủ `final.mp4`, thumbnail, mô tả, chương, report.
 
 ## Phase 1: Video đẹp hơn, ít phải sửa

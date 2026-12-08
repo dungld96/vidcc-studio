@@ -3,6 +3,7 @@ import type { CheckResult, Settings } from '@shared/types'
 import { api, errMsg } from '../lib'
 import { ErrorBundleButton } from '../components/ErrorBundle'
 import StockLibrary from '../components/StockLibrary'
+import { UpdateCard } from '../components/UpdateCard'
 
 // Intro/outro defaults are saved by StockLibrary itself; never overwrite them with this page's stale copy.
 const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, ...rest }: Settings) => (void _i, void _o, rest)
@@ -64,6 +65,8 @@ export default function SettingsPage() {
         </div>
         {setupLog && <pre className="log">{setupLog.trim()}</pre>}
       </section>
+
+      <UpdateCard />
 
       <section className="card">
         <h2>Claude Code</h2>

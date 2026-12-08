@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt
+  AudioConfig, CheckResult, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -31,6 +31,12 @@ const api = {
     clearFinished: () => inv<void>('queue:clearFinished'),
     start: () => inv<void>('queue:start'),
     pause: () => inv<void>('queue:pause')
+  },
+  update: {
+    state: () => inv<UpdateState>('update:state'),
+    check: () => inv<UpdateState>('update:check'),
+    /** quit (after the human confirms, if something runs), install the downloaded update, start again */
+    install: () => inv<void>('update:install')
   },
   usage: () => inv<{ limits: PlanLimits | null; estimate: UsageEstimate | null }>('usage:overview'),
   projects: {
