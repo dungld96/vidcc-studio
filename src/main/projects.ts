@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import {
   copyFileSync, existsSync, FSWatcher, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync
 } from 'node:fs'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS, orphanTarget } from '@shared/types'
 import type {
   Approval, Asset, AudioConfig, PlanSaveResult, QaFile, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
@@ -123,32 +123,58 @@ export function safeJoin(dir: string, rel: string): string {
   return full
 }
 
-function slug(name: string): string {
+export function slug(name: string, fallback = 'project'): string {
   const s = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w぀-鿿-]+/g, '_').replace(/^_+|_+$/g, '')
-  return (s || 'project').slice(0, 60)
+  return (s || fallback).slice(0, 60)
 }
 
-export function createProjectDir(name: string): { id: string; dir: string } {
-  const root = getSettings().projectsRoot
-  mkdirSync(root, { recursive: true })
-  let dir = join(root, slug(name))
-  for (let i = 2; existsSync(dir); i++) dir = join(root, `${slug(name)}_${i}`)
+/** A new folder named after `name` inside `parent` (name_2, name_3… when taken). */
+export function freeDir(parent: string, name: string, fallback = 'project'): string {
+  let dir = join(parent, slug(name, fallback))
+  for (let i = 2; existsSync(dir); i++) dir = join(parent, `${slug(name, fallback)}_${i}`)
+  return dir
+}
+
+/** A project folder inside its channel's folder (3.5). */
+export function createProjectDir(name: string, channelDir: string): { id: string; dir: string } {
+  mkdirSync(channelDir, { recursive: true })
+  const dir = freeDir(channelDir, name)
   for (const sub of ['input', 'work', 'output', '.vidcc']) mkdirSync(join(dir, sub), { recursive: true })
   const id = randomUUID()
   projectDirs.set(id, dir)
   return { id, dir }
 }
 
-export function listProjects(): ProjectSummary[] {
+/** A project folder moved (3.5: into a channel): where it is now. */
+export function setProjectDir(id: string, dir: string): void {
+  projectDirs.set(id, dir)
+}
+
+export const isChannelDir = (dir: string): boolean => existsSync(join(dir, 'channel.json'))
+
+/** Projects live in <projectsRoot>/<channel>/<project> (3.5). One left directly in the root (from before
+ * channels, or a move that failed) is listed too, with no channel. */
+export function listProjects(opts: { assistants?: boolean } = {}): ProjectSummary[] {
   const root = getSettings().projectsRoot
   if (!existsSync(root)) return []
   const out: ProjectSummary[] = []
+  const take = (dir: string, channelId: string | null) => {
+    const meta = readMeta(dir)
+    if (!meta) return
+    projectDirs.set(meta.id, dir)
+    // the channel assistant's workspace (3.5 step 5) is run like a project but is not one
+    if (meta.kind === 'channel-assistant' && !opts.assistants) return
+    out.push(summary(meta, dir, channelId))
+  }
   for (const name of readdirSync(root)) {
     const dir = join(root, name)
-    const meta = readMeta(dir)
-    if (!meta) continue
-    projectDirs.set(meta.id, dir)
-    out.push(summary(meta, dir))
+    if (isChannelDir(dir)) {
+      const ch = readJson<{ id?: string } | null>(join(dir, 'channel.json'), null)
+      if (!ch?.id) continue
+      let names: string[] = []
+      try { names = readdirSync(dir) } catch { continue }
+      for (const n of names) take(join(dir, n), ch.id)
+    } else take(dir, null)
   }
   return out.sort((a, b) => b.createdAt - a.createdAt)
 }
@@ -160,11 +186,11 @@ export function isDelivered(dir: string, state?: ProjectState): boolean {
   return st.stages?.deliver?.status === 'done' && existsSync(join(dir, 'output', 'final.mp4'))
 }
 
-function summary(meta: ProjectMeta, dir: string): ProjectSummary {
+function summary(meta: ProjectMeta, dir: string, channelId: string | null): ProjectSummary {
   const state = readJson<ProjectState>(join(dir, '.vidcc', 'state.json'), { stages: {} })
   const approvals = readJson<Approval[]>(join(dir, '.vidcc', 'approvals.json'), [])
   return {
-    ...meta, dir, state, agent: agentStatus(meta.id),
+    ...meta, dir, channelId, state, agent: agentStatus(meta.id),
     openApprovals: approvals.filter((a) => a.status === 'open').length,
     hasOutput: existsSync(join(dir, 'output', 'final.mp4')),
     delivered: isDelivered(dir, state),
@@ -180,13 +206,19 @@ function listFiles(d: string) {
   }).filter(Boolean) as { name: string; size: number; mtime: number }[]
 }
 
+/** The channel whose folder holds a project folder, or null. */
+export function channelIdOfDir(dir: string): string | null {
+  const parent = dirname(dir)
+  return isChannelDir(parent) ? readJson<{ id?: string }>(join(parent, 'channel.json'), {}).id ?? null : null
+}
+
 export function snapshot(id: string): ProjectSnapshot {
   const dir = projectDir(id)
   const meta = readMeta(dir)!
   const man = readJson<{ assets: Asset[] }>(join(dir, 'work', 'assets', 'manifest.json'), { assets: [] })
   const segments = readSegments(id, dir)
   return {
-    summary: summary(meta, dir),
+    summary: summary(meta, dir, channelIdOfDir(dir)),
     assets: man.assets,
     plan: readJson<Plan | null>(join(dir, 'work', 'plan.json'), null),
     approvals: readJson<Approval[]>(join(dir, '.vidcc', 'approvals.json'), []),
@@ -373,6 +405,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
   if (r === 'work/qa.json') return 'qa'
+  if (r.startsWith('draft/') || r === 'research.md' || r === 'human.json') return 'draft'   // the channel assistant's draft
   if (r === 'work/render.json') return 'render-config'
   if (r.startsWith('work/segments')) return 'segments'
   if (r.startsWith('work/audio')) return 'audio'
@@ -411,6 +444,11 @@ export function watchProject(id: string): void {
 }
 
 onChecked((projectId) => push({ kind: 'project-changed', projectId, what: ['segments'] }))
+
+export function unwatchProject(id: string): void {
+  watchers.get(id)?.close()
+  watchers.delete(id)
+}
 
 export function unwatchAll(): void {
   for (const w of watchers.values()) w.close()

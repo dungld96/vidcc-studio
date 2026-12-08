@@ -5,10 +5,10 @@ import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentStatus, FeedEvent, LimitWait } from '@shared/types'
+import type { AgentStatus, FeedEvent, LimitWait, ProjectMeta } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
-import { gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
+import { channelPlaybookFile, gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
@@ -94,7 +94,7 @@ function buildArgs(id: string, s: Session, resume: boolean): string[] {
   const st = getSettings()
   const args = [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-    '--append-system-prompt-file', playbookFile(),
+    '--append-system-prompt-file', readMeta(projectDir(id))?.kind === 'channel-assistant' ? channelPlaybookFile() : playbookFile(),
     '--add-dir', toolkitDir(),
     '--permission-mode', st.permissionMode || 'acceptEdits',
     '--settings', agentSettingsFile(),   // deny rules + guard hook: no access to credentials (H5)
@@ -224,6 +224,41 @@ function startFreshSession(id: string, s: Session, waiting: Pending[]): void {
   sendMessage(id, recoveryPrompt(id, waiting.map((m) => m.text)), { silent: true })
 }
 
+/** The channel assistant's first message (3.5 step 5): the idea, what the human already gave, how far to decide alone. */
+function assistantKickoff(dir: string, meta: ProjectMeta): string {
+  const draft = readJson<{ name?: string; language?: string }>(join(dir, 'draft', 'channel.json'), {}) ?? {}
+  const src = readJson<Record<string, unknown>>(join(dir, 'draft', 'sources.json'), {}) ?? {}
+  const parent = readJson<{ status?: string }>(join(dir, '..', 'channel.json'), {}) ?? {}
+  const given = [src.name ? `tên kênh "${draft.name}"` : '', src.language ? `ngôn ngữ ${draft.language}` : ''].filter(Boolean)
+  const ask = [!src.name ? 'tên kênh' : '', !src.language ? 'ngôn ngữ' : ''].filter(Boolean)
+  return [
+    parent.status === 'draft'
+      ? 'Người dùng đang tạo một kênh mới trong VidCC Studio và nhờ bạn làm trợ lý tạo kênh.'
+      : `Người dùng nhờ bạn chỉnh cấu hình kênh "${draft.name}" (kênh đang dùng; bản nháp bắt đầu từ cấu hình hiện tại).`,
+    `Thư mục làm việc (cwd): ${posix(dir)}.`,
+    '',
+    'Ý tưởng / yêu cầu của người dùng:',
+    meta.brief || '(không có mô tả thêm)',
+    '',
+    given.length ? `Người dùng đã cho: ${given.join(', ')}.` : 'Người dùng chưa cho tên kênh và ngôn ngữ.',
+    meta.assistant?.autoDecide
+      ? `Chế độ TỰ QUYẾT: không hỏi gì${ask.length ? ` ngoài ${ask.join(' và ')}` : ''}; tự quyết mọi mục còn lại và ghi nguồn assumption kèm lý do.`
+      : 'Chế độ HỎI TỪNG CÂU: hỏi những gì chỉ người dùng biết, mỗi lần một câu, có phương án và khuyến nghị (state.py approval).',
+    '',
+    'Làm theo playbook trợ lý kênh. Bắt đầu đi.'
+  ].join('\n')
+}
+
+/** The project's channel (3.5) and, if the channel has them, its standing instructions (channel/notes.md). */
+function channelLines(dir: string): string[] {
+  const ch = readMeta(dir)?.channel
+  if (!ch) return []
+  return [
+    `Kênh: "${ch.name}", ngôn ngữ ${ch.language} (project.json "channel").`,
+    ...(existsSync(join(dir, 'channel', 'notes.md')) ? ['Kênh có ghi chú cho bạn trong channel/notes.md: đọc trước khi bắt đầu và làm theo trong mọi công đoạn.'] : [])
+  ]
+}
+
 export function recoveryPrompt(id: string, waiting: string[]): string {
   const dir = projectDir(id)
   const meta = readMeta(dir)!
@@ -234,6 +269,7 @@ export function recoveryPrompt(id: string, waiting: string[]): string {
   return [
     `Phiên làm việc trước của dự án "${meta.name}" không mở lại được, nên đây là một phiên mới. Dự án vẫn còn nguyên trên đĩa.`,
     `Thư mục dự án (cwd): ${posix(dir)}.`,
+    ...channelLines(dir),
     'Trước khi làm gì: đọc .vidcc/state.json, .vidcc/approvals.json và các file trong work/ để biết đã làm tới đâu. Không làm lại những gì đã xong; giữ nguyên các lựa chọn của người dùng (cảnh đã khoá, tư liệu đã duyệt/loại, work/audio.json, intro/outro).',
     '',
     'Yêu cầu ban đầu:',
@@ -376,14 +412,27 @@ async function stopOrphan(r: RunFile): Promise<boolean> {
   return true
 }
 
+/** At app start, before anything moves a project folder (3.5): stop the Claude Code processes a crash left
+ * running. Returns the projects that had one, for resumeInterrupted to say so. */
+export async function stopOrphans(ids: string[]): Promise<Set<string>> {
+  const stopped = new Set<string>()
+  for (const id of ids) {
+    let r: RunFile | null
+    try { r = readJson<RunFile | null>(runFile(id), null) } catch { continue }
+    if (!r || sessions.get(id)?.proc) continue
+    if (await stopOrphan(r).catch(() => false)) stopped.add(id)
+  }
+  return stopped
+}
+
 /** At app start: stop what a crash left running and continue every turn that was cut short. */
-export async function resumeInterrupted(ids: string[]): Promise<string[]> {
+export async function resumeInterrupted(ids: string[], stoppedBefore = new Set<string>()): Promise<string[]> {
   const resumed: string[] = []
   for (const id of ids) {
     let r: RunFile | null
     try { r = readJson<RunFile | null>(runFile(id), null) } catch { continue }
     if (!r || sessions.get(id)?.proc) continue
-    const orphan = await stopOrphan(r).catch(() => false)
+    const orphan = stoppedBefore.has(id) || await stopOrphan(r).catch(() => false)
     const queued = (r.queued ?? []).filter((t) => typeof t === 'string' && t.trim())
     const limit = r.limit?.until ? r.limit : null
     if (!r.inTurn && !queued.length && !limit) continue
@@ -539,9 +588,11 @@ function recentNotes(id: string, max = 10): string[] {
 export function kickoffPrompt(id: string): string {
   const dir = projectDir(id)
   const meta = readMeta(dir)!
+  if (meta.kind === 'channel-assistant') return assistantKickoff(dir, meta)
   return [
     `Dự án mới: "${meta.name}".`,
     `Thư mục dự án (cwd): ${posix(dir)}. Đầu vào đã nằm trong input/.`,
+    ...channelLines(dir),
     '',
     'Yêu cầu của tôi:',
     meta.brief || '(không có mô tả thêm — hãy làm video tài liệu khớp với kịch bản và audio)',

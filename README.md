@@ -8,14 +8,15 @@
 
 | Khu vực | Làm gì |
 |---|---|
-| **Dự án** | Danh sách dự án, tiến độ 8 công đoạn, việc đang chờ bạn |
+| **Kênh** | Chọn kênh ở thanh trên cùng; mỗi kênh có tên, ngôn ngữ, mặc định cho dự án mới (mô tả yêu cầu, ghi chú cho agent, cách làm, phụ đề / hạt phim / chuyển cảnh, nhạc nền), hồ sơ thumbnail, thư viện intro/outro, tài khoản Google và thư mục Drive giao bài riêng, và các dự án của nó (**⚙ Kênh** để sửa) |
+| **Dự án** | Dự án của kênh đang chọn, tiến độ 8 công đoạn, việc đang chờ bạn; dự án chưa thuộc kênh nào thì chuyển vào một kênh |
 | **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent; agent đã dùng bao nhiêu lượt, token, thời gian |
 | **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
 | **Tư liệu** | Lưới ảnh/clip: lọc theo chủ đề/trạng thái, loại/giữ hàng loạt, xem nguồn & giấy phép |
 | **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi**; kết quả agent tự kiểm tra từng cảnh (đạt / đã thay / gắn cờ kèm lý do), lọc cảnh bị gắn cờ |
 | **Âm thanh** | Nhạc nền tự soạn theo tâm trạng (trầm buồn / căng thẳng / hy vọng / êm dịu) hoặc bài nhạc của bạn, chỉnh độ to, nghe thử, ghép lại |
 | **Xem trước** | Phát bản hoàn chỉnh, nhảy theo chương, xem từng đoạn đã render |
-| **Intro/Outro** | Thư viện intro/outro của kênh (Cài đặt), mỗi dự án tự chọn hoặc không dùng; cảnh báo khi chưa chọn |
+| **Intro/Outro** | Thư viện intro/outro của từng kênh (**⚙ Kênh**), mỗi dự án tự chọn hoặc không dùng; cảnh báo khi chưa chọn |
 | **Bàn giao** | File đầu ra, ghép lại, tải lên Google Drive, copy mô tả YouTube |
 
 ## Cài đặt trên Windows
@@ -43,6 +44,7 @@ npm run dist:win   # tạo bộ cài trong release/<version>/ (không tự cập
 
 ## Cách dùng
 
+0. Lần đầu: **+ Kênh mới** (ô Kênh trên thanh trên cùng). **Tạo với trợ lý**: mô tả ý tưởng kênh vài câu; trợ lý (Claude Code của bạn, playbook `playbook/CHANNEL.md`) hỏi những gì chỉ bạn biết (từng câu, có phương án và khuyến nghị, ở mục câu hỏi), tự tìm hiểu phần còn lại và điền đủ cấu hình kênh vào một bản nháp; bật **Để trợ lý tự quyết** thì nó không hỏi gì ngoài tên và ngôn ngữ. **Tự điền**: bản nháp bắt đầu từ mẫu theo ngôn ngữ. Trên trang kênh, màn hình duyệt cho xem từng mục theo nhóm kèm nguồn (bạn trả lời / trợ lý tìm hiểu / trợ lý giả định, tô vàng / bạn sửa), sửa tay hoặc "Giữ nguyên" từng mục, xem thumbnail mẫu, nhận hoặc bỏ đề xuất của trợ lý cho mục bạn đã sửa; **Kích hoạt kênh** chỉ bật khi bản nháp đủ (`toolkit/channel.py check`). Kênh đang dùng: **Nhờ trợ lý chỉnh kênh** làm trên một bản nháp, áp dụng khi bạn duyệt; mỗi lần lưu, bản cũ của kênh được giữ trong `<kênh>/versions/`. Dự án tạo sau đó thuộc kênh đang chọn. Bản cài từ trước khi có kênh tự chuyển mọi dự án và thư viện intro/outro vào một kênh ở lần mở đầu tiên.
 1. **+ Dự án mới** → đặt tên → chọn **thư mục trên máy** hoặc dán **link thư mục Google Drive** (giống thư mục "Kịch bản" có `.txt`, `_full.mp3`, `_full.srt`).
 2. Viết **mô tả yêu cầu**, ví dụ: *"Đọc kịch bản, tìm ảnh/clip tư liệu phù hợp, đoạn nào thiếu thì tạo thêm, dựng video khớp kịch bản, ghép audio để đăng YouTube. Tham khảo kênh …"*.
 3. **Tạo & bắt đầu**: app nhập dữ liệu và khởi động agent. Theo dõi ở tab **Hoạt động**. Bạn có thể nhắn cho agent bất cứ lúc nào.
@@ -94,6 +96,7 @@ Electron app (src/)
 │   ├── agent.ts     claude -p --input-format stream-json --output-format stream-json (2 chiều, 1 tiến trình/dự án)
 │   ├── jobs.ts      chạy toolkit (render/plan/assemble) trực tiếp từ app, đọc tiến độ @@vidcc
 │   ├── projects.ts  đọc/ghi các file hợp đồng, theo dõi thay đổi (fs.watch)
+│   ├── channels.ts  kênh: channel.json, thư viện intro/outro, chuyển dự án cũ vào kênh
 │   ├── google.ts    OAuth loopback + PKCE, list/download/upload resumable
 │   └── updater.ts   tự cập nhật (electron-updater, thư mục HTTPS công khai: docs/UPDATES.md)
 ├── preload/         API an toàn cho giao diện (contextIsolation)
@@ -107,8 +110,17 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
 **Theo dõi và khôi phục dựa trên file**: mỗi công đoạn ghi kết quả ra file trong thư mục dự án; app đọc các file đó thay vì đoán từ nội dung chat.
 
 ```
+<thư mục dự án>/<kênh>/
+  channel.json                 tên kênh, ngôn ngữ, thư viện intro/outro, mặc định cho dự án mới (defaults), thư mục Drive giao bài
+  thumbnail/                   hồ sơ thumbnail của kênh (style.json, guide.md, fonts/, examples/)
+  clips/                       file intro/outro của kênh
+  assistant/                   trợ lý kênh: draft/ (bản nháp: channel.json, thumbnail/, sources.json, proposals.json, preview.json), human.json, research.md
+  versions/                    bản cũ của kênh trước mỗi lần lưu / áp dụng
+  <dự án>/                     (bên dưới)
+
 <dự án>/
-  project.json                 tên, yêu cầu, nguồn, intro/outro đã chọn, bản nhẹ bật/tắt
+  project.json                 tên, yêu cầu, nguồn, intro/outro đã chọn, bản nhẹ bật/tắt, bản sao thông tin kênh ("channel")
+  channel/                     bản chép của kênh: thumbnail/ (hồ sơ thumbnail), notes.md (ghi chú của kênh cho agent)
   input/                       kịch bản, audio, srt
   work/research/queries.json   kế hoạch tìm tư liệu (agent viết)
   work/assets/manifest.json    thư viện tư liệu + trạng thái duyệt + nguồn/giấy phép
@@ -145,19 +157,20 @@ python toolkit/state.py <dự án> stage render running --progress 0.4
 
 Làm nét ảnh dùng mô hình Real-ESRGAN `realesr-general-x4v3` (BSD-3, xem `toolkit/models/LICENSE-Real-ESRGAN.txt`) đã chuyển sang ONNX bằng `scripts/convert_realesrgan.py`; chạy bằng OpenCV nên không cần PyTorch hay GPU. Độ mờ được đo theo chi tiết thật trong ảnh (độ rộng mép) chứ không theo số pixel, nên bản scan to mà mờ cũng được xử lý. Chỉ làm nét, không tô màu, không dựng lại khuôn mặt.
 
-Font: app kèm sẵn Noto Serif JP Bold và Noto Sans JP Bold (giấy phép SIL OFL 1.1, `toolkit/fonts/`, được `npm install` chép từ gói npm ghim phiên bản), nên video giống nhau trên mọi máy. `VIDCC_FONT_SERIF` / `VIDCC_FONT_SANS` đặt font khác; font dùng để vẽ chữ nằm trong hash của từng đoạn, nên đổi font thì các đoạn render lại.
+Font: app kèm sẵn Noto Serif JP Bold và Noto Sans JP Bold cho tiếng Nhật, Be Vietnam Pro ExtraBold và Noto Serif Bold cho chữ Latin (tiếng Anh, tiếng Việt đủ dấu…) (giấy phép SIL OFL 1.1, `toolkit/fonts/`, được `npm install` chép từ gói npm ghim phiên bản), nên video và thumbnail giống nhau trên mọi máy. Font chữ trong video theo kênh: hai font trong hồ sơ thumbnail của kênh (⚙ Kênh → Thumbnail) dùng cho cả thumbnail và video (phụ đề: font chữ đậm; thẻ chương, chú thích tên: font có chân); dự án chưa thuộc kênh dùng cặp font Nhật. `VIDCC_FONT_SERIF` / `VIDCC_FONT_SANS` đặt font khác; font dùng để vẽ chữ nằm trong hash của từng đoạn, nên đổi font thì các đoạn render lại.
 
 ## Skill thumbnail (`skills/yt-thumbnail`)
 
-Thumbnail của kênh được làm bằng một **skill của Claude Code**, để mọi video cùng một phong cách và cùng các nguyên tắc thu hút người xem:
+Thumbnail được làm bằng một **skill của Claude Code** dùng chung cho mọi kênh; phần riêng của mỗi kênh là **hồ sơ thumbnail** của kênh (`<kênh>/thumbnail/`, sửa ở **⚙ Kênh → Thumbnail**), nên mọi video của một kênh cùng một phong cách:
 
 - **Một chủ thể nổi bật:** spec chỉ ra khung chủ thể; script zoom cho chủ thể chiếm phần lớn khung, giữ nó sáng và ấm, làm tối và nhuộm tông cảm xúc cho phần nền (bi kịch / chiến thắng / bí ẩn / sợ hãi / trung tính).
-- **Headline cụ thể là chữ lớn nhất:** 1–2 dòng (dòng chốt màu vàng), có một con số / một người / một hình ảnh của chính video; tên sự kiện chỉ là nhãn nhỏ trên dải đỏ. Nền giữ sáng, chỉ làm tối nhẹ ngay sau chữ (tự tối thêm nếu chữ chưa nổi). Con số trong headline phải ghi nguồn trong `facts` và có trong phụ đề/kịch bản (`check.py` đối chiếu, hiểu cả 六千 = 6,000 = 6000). Spec kiểu cũ (`hook` + `title` lớn) vẫn chạy, dùng làm phương án đối chứng khi A/B.
-- **Bố cục:** chữ trái, chữ phải, **đối lập** (hai ảnh ngăn bằng nhát cắt vàng, kể chuyện bằng hình), **giữa** (chỉ tiêu đề, hình ảnh chính là câu hook).
-- `style.json`: toàn bộ nhận diện 時代の断面. Đổi phong cách kênh = sửa file này.
+- **Headline cụ thể là chữ lớn nhất:** 1–2 dòng (dòng chốt màu vàng), có một con số / một người / một hình ảnh của chính video; tên sự kiện chỉ là nhãn nhỏ trên dải đỏ. Nền giữ sáng, chỉ làm tối nhẹ ngay sau chữ (tự tối thêm nếu chữ chưa nổi). Con số trong headline phải ghi nguồn trong `facts` và có trong phụ đề/kịch bản (`check.py` đối chiếu theo cách viết số của ngôn ngữ kênh: 六千 = 6,000 = 6000 trong tiếng Nhật, 6.000 = 6000 trong tiếng Việt). Spec kiểu cũ (`hook` + `title` lớn) vẫn chạy, dùng làm phương án đối chứng khi A/B.
+- **Bố cục:** chữ trái, chữ phải, **đối lập** (hai ảnh gặp nhau theo một đường chéo, kể chuyện bằng hình), **giữa** (chỉ tiêu đề, hình ảnh chính là câu hook). Dùng chung cho mọi kênh; hồ sơ chọn bố cục nào được dùng.
+- **Hồ sơ thumbnail của kênh** (`<kênh>/thumbnail/`, bắt đầu từ mẫu `profiles/ja` hoặc `profiles/en` theo ngôn ngữ kênh): `style.json` (tên kênh in trên ảnh, màu, font, cỡ chữ, tông, bố cục được dùng, cách đếm chữ: theo ký tự cho tiếng Nhật/Trung, theo từ cho tiếng Anh/Việt, kèm giới hạn), `guide.md` (cách kênh viết headline: ví dụ, câu sáo cần tránh), `fonts/` (font riêng tải lên), `examples/`. Mỗi dự án có bản chép riêng (`<dự án>/channel/thumbnail/`); sửa hồ sơ chỉ áp dụng cho dự án mới, dự án cũ đổi theo khi bấm "Cập nhật theo kênh". Nút **Xem trước** dựng thử hai thumbnail mẫu theo hồ sơ và chạy `check.py`.
 - `scripts/prompt.py`: viết prompt + ảnh tham chiếu để tạo lại *hình* thumbnail bằng AI tạo ảnh khác (nút "Tạo lại bằng AI khác…" ở tab Bàn giao). Đính kèm ảnh gốc và một bản phác bố cục (không còn đính kèm thumbnail hiện tại, vì nó kéo hình mới về kiểu cũ); yêu cầu nhân vật lớn, sáng, vùng đặt chữ đơn giản nhưng không tối. Ảnh mang về có spec riêng (`work/<spec>_ai_N.json`), được `make.py` chèn chữ, tên kênh đúng phong cách rồi qua `check.py`. Nếu bật **API tạo ảnh** trong Cài đặt (Base URL, API key, model của một API chuẩn OpenAI), hộp thoại có thêm nút "Tạo ảnh ngay": app tự gửi prompt không chữ + ảnh tham chiếu (`/images/edits`, lùi về `/images/generations` nếu server không nhận ảnh) và đưa ảnh về như ảnh tự tải lên; key được mã hoá, agent không thấy. Cách copy prompt sang AI khác vẫn dùng như cũ. Thumbnail của Claude vẫn là mặc định. AI vẽ không phải lúc nào cũng đặt nhân vật đúng chỗ của bản phác: nút "Nhờ agent khoanh nhân vật" để agent ghi `ai_subject` (vị trí thật của nhân vật) và kiểm tra lại, nhờ đó `check.py` biết chữ có che nhân vật không.
-- `scripts/check.py`: chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) + quy tắc kênh: chủ thể đủ lớn và sáng hơn nền, chữ không che chủ thể, không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, số chữ. Xuất ảnh xem trước ở các cỡ YouTube và bản "nheo mắt".
-- `SKILL.md`: quy trình chọn ảnh/khung chủ thể/bố cục/tông, viết headline + nhãn + facts, 2–3 phương án cho *Test & Compare* (khác nhau ở chữ headline), quy định nội dung của YouTube. Ví dụ trong `examples/` (`headline_*` là kiểu hiện tại, làm lại được từ `examples/src/`).
+- `scripts/check.py`: chuẩn YouTube (1280×720, 16:9, ≤ 2 MB) + quy tắc kênh: chủ thể đủ lớn và sáng hơn nền, chữ không che chủ thể, không đè góc thời lượng, lề an toàn, chữ đủ to trên điện thoại, tương phản, số chữ (theo đơn vị của hồ sơ), font có đủ mọi ký tự (không ô vuông, không mất dấu). Xuất ảnh xem trước ở các cỡ YouTube và bản "nheo mắt".
+- `SKILL.md`: quy trình chọn ảnh/khung chủ thể/bố cục/tông, viết headline + nhãn + facts, 2–3 phương án cho *Test & Compare* (khác nhau ở chữ headline), quy định nội dung của YouTube. Phần riêng theo kênh nằm trong `guide.md` của hồ sơ. Ví dụ trong `profiles/ja/examples/` (`headline_*` là kiểu hiện tại, làm lại được từ `examples/src/`).
+- `tests/golden.py`: dựng lại mọi spec trong `tests/specs/` (mọi bố cục, kiểu cũ và mới, ảnh AI, tiếng Nhật/Anh/Việt) và so từng pixel, bố cục và kết quả `check.py` với `tests/golden.json`. Chạy bằng venv của app sau mỗi lần sửa `make.py` / `check.py` / mẫu hồ sơ (`--update` khi thay đổi là có chủ ý).
 
 Trong app, skill được chép vào `.claude/skills/` của mỗi dự án nên agent tự dùng ở bước bàn giao. Muốn dùng với Claude Code bình thường: chép `skills/yt-thumbnail` vào `~/.claude/skills/`.
 

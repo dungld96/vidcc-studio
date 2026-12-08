@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, CheckResult, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
+  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -12,10 +12,11 @@ const api = {
   },
   checks: () => inv<CheckResult[]>('checks:run'),
   setupToolkit: () => inv<{ ok: boolean; log: string }>('toolkit:setup'),
+  /** the shared Google account, or with a channel id that channel's own (`own`) */
   google: {
-    status: () => inv<{ configured: boolean; connected: boolean }>('google:status'),
-    connect: () => inv<void>('google:connect'),
-    disconnect: () => inv<void>('google:disconnect')
+    status: (cid?: string | null) => inv<{ configured: boolean; connected: boolean; own: boolean }>('google:status', cid ?? null),
+    connect: (cid?: string | null) => inv<void>('google:connect', cid ?? null),
+    disconnect: (cid?: string | null) => inv<void>('google:disconnect', cid ?? null)
   },
   /** "Gói lỗi": zip for a project (or the app alone with null); the saved path, or null if cancelled. */
   errorBundle: (id: string | null) => inv<string | null>('bundle:make', id),
@@ -49,7 +50,11 @@ const api = {
     addInputs: (id: string, files: string[]) => inv<void>('project:addInputs', id, files),
     reimport: (id: string) => inv<void>('project:reimport', id),
     changeSource: (id: string, src: NewProjectInput['source'], clear: boolean) => inv<void>('project:changeSource', id, src, clear),
-    updateMeta: (id: string, p: Partial<ProjectMeta>) => inv<void>('project:updateMeta', id, p)
+    updateMeta: (id: string, p: Partial<ProjectMeta>) => inv<void>('project:updateMeta', id, p),
+    /** "Cập nhật theo kênh": take the channel's current name and language */
+    refreshChannel: (id: string) => inv<void>('project:refreshChannel', id),
+    /** a project outside any channel goes into one (its folder moves) */
+    moveToChannel: (id: string, cid: string) => inv<void>('project:moveToChannel', id, cid)
   },
   agent: {
     start: (id: string) => inv<void>('agent:start', id),
@@ -71,9 +76,43 @@ const api = {
   savePlan: (id: string, edits: ShotEdit[]) => inv<PlanSaveResult>('plan:save', id, edits),
   resolveOrphan: (id: string, oid: string, apply: boolean) => inv<void>('plan:resolveOrphan', id, oid, apply),
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),
+  channels: {
+    list: () => inv<ChannelSummary[]>('channels:list'),
+    /** profileFrom: start the thumbnail profile from that channel's instead of the language's template; assistant /
+     * manual: a draft channel filled by the channel assistant or by hand, activated after review (3.5 step 5) */
+    create: (i: { name: string; language: string; profileFrom?: string | null;
+      assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) =>
+      inv<ChannelConfig>('channels:create', i),
+    update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
+    setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId),
+    /** what new projects start with; driveUrl: the channel's delivery folder ('' = none) */
+    updateDefaults: (cid: string, p: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => inv<ChannelConfig>('channels:updateDefaults', cid, p),
+    defaultsFromProject: (projectId: string) => inv<Pick<ChannelDefaults, 'render' | 'audio'>>('channels:defaultsFromProject', projectId)
+  },
+  /** the channel assistant and its draft (3.5 step 5) */
+  assistant: {
+    start: (cid: string, o: { idea: string; autoDecide?: boolean; model?: string }) => inv<string>('assistant:start', cid, o),
+    manual: (cid: string) => inv<string>('assistant:manual', cid),
+    id: (cid: string) => inv<string | null>('assistant:id', cid),
+    draft: (cid: string) => inv<ChannelDraft | null>('assistant:draft', cid),
+    saveField: (cid: string, field: DraftField, value: unknown) => inv<void>('assistant:saveField', cid, field, value),
+    confirmField: (cid: string, field: DraftField) => inv<void>('assistant:confirmField', cid, field),
+    proposal: (cid: string, field: DraftField, accept: boolean) => inv<void>('assistant:proposal', cid, field, accept),
+    preview: (cid: string) => inv<void>('assistant:preview', cid),
+    apply: (cid: string) => inv<void>('assistant:apply', cid)
+  },
+  /** a channel's thumbnail profile (<channel>/thumbnail/) */
+  thumbProfile: {
+    get: (cid: string) => inv<ThumbProfile>('thumbProfile:get', cid),
+    save: (cid: string, style: ThumbStyle, guide: string) => inv<void>('thumbProfile:save', cid, style, guide),
+    reset: (cid: string) => inv<void>('thumbProfile:reset', cid),
+    preview: (cid: string) => inv<ThumbPreview>('thumbProfile:preview', cid),
+    addFont: (cid: string) => inv<string | null>('thumbProfile:addFont', cid)
+  },
+  /** the intro/outro library of a channel */
   stock: {
-    list: () => inv<StockClip[]>('stock:list'),
-    add: (kind: StockKind) => inv<StockClip | null>('stock:add', kind),
+    list: (cid: string) => inv<StockClip[]>('stock:list', cid),
+    add: (cid: string, kind: StockKind) => inv<StockClip | null>('stock:add', cid, kind),
     rename: (clipId: string, name: string) => inv<void>('stock:rename', clipId, name),
     remove: (clipId: string) => inv<void>('stock:remove', clipId)
   },

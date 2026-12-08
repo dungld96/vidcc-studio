@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import type { CheckResult, Settings } from '@shared/types'
 import { api, errMsg } from '../lib'
 import { ErrorBundleButton } from '../components/ErrorBundle'
-import StockLibrary from '../components/StockLibrary'
 import { UpdateCard } from '../components/UpdateCard'
 
-// Intro/outro defaults are saved by StockLibrary itself; never overwrite them with this page's stale copy.
-const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, ...rest }: Settings) => (void _i, void _o, rest)
+// The channel the app shows is saved by the channel switcher; never overwrite it with this page's stale copy
+// (nor the old intro/outro defaults the channel migration reads).
+const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, currentChannel: _c, ...rest }: Settings) => (void _i, void _o, void _c, rest)
 
 // Claude Code's model aliases (always the latest of each family); anything else goes under "Khác…".
 const MODELS: [string, string][] = [
@@ -104,17 +104,18 @@ export default function SettingsPage() {
       <section className="card">
         <h2>Python & dự án</h2>
         <label className="field"><span>Python để tạo môi trường (py / python / đường dẫn python.exe)</span><input value={s.pythonPath} onChange={(e) => set({ pythonPath: e.target.value })} /></label>
-        <label className="field"><span>Thư mục chứa dự án</span>
+        <label className="field"><span>Thư mục chứa các kênh và dự án (mỗi kênh một thư mục con)</span>
           <div className="row"><input className="grow" value={s.projectsRoot} onChange={(e) => set({ projectsRoot: e.target.value })} />
             <button onClick={async () => { const p = await api.pickFolder(); if (p) set({ projectsRoot: p }) }}>Chọn…</button></div>
         </label>
         <label className="field inline"><span>Số tiến trình render (0 = tự động)</span><input type="number" min={0} max={16} value={s.renderJobs} onChange={(e) => set({ renderJobs: Number(e.target.value) })} /></label>
       </section>
 
-      <StockLibrary />
+      <p className="small muted">Intro / outro nằm trong cài đặt của từng kênh (nút “⚙ Kênh” trên thanh trên cùng).</p>
 
       <section className="card">
-        <h2>Google Drive</h2>
+        <h2>Google Drive (tài khoản chung)</h2>
+        <p className="small muted">Các kênh dùng tài khoản này, trừ kênh đăng nhập tài khoản riêng ở ⚙ Kênh → Google Drive của kênh.</p>
         <p className="small muted">
           Tạo OAuth client loại <b>Desktop app</b> trong Google Cloud Console (APIs &amp; Services → Credentials), bật Google Drive API, rồi dán Client ID / Client secret vào đây. Token được mã hoá và chỉ app dùng.
         </p>

@@ -23,7 +23,8 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
   const running = snap.jobs.some((j) => j.status === 'running' && j.kind !== 'upload') || !!agentRendering(snap.locks)
   const descFile = snap.outputs.find((o) => o.name === 'description.txt')
 
-  useEffect(() => { api.google.status().then(setDrive) }, [])
+  // the project's channel's own Google account if it has one, else the shared one (3.5)
+  useEffect(() => { api.google.status(snap.summary.channelId).then((g) => setDrive({ ...g, connected: g.connected || g.own })) }, [snap.summary.channelId])
   useEffect(() => {
     if (descFile) fetch(fileUrl(id, 'output/description.txt', descFile.mtime)).then((r) => r.text()).then(setDesc).catch(() => setDesc(''))
   }, [descFile?.mtime])
@@ -37,7 +38,9 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
       setSel(new Set())
     } catch (e) { setMsg(errMsg(e)) }
   }
-  const dest = snap.summary.deliverTo ? 'thư mục Drive nguồn của dự án' : 'My Drive (thư mục gốc)'
+  const src = snap.summary.source
+  const dest = !snap.summary.deliverTo ? 'My Drive (thư mục gốc)'
+    : src.kind === 'drive' && src.folderId === snap.summary.deliverTo.folderId ? 'thư mục Drive nguồn của dự án' : 'thư mục Drive của kênh'
 
   return (
     <div className="page-inner delivery">
@@ -58,9 +61,11 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
       )}
       <div className="card">
         <strong>Intro / outro của kênh</strong>
-        <ClipPicker intro={snap.summary.intro?.id ?? null} outro={snap.summary.outro?.id ?? null}
-          onChange={(k, v) => api.setProjectClip(id, k, v)} />
-        <p className="small muted">Áp dụng ở lần ghép tiếp theo. Mốc thời gian các chương trong chapters.txt tự dời theo độ dài intro. Quản lý thư viện ở Cài đặt.</p>
+        {snap.summary.channelId
+          ? <ClipPicker channelId={snap.summary.channelId} intro={snap.summary.intro?.id ?? null} outro={snap.summary.outro?.id ?? null}
+              onChange={(k, v) => api.setProjectClip(id, k, v)} />
+          : <p className="small muted">Intro: {snap.summary.intro?.name ?? 'không dùng'} · Outro: {snap.summary.outro?.name ?? 'không dùng'}. Chuyển dự án vào một kênh (trang Dự án) để chọn từ thư viện của kênh.</p>}
+        <p className="small muted">Áp dụng ở lần ghép tiếp theo. Mốc thời gian các chương trong chapters.txt tự dời theo độ dài intro. Quản lý thư viện ở “⚙ Kênh”.</p>
       </div>
       <ThumbPanel snap={snap} />
       {snap.outputs.length === 0 && <p className="muted">Chưa có file nào trong output/.</p>}
@@ -80,7 +85,7 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
           <strong className="grow">Tải lên Google Drive → {dest}</strong>
           {drive.connected
             ? <button className="primary" disabled={!sel.size} onClick={upload}>Tải {sel.size || ''} file lên</button>
-            : <span className="small muted">Chưa kết nối Google Drive (Cài đặt)</span>}
+            : <span className="small muted">Chưa kết nối Google Drive (Cài đặt, hoặc ⚙ Kênh → Google Drive của kênh)</span>}
         </div>
         <p className="small muted">Upload trực tiếp qua Drive API, không giới hạn dung lượng như khi chat. Chỉ chạy khi bạn bấm.</p>
         {msg && <div className="banner error">{msg}</div>}

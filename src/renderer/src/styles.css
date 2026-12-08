@@ -33,6 +33,7 @@ h1 { font-size: 22px; margin: 0 0 12px; } h2 { font-size: 16px; margin: 0 0 8px;
 .brand { background: none; border: none; font-weight: 700; font-size: 15px; display: flex; gap: 8px; align-items: center; }
 .logo { width: 24px; height: 24px; display: block; }
 .topbar .warn { color: var(--warn); border-color: #6a5420; }
+.channel-switch { gap: 6px; margin-left: 12px; } .channel-switch select { max-width: 240px; }
 .content { flex: 1; overflow: auto; }
 .page { padding: 22px 28px; } .page.narrow { max-width: 860px; } .page-inner { padding: 16px 4px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; }
@@ -62,6 +63,10 @@ pre.inline { display: inline; }
 .seg button { border: none; border-radius: 0; background: transparent; }
 .seg button.on { background: #3a3122; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.color-row { flex-wrap: wrap; gap: 14px; } .color-pick { display: flex; align-items: center; gap: 6px; } .color-pick input { width: 34px; height: 26px; padding: 0; border: none; background: none; }
+.thumb-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; } .thumb-preview img { width: 100%; border-radius: 6px; display: block; margin-bottom: 4px; }
+textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .check-row { display: grid; grid-template-columns: 18px 150px 1fr; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #262a31; }
 .check-row .fix { grid-column: 2 / 4; color: #f3d48a; }
 .log { max-height: 220px; overflow: auto; background: #0d0f12; padding: 8px; border-radius: 6px; margin-top: 8px; }
@@ -227,3 +232,12 @@ button.link:hover { text-decoration: underline; }
 .switch input:checked + .slider { background: #3a3122; border-color: var(--accent); }
 .switch input:checked + .slider::before { transform: translateX(16px); background: var(--accent); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--accent2); outline-offset: 1px; }
+/* channel assistant review (3.5 step 5) */
+.assistant-panel .draft-group { margin-top: 14px; }
+.assistant-panel .draft-group h3 { margin: 8px 0; }
+.draft-field { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.draft-field.assumed { border-color: #7a6020; background: #2a2414; }
+.pill.src-user { background: #1d3326; border-color: #2f6b45; } .pill.src-research { background: #1f2b3d; border-color: #2f4a70; }
+.pill.src-assumption { background: #3a2f12; border-color: #7a6020; color: #ffd98a; } .pill.src-human { background: #2b2140; border-color: #57438a; }
+.pill.src-none { background: #3a1f1f; border-color: #7a3030; color: #ffb3a8; }
+.draft-issues { margin: 6px 0 10px; padding-left: 18px; } .proposal pre { margin: 6px 0; }

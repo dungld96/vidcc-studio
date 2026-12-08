@@ -22,6 +22,8 @@ export interface ProjectState {
 }
 
 export type StockKind = 'intro' | 'outro'
+/** A clip of a channel's intro/outro library (3.5). On disk (channel.json "clips") `file` is relative to the
+ * channel folder; the app hands out `path`, the absolute file. */
 export interface StockClip {
   id: string
   kind: StockKind
@@ -30,7 +32,109 @@ export interface StockClip {
   size: number
   addedAt: number
   missing?: boolean
+  channelId?: string
 }
+export interface StockClipEntry extends Omit<StockClip, 'path' | 'missing' | 'channelId'> {
+  file: string
+}
+
+// ------------------------------------------------------------------ channels (3.5)
+/** <projectsRoot>/<channel>/channel.json: what is the channel's own, shared by its projects. A project folder
+ * lives in its channel's folder and keeps a copy of what it uses (`ProjectMeta.channel`), so changing the
+ * channel later never changes an existing project until the human presses "Cập nhật theo kênh". */
+export interface ChannelConfig {
+  id: string
+  name: string
+  /** the channel's one language (ISO 639-1: 'ja', 'en', 'vi', …): subtitles, thumbnails and titles are in it */
+  language: string
+  createdAt: number
+  updatedAt: number
+  /** bumped whenever something a project copies changes (name, language) */
+  rev: number
+  /** 'draft' until the human activates it (the channel assistant, 3.5 step 5); channels made by hand start active */
+  status: 'draft' | 'active'
+  /** intro/outro library and the clips picked for new projects */
+  clips: StockClipEntry[]
+  defaultIntro: string | null
+  defaultOutro: string | null
+  /** what a new project of the channel starts with (3.5 step 4) */
+  defaults: ChannelDefaults
+  /** Drive folder the channel's videos are delivered to (the human still presses upload) */
+  driveFolder: { folderId: string; url: string } | null
+}
+/** A new project's starting point. `brief`, `mode`, `light` fill the form; `render` / `audio` become the project's
+ * work/render.json / work/audio.json (only the keys set); `notes` is copied into the project (channel/notes.md) as the
+ * channel's standing instructions to the agent and follows "Cập nhật theo kênh". */
+export interface ChannelDefaults {
+  brief: string
+  notes: string
+  mode: ProjectMode
+  light: boolean
+  render: { subtitles?: boolean; sub_size?: number; grain?: number; crossfade?: number }
+  audio: Partial<Pick<AudioConfig, 'music' | 'mood' | 'level_db' | 'duck_db' | 'chapter_accents'>>
+}
+export const CHANNEL_DEFAULTS: ChannelDefaults = { brief: '', notes: '', mode: 'guided', light: false, render: {}, audio: {} }
+/** The part of the channel a project copies when it is created (project.json "channel"). */
+export interface ChannelSnapshot {
+  id: string
+  name: string
+  language: string
+  rev: number
+}
+export interface ChannelSummary extends ChannelConfig {
+  dir: string
+  projects: number
+  /** the channel signed in to Google with its own account (else the shared one is used) */
+  googleOwn: boolean
+}
+/** <channel>/thumbnail/style.json (skills/yt-thumbnail/profiles/*): the keys the app edits are typed, the rest pass through. */
+export interface ThumbStyle {
+  channel?: string                       // the brand mark drawn on every thumbnail ('' = none)
+  language?: string
+  font_files?: { sans?: string; serif?: string }   // a bundled font name or "fonts/<file>"
+  layouts?: string[]
+  motif?: { underline?: boolean; [k: string]: unknown }
+  text?: { count?: 'chars' | 'words'; headline_max?: number; line_max?: number; label_max?: number; [k: string]: unknown }
+  colors?: Record<string, string>
+  preview?: { headline?: string[]; label?: string; [k: string]: unknown }
+  [k: string]: unknown
+}
+export interface ThumbProfile {
+  style: ThumbStyle
+  guide: string
+  fonts: { value: string; label: string }[]
+}
+export interface ThumbCheckLine { ok: boolean; hard: boolean; text: string }
+export interface ThumbPreview { images: { layout: string; file: string; check: ThumbCheckLine[] }[] }
+
+// ------------------------------------------------------------------ channel assistant (3.5 step 5)
+/** The fields of a channel draft (toolkit/channel.py FIELDS). */
+export type DraftField = 'name' | 'language' | 'brief' | 'notes' | 'mode' | 'light' | 'render' | 'audio'
+  | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide'
+export type DraftSource = 'user' | 'research' | 'assumption' | 'human'
+export interface DraftCheckItem { field: string; text: string }
+export interface DraftCheck { ok: boolean; missing: DraftCheckItem[]; problems: DraftCheckItem[]; assumed: string[]; proposals: number }
+/** What the review screen shows: <channel>/assistant/draft/ as it is now. */
+export interface ChannelDraft {
+  assistantId: string
+  values: Record<DraftField, unknown>
+  sources: Partial<Record<DraftField, { by: DraftSource; note: string }>>
+  human: DraftField[]
+  proposals: { field: DraftField; value: unknown; by: DraftSource; note: string }[]
+  preview: { digest: string; images: { layout: string; file: string | null; check: ThumbCheckLine[] }[] } | null
+  check: DraftCheck | null
+  research: string
+  /** the draft differs from the channel (there is something to apply) */
+  pending: boolean
+  fonts: { value: string; label: string }[]
+}
+
+export const LANGUAGES: [string, string][] = [
+  ['ja', 'Tiếng Nhật'], ['en', 'Tiếng Anh'], ['vi', 'Tiếng Việt'], ['zh', 'Tiếng Trung'], ['ko', 'Tiếng Hàn'],
+  ['fr', 'Tiếng Pháp'], ['de', 'Tiếng Đức'], ['es', 'Tiếng Tây Ban Nha']
+]
+export const languageName = (code: string): string => LANGUAGES.find(([c]) => c === code)?.[1] ?? code
+export const snapshotOf = (c: ChannelConfig): ChannelSnapshot => ({ id: c.id, name: c.name, language: c.language, rev: c.rev })
 /** Intro/outro chosen for a project (copied into project.json; read by toolkit/assemble.py). */
 export interface ChannelClipRef {
   id: string
@@ -48,6 +152,12 @@ export interface ProjectMeta {
   light?: boolean       // also export output/final_light.mp4 (720p preview)
   intro?: ChannelClipRef | null
   outro?: ChannelClipRef | null
+  /** what the project copied from its channel (3.5); none for a project not yet in a channel */
+  channel?: ChannelSnapshot
+  /** 'channel-assistant' (3.5 step 5): not a video but the channel assistant's workspace (<channel>/assistant/),
+   * run by the same agent machinery with playbook/CHANNEL.md; never listed among the projects */
+  kind?: 'project' | 'channel-assistant'
+  assistant?: { channelId: string; autoDecide: boolean }
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
   /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the
@@ -78,6 +188,8 @@ export const autoRunning = (m: Pick<ProjectMeta, 'mode' | 'autoRun'> | null | un
 
 export interface ProjectSummary extends ProjectMeta {
   dir: string
+  /** the channel whose folder holds the project (where it is, not what it copied); null: not in a channel */
+  channelId: string | null
   state: ProjectState
   agent: AgentStatus
   openApprovals: number
@@ -279,8 +391,12 @@ export interface Settings {
   googleClientId: string
   googleClientSecret: string
   renderJobs: number
-  defaultIntro: string | null
-  defaultOutro: string | null
+  /** @deprecated 3.5: intro/outro defaults belong to the channel; read once by the migration (channels.ts) */
+  defaultIntro?: string | null
+  /** @deprecated see defaultIntro */
+  defaultOutro?: string | null
+  /** the channel the app shows (Home, new projects); null: none chosen yet */
+  currentChannel: string | null
   language: string
   // OpenAI-compatible image API for thumbnail pictures (optional; the key is kept encrypted)
   imageApiEnabled: boolean
@@ -366,6 +482,9 @@ export interface NewProjectInput {
   outro: string | null
   autoStart: boolean
   mode: ProjectMode
+  channelId: string
+  /** deliver to the channel's Drive folder (when not to the source folder) */
+  deliverToChannelFolder?: boolean
 }
 
 /** One segment of the current plan. `state` comes from work/segments/status.json
@@ -428,6 +547,8 @@ export interface QueueBatchInput {
   intro: string | null
   outro: string | null
   deliverToSourceFolder: boolean
+  channelId: string
+  deliverToChannelFolder?: boolean
 }
 
 /** Self-update (0.4, `src/main/updater.ts`). `off`: this build cannot update itself (`reason`);
@@ -449,6 +570,7 @@ export type PushEvent =
   | { kind: 'project-changed'; projectId: string; what: string[] }
   | { kind: 'job'; projectId: string; job: JobInfo }
   | { kind: 'projects-changed' }
+  | { kind: 'channels-changed' }
   | { kind: 'queue'; queue: QueueState }
   | { kind: 'limits'; limits: PlanLimits }
   | { kind: 'update'; update: UpdateState }

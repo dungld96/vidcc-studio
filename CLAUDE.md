@@ -39,9 +39,15 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes. It covers the files, cues (plus the `SUB_TAIL` they linger), the
   default card background and the font files (`font_signature`); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
-- Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its
-  `style.json`, and every thumbnail must pass its `check.py`. A picture from another image AI
-  enters only through `make.py --background` (text and brand are always ours).
+  Which font is the channel's choice (`use_project_fonts` in `vidcc/common.py`: the profile's `font_files`, else the pair
+  for the channel's language, else Japanese); never pick a font by globbing the fonts folder.
+- Thumbnails come only from the `skills/yt-thumbnail` skill, one for every channel; a channel's look lives in
+  its thumbnail profile (`<channel>/thumbnail/style.json` + `guide.md`, from the skill's `profiles/<ja|en>`
+  templates; the project's copy in `channel/thumbnail/` is what the scripts read, `thumbprofile.py`), never in
+  code, and every thumbnail must pass `check.py`. Layouts are shared: a profile only picks, colours and sizes them.
+  Anything that changes a thumbnail's pixels must show in `skills/yt-thumbnail/tests/golden.py` (run it with the
+  venv; `--update` only for an intended change). A picture from another image AI enters only through
+  `make.py --background` (text and brand are always ours).
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
 - Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing. Python pins live in
@@ -93,6 +99,26 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (an entry counts only while the shot shows the same asset), `swap` writes `plan.json` under the `plan` lock, refuses
   locked shots and marks the shot `"picked": "qa"`, which `plan.py` keeps for the same slot (`--fresh` drops it).
   `picked` is not a pixel key. The Shots tab shows the flags (`qaOf` in `types.ts`).
+- Channels (3.5, `src/main/channels.ts`): `<projectsRoot>/<channel>/channel.json` (`ChannelConfig`: name, one language,
+  intro/outro library in `clips/` + defaults) and the channel's project folders. A project copies what it uses at creation
+  (`project.json` `channel` = `ChannelSnapshot`, `intro`/`outro`); a later channel change bumps `rev` and reaches a project
+  only by "Cập nhật theo kênh". Membership is where the folder is (`ProjectSummary.channelId`); a project directly in the
+  root has none and is moved by hand. `migrateToChannels` runs once (`<userData>/channels-migrated`) after the orphans are
+  stopped and before resuming: old root projects and `<userData>/stock` go into a channel named after the thumbnail skill's
+  brand. Clip references are absolute and re-found by id when a channel folder moves (`relinkClips`). The agent may not
+  edit `channel.json` / `clips/` / `thumbnail/` nor the project's `channel/` copy (deny rules in `guard.ts`).
+  `Settings.currentChannel` is the one the app shows. `ChannelConfig.defaults` (brief, notes, mode, light, render, audio)
+  start a new project (`applyDefaultsToProject`: only the keys set go into `work/render.json` / `work/audio.json`, the
+  agent fills the rest; notes → `channel/notes.md`, the only default that follows "Cập nhật theo kênh" and bumps `rev`).
+  Google: a channel may sign in with its own account (`<userData>/channels/<id>/google-token.bin`, `accountFor` in
+  `google.ts`), else the shared one; its `driveFolder` is where new projects deliver.
+  Channel assistant (step 5, `src/main/assistant.ts`, `playbook/CHANNEL.md`, `toolkit/channel.py`): `<channel>/assistant/` is a
+  project-like folder (`kind: 'channel-assistant'`, hidden from `listProjects` unless `{ assistants: true }`) run by the same
+  agent machinery; it changes only `assistant/draft/` and only through `channel.py` (sources per field; a field in
+  `human.json`, written by the app's `--by human` edits, becomes a proposal). New channels start as `status: 'draft'` (no
+  projects); `applyDraft` (human only, `channel.py check` must pass) backs up to `versions/` and copies the draft in.
+  Thumbnail profiles: `src/main/thumbprofile.ts` (template per
+  language, copy into projects at creation / "Cập nhật theo kênh" / start for older projects, preview).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.
