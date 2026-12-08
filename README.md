@@ -24,7 +24,7 @@
 2. **Git for Windows** (<https://git-scm.com>): Claude Code trên Windows cần Git Bash.
 3. **Python 3.12 hoặc 3.13** (<https://python.org>), nhớ tick *Add python.exe to PATH*. Bộ công cụ cài đúng các phiên bản đã kiểm (numpy, pillow, opencv ghim trong `toolkit/requirements.txt`, có kiểm mã băm).
 4. Cài **VidCC Studio**:
-   - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ máy chủ cập nhật (`https://<địa-chỉ>/latest.yml` ghi tên bộ cài mới nhất) hoặc từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts), hoặc
+   - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ máy chủ cập nhật (`https://<địa-chỉ>/latest.yml` ghi tên bộ cài mới nhất) hoặc từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts, chỉ giữ vài ngày), hoặc
    - tự build (mục bên dưới).
 
    Sau đó app tự cập nhật: tự tải bản mới, cài khi bạn thoát app hoặc bấm **Khởi động lại để cập nhật** (nút trên thanh trên cùng, hoặc Cài đặt → Cập nhật). Bản mới không bao giờ tự cài giữa lúc agent hay hàng đợi đang chạy. Dựng máy chủ cập nhật và phát hành bản mới: [`docs/UPDATES.md`](docs/UPDATES.md).
