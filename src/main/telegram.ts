@@ -8,7 +8,7 @@
 // (getUpdates with a 50 s wait): no port to open, about one request a minute while nothing happens.
 // It listens to exactly one Telegram account, paired with a one-time code shown in Settings; everyone
 // else is ignored without an answer. <userData>/telegram.json keeps the pairing and the update offset.
-import { app } from 'electron'
+import { app, net } from 'electron'
 import { randomBytes, randomInt } from 'node:crypto'
 import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
@@ -99,7 +99,8 @@ async function call<T>(method: string, body: Record<string, unknown>, ms = CALL_
   live.add(ac)
   const timer = setTimeout(() => ac.abort(), ms)
   try {
-    const res = await fetch(`${API}/bot${token}/${method}`, {
+    // Chromium's network stack, not Node's fetch: it follows Windows' proxy settings (and a VPN's), as the browser does
+    const res = await net.fetch(`${API}/bot${token}/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal
     })
     const j = await res.json().catch(() => null) as { ok?: boolean; result?: T; error_code?: number; description?: string; parameters?: { retry_after?: number } } | null
@@ -212,7 +213,9 @@ async function loop(my: number): Promise<void> {
       const wait = BACKOFF_S[Math.min(fails, BACKOFF_S.length - 1)]
       fails++
       if (status.state !== 'retrying') console.warn('telegram: cannot reach Telegram, retrying', err.message)
-      publish({ state: 'retrying', reason: `Không kết nối được Telegram (${err.message}). Thử lại sau ${wait} giây.` })
+      const blocked = /TIMED_OUT|TIMEOUT|CONNECTION_(REFUSED|RESET|CLOSED)|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE|hết thời gian/i.test(err.message)
+      publish({ state: 'retrying', reason: `Không kết nối được Telegram (${err.message}). Thử lại sau ${wait} giây.` +
+        (blocked && fails >= 2 ? ' Nếu trình duyệt trên máy này cũng không mở được https://api.telegram.org thì mạng đang chặn Telegram: bật VPN (hoặc proxy trong cài đặt Windows) rồi chờ bot tự kết nối lại.' : '') })
       await sleep(wait * 1000)
     }
   }

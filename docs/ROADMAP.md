@@ -181,6 +181,7 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
       `/trangthai`, `/dung` (xác nhận, `auto.handover`), `/huy`; nút bấm dùng một lần, phiên `/moi` hết hạn sau 10 phút
 - [x] Thông báo cho mọi lượt chạy tự động: bắt đầu / không chạy được, hết hạn mức, kết thúc; không nhập được đầu vào
 - [x] Lỗi mạng thử lại giãn dần, 429 chờ theo Telegram, 401 / 409 lặp lại thì dừng và báo trong Cài đặt; không ghi token vào log
+      (gọi Telegram bằng `net.fetch` của Electron nên đi theo proxy / VPN của Windows như trình duyệt; kết nối không được thì gợi ý bật VPN)
 - [ ] Chạy thật với một bot Telegram trên Windows
 - Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ Telegram.
 - **Xong khi:** từ điện thoại tạo một dự án bằng link Drive, nhận thông báo bắt đầu và bàn giao, không chạm vào máy tính.

@@ -234,7 +234,8 @@ function TelegramCard(p: {
         ) : (
           <div className="row">
             <button disabled={!live} onClick={() => act(async () => p.setTg(await api.telegram.pair()))}>Ghép nối</button>
-            {!live && <span className="small muted">Lưu cài đặt với token để bot chạy, rồi ghép nối.</span>}
+            {!live && <span className="small muted">{tg?.state === 'retrying' || tg?.state === 'starting'
+              ? 'Ghép nối được khi bot đã kết nối Telegram.' : 'Lưu cài đặt với token để bot chạy, rồi ghép nối.'}</span>}
           </div>
         )}
         {p.msg && <p className="small">{p.msg}</p>}
