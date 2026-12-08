@@ -4,6 +4,7 @@ import { LANGUAGES, languageName } from '@shared/types'
 import { api, errMsg } from '../lib'
 import StockLibrary from '../components/StockLibrary'
 import ThumbProfileEditor from '../components/ThumbProfileEditor'
+import { ChannelDefaultsEditor, ChannelDrive } from '../components/ChannelDefaults'
 
 function LanguageSelect(props: { value: string; onChange: (v: string) => void }) {
   return (
@@ -91,8 +92,10 @@ export default function ChannelPage(props: { id: string; channels: ChannelSummar
           {msg && <span className="small">{msg}</span>}
         </div>
       </section>
+      <ChannelDefaultsEditor channel={ch} />
       <ThumbProfileEditor channel={ch} />
       <StockLibrary channel={ch} />
+      <ChannelDrive channel={ch} />
     </div>
   )
 }

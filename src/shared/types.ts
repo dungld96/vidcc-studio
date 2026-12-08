@@ -57,7 +57,23 @@ export interface ChannelConfig {
   clips: StockClipEntry[]
   defaultIntro: string | null
   defaultOutro: string | null
+  /** what a new project of the channel starts with (3.5 step 4) */
+  defaults: ChannelDefaults
+  /** Drive folder the channel's videos are delivered to (the human still presses upload) */
+  driveFolder: { folderId: string; url: string } | null
 }
+/** A new project's starting point. `brief`, `mode`, `light` fill the form; `render` / `audio` become the project's
+ * work/render.json / work/audio.json (only the keys set); `notes` is copied into the project (channel/notes.md) as the
+ * channel's standing instructions to the agent and follows "Cập nhật theo kênh". */
+export interface ChannelDefaults {
+  brief: string
+  notes: string
+  mode: ProjectMode
+  light: boolean
+  render: { subtitles?: boolean; sub_size?: number; grain?: number; crossfade?: number }
+  audio: Partial<Pick<AudioConfig, 'music' | 'mood' | 'level_db' | 'duck_db' | 'chapter_accents'>>
+}
+export const CHANNEL_DEFAULTS: ChannelDefaults = { brief: '', notes: '', mode: 'guided', light: false, render: {}, audio: {} }
 /** The part of the channel a project copies when it is created (project.json "channel"). */
 export interface ChannelSnapshot {
   id: string
@@ -68,6 +84,8 @@ export interface ChannelSnapshot {
 export interface ChannelSummary extends ChannelConfig {
   dir: string
   projects: number
+  /** the channel signed in to Google with its own account (else the shared one is used) */
+  googleOwn: boolean
 }
 /** <channel>/thumbnail/style.json (skills/yt-thumbnail/profiles/*): the keys the app edits are typed, the rest pass through. */
 export interface ThumbStyle {
@@ -439,6 +457,8 @@ export interface NewProjectInput {
   autoStart: boolean
   mode: ProjectMode
   channelId: string
+  /** deliver to the channel's Drive folder (when not to the source folder) */
+  deliverToChannelFolder?: boolean
 }
 
 /** One segment of the current plan. `state` comes from work/segments/status.json
@@ -502,6 +522,7 @@ export interface QueueBatchInput {
   outro: string | null
   deliverToSourceFolder: boolean
   channelId: string
+  deliverToChannelFolder?: boolean
 }
 
 /** Self-update (0.4, `src/main/updater.ts`). `off`: this build cannot update itself (`reason`);

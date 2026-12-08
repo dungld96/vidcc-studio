@@ -8,13 +8,14 @@ import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
-import { snapshotOf } from '@shared/types'
-import type { ChannelClipRef, ChannelConfig, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
+import { CHANNEL_DEFAULTS, snapshotOf } from '@shared/types'
+import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
 import { getSettings, saveSettings } from './settings'
 import { push } from './bus'
 import { withLock } from './locks'
 import { copyOne } from './copy'
 import * as thumb from './thumbprofile'
+import * as google from './google'
 import {
   freeDir, isChannelDir, listProjects, readJson, readJsonStrict, readMeta, setProjectDir, writeJson
 } from './projects'
@@ -28,8 +29,12 @@ const dirs = new Map<string, string>()
 function readChannel(dir: string): ChannelConfig | null {
   const c = readJson<Partial<ChannelConfig> | null>(channelFile(dir), null)
   if (!c?.id) return null
-  const base: Omit<ChannelConfig, 'id' | 'name' | 'createdAt' | 'updatedAt'> = { clips: [], defaultIntro: null, defaultOutro: null, rev: 1, status: 'active', language: 'en' }
-  return { ...base, name: c.id, createdAt: 0, updatedAt: 0, ...c } as ChannelConfig
+  const base: Omit<ChannelConfig, 'id' | 'name' | 'createdAt' | 'updatedAt'> = {
+    clips: [], defaultIntro: null, defaultOutro: null, rev: 1, status: 'active', language: 'en', defaults: CHANNEL_DEFAULTS, driveFolder: null
+  }
+  const out = { ...base, name: c.id, createdAt: 0, updatedAt: 0, ...c } as ChannelConfig
+  out.defaults = { ...CHANNEL_DEFAULTS, ...(c.defaults ?? {}) }
+  return out
 }
 
 export function listChannels(): ChannelSummary[] {
@@ -46,7 +51,7 @@ export function listChannels(): ChannelSummary[] {
     // channels from before 3.5 step 2 (the migrated one gets the examples it was made with)
     try { thumb.ensureChannelProfile(dir, c.name, c.language, c.name === LEGACY_CHANNEL.name) } catch (e) { console.warn('thumbnail profile', dir, e) }
     dirs.set(c.id, dir)
-    out.push({ ...c, dir, projects: counts.get(c.id) ?? 0 })
+    out.push({ ...c, dir, projects: counts.get(c.id) ?? 0, googleOwn: google.isConnected(c.id) })
   }
   return out.sort((a, b) => a.createdAt - b.createdAt)
 }
@@ -73,9 +78,11 @@ function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) => T): T
   const r = withLock(dir, 'channel', () => {
     const c = readJsonStrict<ChannelConfig | null>(channelFile(dir), null)
     if (!c) throw new Error('Không đọc được channel.json của kênh')
-    const before = JSON.stringify({ name: c.name, language: c.language })
+    c.defaults = { ...CHANNEL_DEFAULTS, ...(c.defaults ?? {}) }
+    const copied = () => JSON.stringify({ name: c.name, language: c.language, notes: c.defaults.notes.trim() })
+    const before = copied()
     const out = fn(c, dir)
-    if (JSON.stringify({ name: c.name, language: c.language }) !== before) c.rev = (c.rev ?? 1) + 1   // what projects copy
+    if (copied() !== before) c.rev = (c.rev ?? 1) + 1   // what projects copy
     c.updatedAt = Date.now()
     writeJson(channelFile(dir), c)
     return out
@@ -96,7 +103,12 @@ export function createChannel(input: { name: string; language: string; examples?
   const now = Date.now()
   const c: ChannelConfig = {
     id: randomUUID(), name, language: input.language || 'en', createdAt: now, updatedAt: now, rev: 1, status: 'active',
-    clips: [], defaultIntro: null, defaultOutro: null
+    clips: [], defaultIntro: null, defaultOutro: null, defaults: { ...CHANNEL_DEFAULTS }, driveFolder: null
+  }
+  if (input.profileFrom) {   // a copy of another channel starts with its defaults and Drive folder too
+    const src = getChannel(input.profileFrom)
+    c.defaults = { ...src.defaults }
+    c.driveFolder = src.driveFolder
   }
   writeJson(channelFile(dir), c)
   if (input.profileFrom) thumb.copyChannelProfile(channelDir(input.profileFrom), dir, name)
@@ -117,6 +129,56 @@ export function updateChannel(id: string, patch: Partial<Pick<ChannelConfig, 'na
     if (patch.language) c.language = patch.language
     return { ...c }
   })
+}
+
+/** What new projects start with, and the Drive folder deliveries go to (3.5 step 4). */
+export function updateChannelDefaults(id: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }): ChannelConfig {
+  let drive: ChannelConfig['driveFolder'] | undefined
+  if (patch.driveUrl !== undefined) {
+    const url = (patch.driveUrl ?? '').trim()
+    if (!url) drive = null
+    else {
+      const folderId = google.parseFolderId(url)
+      if (!folderId) throw new Error('Link thư mục Google Drive không hợp lệ')
+      drive = { folderId, url }
+    }
+  }
+  return editChannel(id, (c) => {
+    if (patch.defaults) {
+      const d = { ...c.defaults, ...patch.defaults }
+      if (d.mode !== 'guided' && d.mode !== 'auto') throw new Error('Cách làm không hợp lệ')
+      c.defaults = d
+    }
+    if (drive !== undefined) c.driveFolder = drive
+    return { ...c }
+  })
+}
+
+/** "Lấy từ dự án": a project's video and audio settings as the channel's defaults (the human saves them). */
+export function defaultsFromProject(projectDir: string): Pick<ChannelDefaults, 'render' | 'audio'> {
+  const r = readJson<Record<string, unknown>>(join(projectDir, 'work', 'render.json'), {}) ?? {}
+  const a = readJson<Record<string, unknown>>(join(projectDir, 'work', 'audio.json'), {}) ?? {}
+  const pick = <T extends object>(o: Record<string, unknown>, keys: string[]) =>
+    Object.fromEntries(keys.filter((k) => o[k] !== undefined && o[k] !== null).map((k) => [k, o[k]])) as T
+  const audio = pick<ChannelDefaults['audio']>(a, ['music', 'mood', 'level_db', 'duck_db', 'chapter_accents'])
+  return { render: pick<ChannelDefaults['render']>(r, ['subtitles', 'sub_size', 'grain', 'crossfade']), audio }
+}
+
+/** A new project's own files from the channel's defaults: work/render.json, work/audio.json (only the keys the
+ * channel sets: the agent picks the rest, e.g. the music's mood) and channel/notes.md. */
+export function applyDefaultsToProject(projectDir: string, channelId: string): void {
+  const d = getChannel(channelId).defaults
+  if (Object.keys(d.render).length) writeJson(join(projectDir, 'work', 'render.json'), d.render)
+  if (Object.keys(d.audio).length) writeJson(join(projectDir, 'work', 'audio.json'), d.audio)
+  writeProjectNotes(projectDir, d.notes)
+}
+
+/** The channel's standing instructions to the agent, in the project's copy of the channel (channel/notes.md). */
+function writeProjectNotes(projectDir: string, notes: string): void {
+  const f = join(projectDir, 'channel', 'notes.md')
+  if (!notes.trim()) { rmSync(f, { force: true }); return }
+  mkdirSync(dirname(f), { recursive: true })
+  writeFileSync(f, notes.trim() + '\n', 'utf-8')
 }
 
 export function setDefaultClip(id: string, kind: StockKind, clipId: string | null): void {
@@ -228,6 +290,7 @@ export function moveProjectInto(projectDir: string, channelId: string): string {
  * choices, such as its intro/outro, stay). */
 export function refreshProjectChannel(projectDir: string, channelId: string): void {
   thumb.copyProfileToProject(channelDir(channelId), projectDir)
+  writeProjectNotes(projectDir, getChannel(channelId).defaults.notes)
   patchProjectMeta(projectDir, { channel: snapshotOf(getChannel(channelId)) })
 }
 

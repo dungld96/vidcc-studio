@@ -1,11 +1,15 @@
 // Google Drive access owned by the app (the agent never sees tokens).
 // OAuth 2.0 for desktop apps: loopback redirect + PKCE, refresh token stored
 // encrypted with Electron safeStorage.
+// Accounts (3.5): the shared one (<userData>/google-token.bin) and, for a channel that signed in with its own,
+// <userData>/channels/<channelId>/google-token.bin. The OAuth client is the app's. A channel without its own
+// account uses the shared one (`accountFor`). Both live under userData: the agent's deny rules and guard cover it,
+// and the error bundle never reads a token file.
 import { safeStorage, shell, app } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
-import { createWriteStream, existsSync, readFileSync, renameSync, rmSync, writeFileSync, unlinkSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, unlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { open } from 'node:fs/promises'
@@ -13,26 +17,36 @@ import type { DriveFile } from '@shared/types'
 import { getSettings } from './settings'
 
 const SCOPES = ['https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/drive.file']
-const tokenFile = () => join(app.getPath('userData'), 'google-token.bin')
-let access: { token: string; exp: number } | null = null
+/** null: the shared account; a channel id: that channel's own. */
+export type Account = string | null
+const tokenFile = (account: Account = null) =>
+  account ? join(app.getPath('userData'), 'channels', account, 'google-token.bin') : join(app.getPath('userData'), 'google-token.bin')
+const access = new Map<string, { token: string; exp: number }>()
+const key = (account: Account) => account ?? ''
 
 export function parseFolderId(url: string): string | null {
   const m = url.match(/folders\/([\w-]{10,})/) || url.match(/[?&]id=([\w-]{10,})/) || url.match(/^([\w-]{20,})$/)
   return m ? m[1] : null
 }
 
-export function isConnected(): boolean {
-  return existsSync(tokenFile())
+export function isConnected(account: Account = null): boolean {
+  return existsSync(tokenFile(account))
 }
 
-function saveRefresh(rt: string) {
+/** The account a channel's work goes through: its own if it signed in, else the shared one. */
+export function accountFor(channelId: string | null | undefined): Account {
+  return channelId && isConnected(channelId) ? channelId : null
+}
+
+function saveRefresh(rt: string, account: Account) {
   const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(rt) : Buffer.from(rt, 'utf-8')
-  writeFileSync(tokenFile(), data)
+  mkdirSync(dirname(tokenFile(account)), { recursive: true })
+  writeFileSync(tokenFile(account), data)
 }
 
-function loadRefresh(): string | null {
-  if (!existsSync(tokenFile())) return null
-  const buf = readFileSync(tokenFile())
+function loadRefresh(account: Account): string | null {
+  if (!existsSync(tokenFile(account))) return null
+  const buf = readFileSync(tokenFile(account))
   try {
     return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf-8')
   } catch {
@@ -40,9 +54,9 @@ function loadRefresh(): string | null {
   }
 }
 
-export function disconnect(): void {
-  access = null
-  if (existsSync(tokenFile())) unlinkSync(tokenFile())
+export function disconnect(account: Account = null): void {
+  access.delete(key(account))
+  if (existsSync(tokenFile(account))) unlinkSync(tokenFile(account))
 }
 
 async function tokenRequest(body: Record<string, string>) {
@@ -58,7 +72,7 @@ async function tokenRequest(body: Record<string, string>) {
 }
 
 /** Opens the browser for consent; resolves once the loopback redirect arrives. */
-export async function connect(): Promise<void> {
+export async function connect(account: Account = null): Promise<void> {
   const s = getSettings()
   if (!s.googleClientId) throw new Error('Chưa nhập Google OAuth Client ID trong Cài đặt.')
   const verifier = randomBytes(32).toString('base64url')
@@ -89,28 +103,29 @@ export async function connect(): Promise<void> {
   })
   const j = await tokenRequest({ code: code.code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: code.redirect })
   if (!j.refresh_token) throw new Error('Google không trả refresh token; hãy thử lại.')
-  saveRefresh(j.refresh_token)
-  access = { token: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 }
+  saveRefresh(j.refresh_token, account)
+  access.set(key(account), { token: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 })
 }
 
-async function token(): Promise<string> {
-  if (access && access.exp > Date.now()) return access.token
-  const rt = loadRefresh()
-  if (!rt) throw new Error('Chưa kết nối Google Drive (Cài đặt → Kết nối Google Drive).')
+async function token(account: Account): Promise<string> {
+  const a = access.get(key(account))
+  if (a && a.exp > Date.now()) return a.token
+  const rt = loadRefresh(account)
+  if (!rt) throw new Error(account ? 'Tài khoản Google của kênh đã bị ngắt (⚙ Kênh → Google Drive của kênh).' : 'Chưa kết nối Google Drive (Cài đặt → Kết nối Google Drive).')
   const j = await tokenRequest({ refresh_token: rt, grant_type: 'refresh_token' })
-  access = { token: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 }
-  return access.token
+  access.set(key(account), { token: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 })
+  return j.access_token as string
 }
 
-async function api(path: string, init: RequestInit = {}) {
+async function api(path: string, init: RequestInit = {}, account: Account = null) {
   const res = await fetch(`https://www.googleapis.com${path}`, {
-    ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${await token()}` }
+    ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${await token(account)}` }
   })
   if (!res.ok) throw new Error(`Drive API ${res.status}: ${(await res.text()).slice(0, 300)}`)
   return res
 }
 
-export async function listFolder(folderId: string): Promise<DriveFile[]> {
+export async function listFolder(folderId: string, account: Account = null): Promise<DriveFile[]> {
   const out: DriveFile[] = []
   let pageToken = ''
   do {
@@ -118,7 +133,7 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
       q: `'${folderId}' in parents and trashed = false`, fields: 'nextPageToken, files(id,name,mimeType,size)',
       pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pageToken ? { pageToken } : {})
     })
-    const j = (await (await api(`/drive/v3/files?${q}`)).json()) as { files: DriveFile[]; nextPageToken?: string }
+    const j = (await (await api(`/drive/v3/files?${q}`, {}, account)).json()) as { files: DriveFile[]; nextPageToken?: string }
     out.push(...j.files)
     pageToken = j.nextPageToken || ''
   } while (pageToken)
@@ -126,9 +141,9 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
 }
 
 /** A Drive folder's name (a queued project is named after its input folder). */
-export async function folderName(folderId: string): Promise<string> {
+export async function folderName(folderId: string, account: Account = null): Promise<string> {
   const q = new URLSearchParams({ fields: 'name', supportsAllDrives: 'true' })
-  return ((await (await api(`/drive/v3/files/${encodeURIComponent(folderId)}?${q}`)).json()) as { name: string }).name
+  return ((await (await api(`/drive/v3/files/${encodeURIComponent(folderId)}?${q}`, {}, account)).json()) as { name: string }).name
 }
 
 /** Where a Drive file lands in input/ (Google Docs/Sheets get their export extension). */
@@ -144,7 +159,8 @@ const EXPORTS: Record<string, [string, string]> = {
 }
 
 /** Download into `<dest>.part`, renamed when complete; aborting removes the partial file. */
-export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (bytes: number) => void, signal?: AbortSignal): Promise<string> {
+export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (bytes: number) => void, signal?: AbortSignal,
+  account: Account = null): Promise<string> {
   let path = `/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`
   let name = f.name
   const exp = EXPORTS[f.mimeType]
@@ -154,7 +170,7 @@ export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (
   } else if (f.mimeType.startsWith('application/vnd.google-apps')) {
     throw new Error(`Không tải được loại Google ${f.mimeType}`)
   }
-  const res = await api(path, { signal })
+  const res = await api(path, { signal }, account)
   const dest = driveDest(f, destDir)
   const part = `${dest}.part`
   let n = 0
@@ -171,8 +187,8 @@ export async function downloadFile(f: DriveFile, destDir: string, onProgress?: (
 }
 
 /** Delete a file the app created (an upload that turned out wrong). */
-export async function deleteFile(fileId: string): Promise<void> {
-  await api(`/drive/v3/files/${fileId}?supportsAllDrives=true`, { method: 'DELETE' })
+export async function deleteFile(fileId: string, account: Account = null): Promise<void> {
+  await api(`/drive/v3/files/${fileId}?supportsAllDrives=true`, { method: 'DELETE' }, account)
 }
 
 const UPLOAD_PATIENCE_MS = 10 * 60 * 1000   // without any progress, then the upload fails
@@ -202,7 +218,7 @@ function persisted(res: Response): number {
  *   passes a snapshot (hard link) so a re-assembled output cannot mix into the upload.
  */
 export async function uploadFile(file: string, name: string, parentId: string | null,
-  onProgress?: (frac: number) => void, signal?: AbortSignal): Promise<{ id: string; webViewLink?: string }> {
+  onProgress?: (frac: number) => void, signal?: AbortSignal, account: Account = null): Promise<{ id: string; webViewLink?: string }> {
   const fd = await open(file, 'r')
   try {
     const size = (await fd.stat()).size
@@ -211,7 +227,7 @@ export async function uploadFile(file: string, name: string, parentId: string | 
       method: 'POST', signal,
       headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': mime, 'x-upload-content-length': String(size) },
       body: JSON.stringify({ name, ...(parentId ? { parents: [parentId] } : {}) })
-    })
+    }, account)
     const loc = init.headers.get('location')
     if (!loc) throw new Error('Drive không trả URL upload')
     const CHUNK = 16 * 1024 * 1024
@@ -228,7 +244,7 @@ export async function uploadFile(file: string, name: string, parentId: string | 
       let failure = ''
       try {
         if (query) {
-          res = await fetch(loc, { method: 'PUT', signal, headers: { authorization: `Bearer ${await token()}`, 'content-length': '0', 'content-range': `bytes */${size}` } })
+          res = await fetch(loc, { method: 'PUT', signal, headers: { authorization: `Bearer ${await token(account)}`, 'content-length': '0', 'content-range': `bytes */${size}` } })
         } else {
           const end = Math.min(off + CHUNK, size)
           const chunk = Buffer.alloc(end - off)
@@ -237,7 +253,7 @@ export async function uploadFile(file: string, name: string, parentId: string | 
           if (off <= hashed && end > hashed) { md5.update(chunk.subarray(hashed - off)); hashed = end }
           res = await fetch(loc, {
             method: 'PUT', signal,
-            headers: { authorization: `Bearer ${await token()}`, 'content-length': String(chunk.length), 'content-range': size ? `bytes ${off}-${end - 1}/${size}` : 'bytes */0' },
+            headers: { authorization: `Bearer ${await token(account)}`, 'content-length': String(chunk.length), 'content-range': size ? `bytes ${off}-${end - 1}/${size}` : 'bytes */0' },
             body: new Uint8Array(chunk)
           })
         }
@@ -266,13 +282,13 @@ export async function uploadFile(file: string, name: string, parentId: string | 
           }
           const local = md5.digest('hex')
           if ((r.size && Number(r.size) !== size) || (r.md5Checksum && r.md5Checksum !== local)) {
-            await deleteFile(r.id).catch(() => {})
+            await deleteFile(r.id, account).catch(() => {})
             throw new Error('File trên Drive không khớp với file gốc (MD5); đã xoá bản hỏng trên Drive. Hãy tải lại.')
           }
           onProgress?.(1)
           return { id: r.id, webViewLink: r.webViewLink }
         }
-        if (res.status === 401 && !authRetry) { access = null; authRetry = true; continue }
+        if (res.status === 401 && !authRetry) { access.delete(key(account)); authRetry = true; continue }
         if (res.status === 404 || res.status === 410) throw new Error('Phiên tải lên của Drive đã hết hạn; hãy tải lại.')
         if (res.status < 500 && res.status !== 429) throw new Error(`Upload lỗi ${res.status}: ${(await res.text()).slice(0, 200)}`)
         failure = `Drive trả ${res.status}`

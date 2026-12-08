@@ -224,6 +224,16 @@ function startFreshSession(id: string, s: Session, waiting: Pending[]): void {
   sendMessage(id, recoveryPrompt(id, waiting.map((m) => m.text)), { silent: true })
 }
 
+/** The project's channel (3.5) and, if the channel has them, its standing instructions (channel/notes.md). */
+function channelLines(dir: string): string[] {
+  const ch = readMeta(dir)?.channel
+  if (!ch) return []
+  return [
+    `Kênh: "${ch.name}", ngôn ngữ ${ch.language} (project.json "channel").`,
+    ...(existsSync(join(dir, 'channel', 'notes.md')) ? ['Kênh có ghi chú cho bạn trong channel/notes.md: đọc trước khi bắt đầu và làm theo trong mọi công đoạn.'] : [])
+  ]
+}
+
 export function recoveryPrompt(id: string, waiting: string[]): string {
   const dir = projectDir(id)
   const meta = readMeta(dir)!
@@ -234,6 +244,7 @@ export function recoveryPrompt(id: string, waiting: string[]): string {
   return [
     `Phiên làm việc trước của dự án "${meta.name}" không mở lại được, nên đây là một phiên mới. Dự án vẫn còn nguyên trên đĩa.`,
     `Thư mục dự án (cwd): ${posix(dir)}.`,
+    ...channelLines(dir),
     'Trước khi làm gì: đọc .vidcc/state.json, .vidcc/approvals.json và các file trong work/ để biết đã làm tới đâu. Không làm lại những gì đã xong; giữ nguyên các lựa chọn của người dùng (cảnh đã khoá, tư liệu đã duyệt/loại, work/audio.json, intro/outro).',
     '',
     'Yêu cầu ban đầu:',
@@ -555,7 +566,7 @@ export function kickoffPrompt(id: string): string {
   return [
     `Dự án mới: "${meta.name}".`,
     `Thư mục dự án (cwd): ${posix(dir)}. Đầu vào đã nằm trong input/.`,
-    ...(meta.channel ? [`Kênh: "${meta.channel.name}", ngôn ngữ ${meta.channel.language} (project.json "channel").`] : []),
+    ...channelLines(dir),
     '',
     'Yêu cầu của tôi:',
     meta.brief || '(không có mô tả thêm — hãy làm video tài liệu khớp với kịch bản và audio)',

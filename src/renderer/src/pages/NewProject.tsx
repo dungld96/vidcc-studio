@@ -11,23 +11,26 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
   const [kind, setKind] = useState<'local' | 'drive'>('local')
   const [path, setPath] = useState('')
   const [url, setUrl] = useState('')
-  const [brief, setBrief] = useState('')
+  // 3.5 step 4: the channel's defaults fill the form; only the inputs are left to choose
+  const d = props.channel.defaults
+  const [brief, setBrief] = useState(d?.brief ?? '')
+  const [toChannel, setToChannel] = useState(!!props.channel.driveFolder)
   const [deliver, setDeliver] = useState(true)
-  const [light, setLight] = useState(false)
+  const [light, setLight] = useState(!!d?.light)
   const [intro, setIntro] = useState<string | null>(null)
   const [outro, setOutro] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [drive, setDrive] = useState({ configured: false, connected: false })
-  const [mode, setMode] = useState<ProjectMode>('guided')
+  const [drive, setDrive] = useState({ configured: false, connected: false, own: false })
+  const [mode, setMode] = useState<ProjectMode>(d?.mode ?? 'guided')
   const [checks, setChecks] = useState<CheckResult[] | null>(null)
   // autonomous mode starts with nobody watching: the machine must be ready first
   useEffect(() => { if (mode === 'auto' && !checks) api.checks().then(setChecks).catch(() => setChecks([])) }, [mode, checks])
   const notReady = mode === 'auto' ? (checks ?? []).filter((c) => !c.ok && (c.name !== 'Google Drive' || kind === 'drive')) : []   // Drive is optional
 
   useEffect(() => {
-    api.google.status().then(setDrive)
+    api.google.status(props.channel.id).then(setDrive)
     // Pre-select the channel's defaults; the user can change or clear them here.
     api.stock.list(props.channel.id).then((clips) => {
       const ok = (id: string | null) => (id && clips.some((c) => c.id === id && !c.missing) ? id : null)
@@ -60,6 +63,7 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
     try {
       const id = await api.projects.create({
         name: name.trim(), brief, light, intro, outro, autoStart: true, mode, deliverToSourceFolder: kind === 'drive' && deliver, channelId: props.channel.id,
+        deliverToChannelFolder: toChannel,
         source: kind === 'local' ? { kind: 'local', path } : { kind: 'drive', url }
       })
       props.onCreated(id)
@@ -92,7 +96,7 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
         ) : (
           <>
             <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
-            {!drive.connected && <p className="small warn-text">Chưa kết nối Google Drive. Vào Cài đặt → Google Drive trước.</p>}
+            {!drive.connected && !drive.own && <p className="small warn-text">Chưa kết nối Google Drive. Vào Cài đặt → Google Drive, hoặc ⚙ Kênh → Google Drive của kênh.</p>}
             <label className="check"><input type="checkbox" checked={deliver} onChange={(e) => setDeliver(e.target.checked)} /> Cho phép tải kết quả lên lại thư mục này (bạn vẫn bấm nút tải lên ở bước Bàn giao)</label>
           </>
         )}
@@ -109,6 +113,13 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
         <ClipPicker channelId={props.channel.id} intro={intro} outro={outro} onChange={(k, v) => (k === 'intro' ? setIntro(v) : setOutro(v))} />
       </div>
 
+
+      {props.channel.driveFolder && (
+        <label className="check" style={{ marginBottom: 16 }}>
+          <input type="checkbox" checked={toChannel} onChange={(e) => setToChannel(e.target.checked)} />
+          Tải kết quả lên thư mục Drive của kênh <span className="small muted">(khi không giao về thư mục Drive nguồn; bạn vẫn bấm nút tải lên ở bước Bàn giao)</span>
+        </label>
+      )}
       <label className="check" style={{ marginBottom: 16 }}>
         <input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} />
         Tạo thêm bản nhẹ để xem trước <span className="small muted">(720p, nén tối đa — tiện gửi duyệt hoặc xem trên điện thoại)</span>

@@ -257,9 +257,15 @@ Việc cần làm:
 - **Xong khi:** một video tiếng Anh và một video tiếng Việt ra đúng chữ, đủ dấu ở phụ đề, thẻ chương và thumbnail.
 
 **Bước 4 — Phần còn lại theo kênh**
-- [ ] Mẫu phong cách video (1.4) và preset âm thanh là mặc định của kênh
-- [ ] Brief mặc định và ghi chú cho agent của kênh
-- [ ] Thư mục Drive giao bài và đăng nhập Google theo kênh; đăng YouTube (3.2) dùng tài khoản của kênh
+- [x] Mẫu phong cách video (1.4) và preset âm thanh là mặc định của kênh
+      (`ChannelConfig.defaults.render` / `.audio` → `work/render.json` / `work/audio.json` của dự án mới, chỉ các khoá kênh đặt;
+      lấy được từ một dự án của kênh. Thư viện preset và "Giống kênh X" của 1.4 vẫn để ở mục 1.4)
+- [x] Brief mặc định và ghi chú cho agent của kênh
+      (brief, cách làm, bản nhẹ điền sẵn khi tạo dự án; ghi chú → `channel/notes.md` của dự án, agent đọc từ lời mở đầu /
+      playbook, đi theo "Cập nhật theo kênh")
+- [x] Thư mục Drive giao bài và đăng nhập Google theo kênh; đăng YouTube (3.2) dùng tài khoản của kênh
+      (token riêng `<userData>/channels/<id>/google-token.bin`, không có thì dùng tài khoản chung; nhập, tải lên dùng tài khoản
+      của kênh. Đăng YouTube chưa có (3.2): khi làm thì dùng cùng tài khoản này)
 - **Xong khi:** tạo dự án mới ở một kênh không phải chọn lại gì ngoài đầu vào.
 
 **Bước 5 — Trợ lý tạo kênh, duyệt và sửa tay**

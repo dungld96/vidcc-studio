@@ -107,7 +107,11 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   stopped and before resuming: old root projects and `<userData>/stock` go into a channel named after the thumbnail skill's
   brand. Clip references are absolute and re-found by id when a channel folder moves (`relinkClips`). The agent may not
   edit `channel.json` / `clips/` / `thumbnail/` nor the project's `channel/` copy (deny rules in `guard.ts`).
-  `Settings.currentChannel` is the one the app shows. Thumbnail profiles: `src/main/thumbprofile.ts` (template per
+  `Settings.currentChannel` is the one the app shows. `ChannelConfig.defaults` (brief, notes, mode, light, render, audio)
+  start a new project (`applyDefaultsToProject`: only the keys set go into `work/render.json` / `work/audio.json`, the
+  agent fills the rest; notes → `channel/notes.md`, the only default that follows "Cập nhật theo kênh" and bumps `rev`).
+  Google: a channel may sign in with its own account (`<userData>/channels/<id>/google-token.bin`, `accountFor` in
+  `google.ts`), else the shared one; its `driveFolder` is where new projects deliver. Thumbnail profiles: `src/main/thumbprofile.ts` (template per
   language, copy into projects at creation / "Cập nhật theo kênh" / start for older projects, preview).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:

@@ -114,7 +114,8 @@ export default function SettingsPage() {
       <p className="small muted">Intro / outro nằm trong cài đặt của từng kênh (nút “⚙ Kênh” trên thanh trên cùng).</p>
 
       <section className="card">
-        <h2>Google Drive</h2>
+        <h2>Google Drive (tài khoản chung)</h2>
+        <p className="small muted">Các kênh dùng tài khoản này, trừ kênh đăng nhập tài khoản riêng ở ⚙ Kênh → Google Drive của kênh.</p>
         <p className="small muted">
           Tạo OAuth client loại <b>Desktop app</b> trong Google Cloud Console (APIs &amp; Services → Credentials), bật Google Drive API, rồi dán Client ID / Client secret vào đây. Token được mã hoá và chỉ app dùng.
         </p>

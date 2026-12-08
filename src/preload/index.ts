@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelSummary, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
+  AudioConfig, ChannelConfig, ChannelDefaults, ChannelSummary, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -12,10 +12,11 @@ const api = {
   },
   checks: () => inv<CheckResult[]>('checks:run'),
   setupToolkit: () => inv<{ ok: boolean; log: string }>('toolkit:setup'),
+  /** the shared Google account, or with a channel id that channel's own (`own`) */
   google: {
-    status: () => inv<{ configured: boolean; connected: boolean }>('google:status'),
-    connect: () => inv<void>('google:connect'),
-    disconnect: () => inv<void>('google:disconnect')
+    status: (cid?: string | null) => inv<{ configured: boolean; connected: boolean; own: boolean }>('google:status', cid ?? null),
+    connect: (cid?: string | null) => inv<void>('google:connect', cid ?? null),
+    disconnect: (cid?: string | null) => inv<void>('google:disconnect', cid ?? null)
   },
   /** "Gói lỗi": zip for a project (or the app alone with null); the saved path, or null if cancelled. */
   errorBundle: (id: string | null) => inv<string | null>('bundle:make', id),
@@ -80,7 +81,10 @@ const api = {
     /** profileFrom: start the thumbnail profile from that channel's instead of the language's template */
     create: (i: { name: string; language: string; profileFrom?: string | null }) => inv<ChannelConfig>('channels:create', i),
     update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
-    setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId)
+    setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId),
+    /** what new projects start with; driveUrl: the channel's delivery folder ('' = none) */
+    updateDefaults: (cid: string, p: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => inv<ChannelConfig>('channels:updateDefaults', cid, p),
+    defaultsFromProject: (projectId: string) => inv<Pick<ChannelDefaults, 'render' | 'audio'>>('channels:defaultsFromProject', projectId)
   },
   /** a channel's thumbnail profile (<channel>/thumbnail/) */
   thumbProfile: {

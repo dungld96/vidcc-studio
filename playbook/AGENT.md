@@ -169,9 +169,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 8. **deliver** — Background music: pick the mood that fits the narration (`somber` for
    war/loss, `tense` for conflict, `hopeful` for progress, `calm` for reflective or
    sleep/work-listening content) and write `work/audio.json`, e.g.
-   `{"music": true, "source": "generated", "mood": "somber", "level_db": -10}`. If the human
-   already changed `work/audio.json` in the app (mood, level, a chosen variation `"seed"`),
-   keep their choices. `assemble.py` composes the score (`music.py`; recomposed by itself
+   `{"music": true, "source": "generated", "mood": "somber", "level_db": -10}`. If
+   `work/audio.json` already holds settings (the channel's defaults, or the human's changes in the
+   app: mood, level, a chosen variation `"seed"`), keep them and only add what is missing. `assemble.py` composes the score (`music.py`; recomposed by itself
    whenever mood, variation, accents or the plan's timing changed — `music.py . --status`
    tells), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
    Check with `mix.py . --preview <start> 60` if unsure. Then
@@ -194,7 +194,14 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 - The project belongs to a channel: `project.json` → `channel` (`name`, `language`) is the app's copy
   of it. Write everything the viewer reads (thumbnail text, YouTube title and description,
   chapter titles) in the channel's language. The channel's own files (`../channel.json`,
-  `../clips/`) are the human's: never change them.
+  `../clips/`, `../thumbnail/`) and the project's copy of them (`channel/`) are the human's:
+  read them, never change them.
+- `channel/notes.md`, when there is one, is the channel's standing instructions to you (tone,
+  sources to prefer or avoid, what its videos always or never do). Read it before you start and
+  follow it at every stage, like the brief; the brief of this video wins where they differ.
+- `work/render.json` and `work/audio.json` that exist before you write them come from the channel's
+  defaults or from the human: keep every setting they hold and add only what is missing (for
+  example the music's mood when they set none).
 
 - The human edits shots in the app (swap asset, change label, chapter-card background,
   lock). Shots with `"locked": true` are theirs: never change them; `plan.py` preserves

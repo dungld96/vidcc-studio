@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelDefaults, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import * as channels from './channels'
 import { copyProfileToProject } from './thumbprofile'
 import * as agent from './agent'
@@ -121,7 +121,10 @@ async function createProject(input: NewProjectInput): Promise<string> {
   const source = resolveSource(input.source)
   const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
   copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
-  const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId } : null
+  channels.applyDefaultsToProject(dir, input.channelId)              // render/audio settings, the agent notes
+  // delivered to the input's Drive folder, else (if asked) to the channel's
+  const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId }
+    : input.deliverToChannelFolder && channel.driveFolder ? { kind: 'drive', folderId: channel.driveFolder.folderId } : null
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
     intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel), autoStart: input.autoStart || input.mode === 'auto',
@@ -153,12 +156,13 @@ async function createBatch(input: QueueBatchInput): Promise<{ added: string[]; r
       } else {
         const folderId = google.parseFolderId(src.url.trim())
         if (!folderId) throw new Error('link thư mục Google Drive không hợp lệ')
-        name ||= await google.folderName(folderId).catch(() => `Drive ${folderId.slice(0, 8)}`)
+        name ||= await google.folderName(folderId, google.accountFor(input.channelId)).catch(() => `Drive ${folderId.slice(0, 8)}`)
         source = { kind: 'drive', url: src.url }
       }
       ids.push(await createProject({
         name, brief: input.brief, source, deliverToSourceFolder: input.deliverToSourceFolder, light: input.light,
-        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided', channelId: input.channelId
+        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided', channelId: input.channelId,
+        deliverToChannelFolder: input.deliverToChannelFolder
       }))
     } catch (e) {
       refused.push(`${where}: ${(e as Error).message}`)
@@ -232,7 +236,8 @@ async function importInputs(id: string, again: boolean): Promise<void> {
       for (const it of items) if (again && await alreadyThere(it.dest, it.size)) kept++
       got = await copyFiles(items, signal, (d, t, name) => updateJob(id, job, { progress: t ? d / t : 1, message: `${name} · ${mb(d)} / ${mb(t)}` }), again)
     } else {
-      const files = (await google.listFolder(meta.source.folderId)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
+      const account = google.accountFor(channelIdOfDir(dir))   // the channel's own Google account, if it has one
+      const files = (await google.listFolder(meta.source.folderId, account)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
       const total = files.reduce((a, f) => a + Number(f.size || 0), 0)
       let before = 0
       for (const f of files) {
@@ -240,7 +245,7 @@ async function importInputs(id: string, again: boolean): Promise<void> {
         if (again && f.size && await alreadyThere(google.driveDest(f, inputDir), Number(f.size))) { kept++; before += Number(f.size); continue }
         await google.downloadFile(f, inputDir, (n) => updateJob(id, job, {
           progress: total ? (before + n) / total : undefined, message: `Tải ${f.name} · ${mb(before + n)}${total ? ' / ' + mb(total) : ''}`
-        }), signal)
+        }), signal, account)
         before += Number(f.size || 0)
         got.push(f.name)
       }
@@ -384,9 +389,12 @@ function registerIpc() {
     if (ok) agent.releaseWaiting(listProjects().map((m) => m.id))
     return { ok, log: log.slice(-40).join('\n') }
   })
-  h('google:status', () => ({ configured: !!getSettings().googleClientId, connected: google.isConnected() }))
-  h('google:connect', () => google.connect())
-  h('google:disconnect', () => google.disconnect())
+  // the shared account (no channel id) or a channel's own (3.5)
+  h('google:status', (cid?: string | null) => ({
+    configured: !!getSettings().googleClientId, connected: google.isConnected(), own: cid ? google.isConnected(cid) : false
+  }))
+  h('google:connect', async (cid?: string | null) => { await google.connect(cid ?? null); push({ kind: 'channels-changed' }) })
+  h('google:disconnect', (cid?: string | null) => { google.disconnect(cid ?? null); push({ kind: 'channels-changed' }) })
 
   // "Gói lỗi" (0.4): read-only, so it works during an autonomous run too
   h('bundle:make', async (id: string | null): Promise<string | null> => {
@@ -454,6 +462,8 @@ function registerIpc() {
   h('channels:create', (input: { name: string; language: string; profileFrom?: string | null }) =>
     channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom }))
   h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
+  h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
+  h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
   h('thumbProfile:get', (cid: string) => channels.readThumbProfile(cid))
   h('thumbProfile:save', (cid: string, style: ThumbStyle, guide: string) => channels.saveThumbProfile(cid, style, guide))
@@ -576,6 +586,7 @@ function registerIpc() {
     const dir = projectDir(id)
     const meta = readMeta(dir)!
     const parent = meta.deliverTo?.folderId ?? null
+    const account = google.accountFor(channelIdOfDir(dir))
     const links: string[] = []
     for (const rel of files) {
       const { job, signal, end } = startAbortableJob(id, 'upload', `Tải lên Drive: ${rel}`)
@@ -583,10 +594,10 @@ function registerIpc() {
       const snap = uploadSnapshot(dir, src)
       try {
         const r = await google.uploadFile(snap.path, `${meta.name}_${rel.split('/').pop()}`, parent,
-          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal)
+          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal, account)
         const changed = snap.changed()
         if (changed && !snap.linked) {   // read in place and the file moved under us: not trustworthy
-          await google.deleteFile(r.id).catch(() => {})
+          await google.deleteFile(r.id, account).catch(() => {})
           throw new Error(`${rel} đã được ghép lại trong lúc tải lên; đã xoá bản tải dở trên Drive. Hãy tải lại.`)
         }
         const note = changed ? ` (bản lúc bắt đầu tải; ${rel} đã được ghép lại sau đó, bản mới chưa tải lên)` : ''

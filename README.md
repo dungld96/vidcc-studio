@@ -8,7 +8,7 @@
 
 | Khu vực | Làm gì |
 |---|---|
-| **Kênh** | Chọn kênh ở thanh trên cùng; mỗi kênh có tên, ngôn ngữ, thư viện intro/outro và các dự án của nó (**⚙ Kênh** để sửa) |
+| **Kênh** | Chọn kênh ở thanh trên cùng; mỗi kênh có tên, ngôn ngữ, mặc định cho dự án mới (mô tả yêu cầu, ghi chú cho agent, cách làm, phụ đề / hạt phim / chuyển cảnh, nhạc nền), hồ sơ thumbnail, thư viện intro/outro, tài khoản Google và thư mục Drive giao bài riêng, và các dự án của nó (**⚙ Kênh** để sửa) |
 | **Dự án** | Dự án của kênh đang chọn, tiến độ 8 công đoạn, việc đang chờ bạn; dự án chưa thuộc kênh nào thì chuyển vào một kênh |
 | **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent; agent đã dùng bao nhiêu lượt, token, thời gian |
 | **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
@@ -111,12 +111,14 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
 
 ```
 <thư mục dự án>/<kênh>/
-  channel.json                 tên kênh, ngôn ngữ, thư viện intro/outro + mặc định cho dự án mới
+  channel.json                 tên kênh, ngôn ngữ, thư viện intro/outro, mặc định cho dự án mới (defaults), thư mục Drive giao bài
+  thumbnail/                   hồ sơ thumbnail của kênh (style.json, guide.md, fonts/, examples/)
   clips/                       file intro/outro của kênh
   <dự án>/                     (bên dưới)
 
 <dự án>/
   project.json                 tên, yêu cầu, nguồn, intro/outro đã chọn, bản nhẹ bật/tắt, bản sao thông tin kênh ("channel")
+  channel/                     bản chép của kênh: thumbnail/ (hồ sơ thumbnail), notes.md (ghi chú của kênh cho agent)
   input/                       kịch bản, audio, srt
   work/research/queries.json   kế hoạch tìm tư liệu (agent viết)
   work/assets/manifest.json    thư viện tư liệu + trạng thái duyệt + nguồn/giấy phép

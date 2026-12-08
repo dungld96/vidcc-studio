@@ -178,7 +178,7 @@ export default function ProjectView({ id }: { id: string }) {
                   {' '}<button className="small" onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
                 </div>
               )}
-              {changingSource && !locked && <ChangeSource id={id} current={snap.summary.source} close={() => setChangingSource(false)} />}
+              {changingSource && !locked && <ChangeSource id={id} current={snap.summary.source} channelId={snap.summary.channelId} close={() => setChangingSource(false)} />}
               {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
               <h3>Yêu cầu ban đầu</h3>
               <pre className="desc">{snap.summary.brief || '(trống)'}</pre>
