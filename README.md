@@ -24,8 +24,10 @@
 2. **Git for Windows** (<https://git-scm.com>): Claude Code trên Windows cần Git Bash.
 3. **Python 3.12 hoặc 3.13** (<https://python.org>), nhớ tick *Add python.exe to PATH*. Bộ công cụ cài đúng các phiên bản đã kiểm (numpy, pillow, opencv ghim trong `toolkit/requirements.txt`, có kiểm mã băm).
 4. Cài **VidCC Studio**:
-   - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts), hoặc
+   - Tải bộ cài `VidCC-Studio-Setup-x.y.z.exe` từ máy chủ cập nhật (`https://<địa-chỉ>/latest.yml` ghi tên bộ cài mới nhất) hoặc từ tab **Actions** của repo này (workflow *Build Windows installer* → Artifacts), hoặc
    - tự build (mục bên dưới).
+
+   Sau đó app tự cập nhật: tự tải bản mới, cài khi bạn thoát app hoặc bấm **Khởi động lại để cập nhật** (nút trên thanh trên cùng, hoặc Cài đặt → Cập nhật). Bản mới không bao giờ tự cài giữa lúc agent hay hàng đợi đang chạy. Dựng máy chủ cập nhật và phát hành bản mới: [`docs/UPDATES.md`](docs/UPDATES.md).
 5. Mở app → **Cài đặt** → bấm **Kiểm tra lại** → **Cài bộ công cụ Python**. App tạo một môi trường Python riêng và cài numpy, pillow, opencv đúng phiên bản. Sau khi cập nhật app, nếu mục Kiểm tra máy báo *Bộ công cụ cần cập nhật* thì bấm cài lại. Bộ công cụ chỉ chạy bằng môi trường riêng này: khi chưa cài, các thao tác cần nó báo lỗi rõ ràng và agent chờ (dự án *Tạo & bắt đầu* tự chạy ngay khi cài xong).
 6. (Tuỳ chọn) **Google Drive**: xem mục bên dưới.
 
@@ -36,7 +38,7 @@ git clone https://github.com/dungld96/vidcc-studio
 cd vidcc-studio
 npm install
 npm run dev        # chạy thử
-npm run dist:win   # tạo bộ cài trong release/<version>/
+npm run dist:win   # tạo bộ cài trong release/<version>/ (không tự cập nhật; bản phát hành do CI build, xem docs/UPDATES.md)
 ```
 
 ## Cách dùng
@@ -92,7 +94,8 @@ Electron app (src/)
 │   ├── agent.ts     claude -p --input-format stream-json --output-format stream-json (2 chiều, 1 tiến trình/dự án)
 │   ├── jobs.ts      chạy toolkit (render/plan/assemble) trực tiếp từ app, đọc tiến độ @@vidcc
 │   ├── projects.ts  đọc/ghi các file hợp đồng, theo dõi thay đổi (fs.watch)
-│   └── google.ts    OAuth loopback + PKCE, list/download/upload resumable
+│   ├── google.ts    OAuth loopback + PKCE, list/download/upload resumable
+│   └── updater.ts   tự cập nhật (electron-updater, thư mục HTTPS công khai: docs/UPDATES.md)
 ├── preload/         API an toàn cho giao diện (contextIsolation)
 └── renderer/        React: Dự án, Hoạt động, Duyệt, Tư liệu, Cảnh, Xem trước, Bàn giao, Cài đặt
 toolkit/             Python: công cụ media mà agent và app cùng dùng

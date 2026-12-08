@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# Self-update (docs/UPDATES.md):
+#   vars.VIDCC_UPDATE_URL             public HTTPS folder the installed app checks (built into the app)
+#   secrets.UPDATE_S3_*               where a tag's release is uploaded (any S3-compatible storage, e.g. Cloudflare R2)
+#   secrets.WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD   optional code-signing certificate (.pfx as base64)
 jobs:
   build:
     runs-on: windows-latest
@@ -15,15 +19,63 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: A release tag matches package.json's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1; }
       - run: npm ci
       - run: npm run typecheck
       - name: Fonts are in place (postinstall copies them into toolkit/fonts)
         run: node -e "for (const f of ['NotoSerifJP-Bold.ttf','NotoSansJP-Bold.ttf','OFL.txt']) require('fs').statSync('toolkit/fonts/'+f)"
-      - run: npm run dist:win
+      - run: npx electron-vite build
+      - name: Installer (with the update URL when one is set)
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          VIDCC_UPDATE_URL: ${{ vars.VIDCC_UPDATE_URL }}
+        run: |
+          args=(--win nsis --publish never)
+          if [ -n "$VIDCC_UPDATE_URL" ]; then
+            args+=(-c.publish.provider=generic "-c.publish.url=$VIDCC_UPDATE_URL")
+          else
+            echo "::warning::vars.VIDCC_UPDATE_URL is not set: this build will not update itself"
+          fi
+          npx electron-builder "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: VidCC-Studio-Setup
-          path: release/**/*.exe
+          path: |
+            release/**/*.exe
+            release/**/*.exe.blockmap
+            release/**/latest.yml
           if-no-files-found: error
+      # Only a tag publishes. The installer and its blockmap go first, latest.yml last: an app
+      # never sees a latest.yml that points at a file not uploaded yet.
+      - name: Publish the update
+        if: startsWith(github.ref, 'refs/tags/v') && vars.VIDCC_UPDATE_URL != ''
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.UPDATE_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.UPDATE_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.UPDATE_S3_REGION || 'auto' }}
+          # Cloudflare R2 and other S3-compatible stores refuse the newer default checksums
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: ${{ secrets.UPDATE_S3_ENDPOINT }}
+          BUCKET: ${{ secrets.UPDATE_S3_BUCKET }}
+          PREFIX: ${{ vars.UPDATE_S3_PREFIX }}
+        run: |
+          if [ -z "$BUCKET" ]; then echo "::notice::No UPDATE_S3_BUCKET: upload the artifact's files by hand (docs/UPDATES.md)"; exit 0; fi
+          v=$(node -p "require('./package.json').version")
+          dir="release/$v"
+          dest="s3://$BUCKET/${PREFIX:+${PREFIX%/}/}"
+          ep=(); [ -n "$ENDPOINT" ] && ep=(--endpoint-url "$ENDPOINT")
+          exe="VidCC-Studio-Setup-$v.exe"
+          aws s3 cp "${ep[@]}" "$dir/$exe" "$dest$exe" --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp "${ep[@]}" "$dir/$exe.blockmap" "$dest$exe.blockmap" --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp "${ep[@]}" "$dir/latest.yml" "${dest}latest.yml" --cache-control "no-cache" --content-type "text/yaml"
+          echo "Published $v to $VIDCC_UPDATE_URL"

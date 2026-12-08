@@ -5,6 +5,7 @@ import QueueAdd from './pages/QueueAdd'
 import ProjectView from './pages/Project'
 import SettingsPage from './pages/Settings'
 import { api } from './lib'
+import { useUpdate } from './components/UpdateCard'
 import logo from './assets/logo.png'
 
 export type View = { name: 'home'; notice?: string[] } | { name: 'new' } | { name: 'queue-add' } | { name: 'settings' } | { name: 'project'; id: string }
@@ -12,6 +13,7 @@ export type View = { name: 'home'; notice?: string[] } | { name: 'new' } | { nam
 export default function App() {
   const [view, setView] = useState<View>({ name: 'home' })
   const [needsSetup, setNeedsSetup] = useState(false)
+  const update = useUpdate()
 
   useEffect(() => {
     api.checks().then((c) => setNeedsSetup(c.some((x) => !x.ok && x.name !== 'Google Drive')))
@@ -24,6 +26,11 @@ export default function App() {
           <img className="logo" src={logo} alt="" /> VidCC Studio
         </button>
         <div className="grow" />
+        {update?.status === 'ready' && (
+          <button className="ghost" title="Bản mới đã tải xong: khởi động lại để cài (hoặc nó tự cài khi bạn thoát app)" onClick={() => api.update.install()}>
+            ⟳ Cập nhật {update.version}
+          </button>
+        )}
         <button className="ghost" onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
         <button className={`ghost ${needsSetup ? 'warn' : ''}`} onClick={() => setView({ name: 'settings' })}>
           {needsSetup ? '⚠ Cài đặt' : 'Cài đặt'}
