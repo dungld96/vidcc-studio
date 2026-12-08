@@ -6,15 +6,15 @@
 // project until the human asks for it ("Cập nhật theo kênh").
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { snapshotOf } from '@shared/types'
-import type { ChannelClipRef, ChannelConfig, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind } from '@shared/types'
+import type { ChannelClipRef, ChannelConfig, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
 import { getSettings, saveSettings } from './settings'
 import { push } from './bus'
 import { withLock } from './locks'
 import { copyOne } from './copy'
-import { skillsDir } from './env'
+import * as thumb from './thumbprofile'
 import {
   freeDir, isChannelDir, listProjects, readJson, readJsonStrict, readMeta, setProjectDir, writeJson
 } from './projects'
@@ -43,6 +43,8 @@ export function listChannels(): ChannelSummary[] {
     if (!isChannelDir(dir)) continue
     const c = readChannel(dir)
     if (!c) continue
+    // channels from before 3.5 step 2 (the migrated one gets the examples it was made with)
+    try { thumb.ensureChannelProfile(dir, c.name, c.language, c.name === LEGACY_CHANNEL.name) } catch (e) { console.warn('thumbnail profile', dir, e) }
     dirs.set(c.id, dir)
     out.push({ ...c, dir, projects: counts.get(c.id) ?? 0 })
   }
@@ -82,9 +84,10 @@ function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) => T): T
   return r
 }
 
-export function createChannel(input: { name: string; language: string }): ChannelConfig {
+export function createChannel(input: { name: string; language: string; examples?: boolean; profileFrom?: string | null }): ChannelConfig {
   const name = input.name.trim()
   if (!name) throw new Error('Đặt tên kênh')
+  if (!/^[a-z]{2}$/.test(input.language)) throw new Error('Chọn ngôn ngữ của kênh')
   if (listChannels().some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) throw new Error(`Đã có kênh tên “${name}”`)
   const root = getSettings().projectsRoot
   mkdirSync(root, { recursive: true })
@@ -96,6 +99,8 @@ export function createChannel(input: { name: string; language: string }): Channe
     clips: [], defaultIntro: null, defaultOutro: null
   }
   writeJson(channelFile(dir), c)
+  if (input.profileFrom) thumb.copyChannelProfile(channelDir(input.profileFrom), dir, name)
+  else thumb.ensureChannelProfile(dir, name, c.language, input.examples)
   dirs.set(c.id, dir)
   if (!getSettings().currentChannel) saveSettings({ currentChannel: c.id })
   push({ kind: 'channels-changed' })
@@ -219,28 +224,54 @@ export function moveProjectInto(projectDir: string, channelId: string): string {
   return dest
 }
 
-/** "Cập nhật theo kênh": the project takes the channel's current name and language (its own choices, such as
- * its intro/outro, stay). */
+/** "Cập nhật theo kênh": the project takes the channel's current name, language and thumbnail profile (its own
+ * choices, such as its intro/outro, stay). */
 export function refreshProjectChannel(projectDir: string, channelId: string): void {
+  thumb.copyProfileToProject(channelDir(channelId), projectDir)
   patchProjectMeta(projectDir, { channel: snapshotOf(getChannel(channelId)) })
 }
 
-// ------------------------------------------------------------------ migration to channels (once)
-// Before 3.5 the projects sat directly in the projects root and the intro/outro library in <userData>/stock.
-// The first start with channels puts them all in one channel, named after the channel the thumbnail skill was
-// made for (every project so far was made for it). Done once (<userData>/channels-migrated); a project that
-// could not be moved (a file held open) stays in the root, listed with no channel, and is moved by hand.
-const migratedFlag = () => join(app.getPath('userData'), 'channels-migrated')
-
-function brandName(): string {
-  try {
-    const s = JSON.parse(readFileSync(join(skillsDir(), 'yt-thumbnail', 'style.json'), 'utf-8')) as { channel?: string }
-    if (s.channel?.trim()) return s.channel.trim()
-  } catch { /* none */ }
-  return 'Kênh của tôi'
+/** Projects in a channel that have no copy of its thumbnail profile yet (made before 3.5 step 2) get one: the
+ * profile they always used (the channel's is the old style.json for the channel it was migrated from). */
+export function ensureProjectProfiles(): void {
+  for (const p of listProjects()) {
+    if (!p.channelId || thumb.projectHasProfile(p.dir)) continue
+    try { thumb.copyProfileToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('thumbnail profile copy', p.dir, e) }
+  }
 }
 
-const CJK_KANA = /[぀-ヿ]/
+// ------------------------------------------------------------------ thumbnail profile (3.5 step 2)
+export const readThumbProfile = (id: string) => thumb.readProfile(channelDir(id))
+
+/** Saved under the channel's lock; projects see it after "Cập nhật theo kênh" (rev bumped). */
+export function saveThumbProfile(id: string, style: ThumbStyle, guide: string): void {
+  editChannel(id, (c, dir) => {
+    thumb.writeProfile(dir, style, guide)
+    c.rev = (c.rev ?? 1) + 1
+  })
+}
+
+export function resetThumbProfile(id: string): void {
+  editChannel(id, (c, dir) => {
+    thumb.resetChannelProfile(dir, c.language)
+    c.rev = (c.rev ?? 1) + 1
+  })
+}
+
+export function addThumbFont(id: string, src: string): string {
+  return thumb.addProfileFont(channelDir(id), src)
+}
+
+export const previewThumbProfile = (id: string) => thumb.previewProfile(channelDir(id))
+
+// ------------------------------------------------------------------ migration to channels (once)
+// Before 3.5 the projects sat directly in the projects root and the intro/outro library in <userData>/stock.
+// The first start with channels puts them all in one channel: the one the thumbnail skill was hard-wired to until
+// then (its style.json drew this brand on every thumbnail), with that look as its thumbnail profile (the ja
+// template and its examples). Done once (<userData>/channels-migrated); a project that could not be moved (a file
+// held open) stays in the root, listed with no channel, and is moved by hand.
+const migratedFlag = () => join(app.getPath('userData'), 'channels-migrated')
+const LEGACY_CHANNEL = { name: '時代の断面', language: 'ja' }
 
 export function migrateToChannels(): { moved: string[]; failed: string[] } | null {
   if (existsSync(migratedFlag())) return null
@@ -250,9 +281,9 @@ export function migrateToChannels(): { moved: string[]; failed: string[] } | nul
   const loose = listProjects().filter((p) => !p.channelId)
   const res = { moved: [] as string[], failed: [] as string[] }
   if (loose.length || oldClips.length) {
-    const name = brandName()
-    const existing = listChannels().find((c) => c.name === name)
-    const ch = existing ?? createChannel({ name, language: CJK_KANA.test(name) ? 'ja' : 'en' })
+    const existing = listChannels().find((c) => c.name === LEGACY_CHANNEL.name)
+    // the ja template's example thumbnails are this channel's own
+    const ch = existing ?? createChannel({ ...LEGACY_CHANNEL, examples: true })
     const dir = channelDir(ch.id)
     // the library: files moved into the channel (copied when on another drive), same clip ids
     const entries: StockClipEntry[] = []

@@ -210,12 +210,13 @@ nằm trong Cài đặt chung, font phụ đề chỉ có bản JP.
 **Bước 2 — Hồ sơ thumbnail theo kênh**
 
 Đã chốt:
-- **Hồ sơ nằm trong thư mục kênh:** `<kênh>/thumbnail/` gồm `style.json` (như hiện nay + `language`, `fonts.files`,
+- **Hồ sơ nằm trong thư mục kênh:** `<kênh>/thumbnail/` gồm `style.json` (như hiện nay + `language`, `font_files`, `layouts`,
   `text`, `motif`, `ai.channel` / `ai.headline_font` / `ai.title_font`), `guide.md` (phần viết riêng của kênh: headline mẫu,
   câu sáo cần tránh, cách viết nhãn, đề tài cần tránh), `fonts/` (tuỳ chọn) và `examples/`. Dự án chép nó vào
   `channel/thumbnail/` (agent chỉ đọc).
 - **Script tìm hồ sơ theo thứ tự:** `--style` → đi ngược từ file spec tìm `channel/thumbnail/style.json` → hồ sơ mặc định
-  kèm skill. Script vẫn chạy độc lập; `thumbs.ts` đi cùng đường này. `.layout.json` ghi kênh + hash hồ sơ.
+  kèm skill (mẫu `ja`, không in tên kênh). Script vẫn chạy độc lập; `thumbs.ts` đi cùng đường này. `.layout.json` ghi kênh + hash hồ sơ
+  (`check.py` báo khi hồ sơ đã đổi sau lúc dựng ảnh).
 - **4 bố cục (`left`, `right`, `split`, `center`) dùng chung cho mọi kênh,** không có nhánh code theo kênh. Hồ sơ chỉ chọn
   bố cục được dùng, màu, font, cỡ chữ và bật/tắt gạch chân. **`split` bỏ hẳn đường chéo vàng, cho mọi kênh.**
 - **Mẫu mặc định theo ngôn ngữ:** `ja` (giữ nguyên như 時代の断面: đếm ký tự, headline ≤ 16, dòng ≤ 9, nhãn ≤ 12) và `en`
@@ -223,25 +224,27 @@ nằm trong Cài đặt chung, font phụ đề chỉ có bản JP.
   bắt đầu từ mẫu gần nhất rồi chỉnh trong hồ sơ.
 
 Việc cần làm:
-- [ ] Ảnh chuẩn: dựng toàn bộ spec trong `examples/` bằng code hiện tại trước khi sửa, giữ làm bài kiểm tra
-- [ ] `make.py`: font từ hồ sơ (tên font đóng kèm hoặc file trong `thumbnail/fonts/`), mặt chữ của `.ttc` chọn theo `language`
+- [x] Ảnh chuẩn: dựng toàn bộ spec trong `examples/` bằng code hiện tại trước khi sửa, giữ làm bài kiểm tra
+      (`skills/yt-thumbnail/tests/golden.py`: mọi bố cục, kiểu cũ và mới, ảnh AI, tiếng Nhật/Anh/Việt; so pixel, bố cục, kết quả `check.py`)
+- [x] `make.py`: font từ hồ sơ (tên font đóng kèm hoặc file trong `thumbnail/fonts/`), mặt chữ của `.ttc` chọn theo `language`
       (bỏ chọn "JP" viết cứng); gạch chân theo `motif`; bỏ đường chéo của `split`
-- [ ] `check.py`: đếm theo `text.count` (`chars` / `words`), bộ dấu câu theo ngôn ngữ; đọc số theo ngôn ngữ
+- [x] `check.py`: đếm theo `text.count` (`chars` / `words`), bộ dấu câu theo ngôn ngữ; đọc số theo ngôn ngữ
       (ja: số kanji, chữ số toàn khổ; en: "6,000" = 6000; vi: "6.000" = 6000, "6,5" = 6.5);
       **kiểm tra mới:** font có glyph cho mọi ký tự trong chữ (không ô vuông, không mất dấu)
-- [ ] `prompt.py`: mô tả kênh, ngôn ngữ và kiểu font lấy từ `ai` của hồ sơ, không viết cứng "Japanese"
-- [ ] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, spec, quy định YouTube), mở đầu bằng "đọc
+- [x] `prompt.py`: mô tả kênh, ngôn ngữ và kiểu font lấy từ `ai` của hồ sơ, không viết cứng "Japanese"
+- [x] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, spec, quy định YouTube), mở đầu bằng "đọc
       `channel/thumbnail/guide.md`"; phần tiếng Nhật chuyển sang `guide.md` của 時代の断面
-- [ ] Mẫu hồ sơ `ja` và `en`; 時代の断面 thành hồ sơ đầu tiên (từ `style.json` + phần riêng của `SKILL.md` + `examples/`)
-- [ ] App: thẻ "Thumbnail" trong trang kênh (màu, font có sẵn hoặc tải lên, giới hạn chữ, gạch chân, sửa `guide.md`,
+- [x] Mẫu hồ sơ `ja` và `en`; 時代の断面 thành hồ sơ đầu tiên (từ `style.json` + phần riêng của `SKILL.md` + `examples/`)
+- [x] App: thẻ "Thumbnail" trong trang kênh (màu, font có sẵn hoặc tải lên, giới hạn chữ, gạch chân, sửa `guide.md`,
       xem trước bằng một spec mẫu); kênh mới bắt đầu từ mẫu theo ngôn ngữ hoặc sao chép hồ sơ kênh khác
-- [ ] Cập nhật `CLAUDE.md` (phong cách kênh nằm trong hồ sơ kênh, không còn ở `style.json` của skill)
+- [x] Cập nhật `CLAUDE.md` (phong cách kênh nằm trong hồ sơ kênh, không còn ở `style.json` của skill)
 - **Xong khi:** `left` / `right` / `center` của 時代の断面 ra giống hệt từng pixel và `check.py` cho kết quả như cũ; `split`
   chỉ khác ở chỗ mất đường chéo; thêm một kênh tiếng Anh chỉ bằng hồ sơ, không sửa code, và thumbnail của nó đạt `check.py`.
 
 **Bước 3 — Font và chữ trong video theo ngôn ngữ kênh**
-- [ ] App kèm một cặp font sans + serif phủ Latin và tiếng Việt đủ dấu (ví dụ Be Vietnam Pro + Noto Serif, OFL) qua
+- [x] App kèm một cặp font sans + serif phủ Latin và tiếng Việt đủ dấu (ví dụ Be Vietnam Pro + Noto Serif, OFL) qua
       `scripts/fonts.mjs`, cạnh bộ Noto JP; kênh nào muốn font riêng thì tải lên thư mục kênh
+      (làm cùng bước 2: Be Vietnam Pro ExtraBold + Noto Serif Bold; thumbnail đã dùng, phụ đề / thẻ chương chưa)
 - [ ] Font phụ đề / thẻ chương / thẻ chữ lấy từ kênh; font vào hash đoạn (`font_signature`)
 - [ ] Ngắt dòng, nhận đề mục chương (`plan.py`) theo ngôn ngữ kênh thay vì đoán
 - [ ] Video của 時代の断面 render lại giống hệt (hash đoạn không đổi)

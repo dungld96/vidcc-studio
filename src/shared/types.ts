@@ -69,6 +69,26 @@ export interface ChannelSummary extends ChannelConfig {
   dir: string
   projects: number
 }
+/** <channel>/thumbnail/style.json (skills/yt-thumbnail/profiles/*): the keys the app edits are typed, the rest pass through. */
+export interface ThumbStyle {
+  channel?: string                       // the brand mark drawn on every thumbnail ('' = none)
+  language?: string
+  font_files?: { sans?: string; serif?: string }   // a bundled font name or "fonts/<file>"
+  layouts?: string[]
+  motif?: { underline?: boolean; [k: string]: unknown }
+  text?: { count?: 'chars' | 'words'; headline_max?: number; line_max?: number; label_max?: number; [k: string]: unknown }
+  colors?: Record<string, string>
+  preview?: { headline?: string[]; label?: string; [k: string]: unknown }
+  [k: string]: unknown
+}
+export interface ThumbProfile {
+  style: ThumbStyle
+  guide: string
+  fonts: { value: string; label: string }[]
+}
+export interface ThumbCheckLine { ok: boolean; hard: boolean; text: string }
+export interface ThumbPreview { images: { layout: string; file: string; check: ThumbCheckLine[] }[] }
+
 export const LANGUAGES: [string, string][] = [
   ['ja', 'Tiếng Nhật'], ['en', 'Tiếng Anh'], ['vi', 'Tiếng Việt'], ['zh', 'Tiếng Trung'], ['ko', 'Tiếng Hàn'],
   ['fr', 'Tiếng Pháp'], ['de', 'Tiếng Đức'], ['es', 'Tiếng Tây Ban Nha']

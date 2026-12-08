@@ -39,9 +39,13 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes. It covers the files, cues (plus the `SUB_TAIL` they linger), the
   default card background and the font files (`font_signature`); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
-- Thumbnails come only from the `skills/yt-thumbnail` skill; the channel look lives in its
-  `style.json`, and every thumbnail must pass its `check.py`. A picture from another image AI
-  enters only through `make.py --background` (text and brand are always ours).
+- Thumbnails come only from the `skills/yt-thumbnail` skill, one for every channel; a channel's look lives in
+  its thumbnail profile (`<channel>/thumbnail/style.json` + `guide.md`, from the skill's `profiles/<ja|en>`
+  templates; the project's copy in `channel/thumbnail/` is what the scripts read, `thumbprofile.py`), never in
+  code, and every thumbnail must pass `check.py`. Layouts are shared: a profile only picks, colours and sizes them.
+  Anything that changes a thumbnail's pixels must show in `skills/yt-thumbnail/tests/golden.py` (run it with the
+  venv; `--update` only for an intended change). A picture from another image AI enters only through
+  `make.py --background` (text and brand are always ours).
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
 - Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing. Python pins live in
@@ -100,7 +104,9 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   root has none and is moved by hand. `migrateToChannels` runs once (`<userData>/channels-migrated`) after the orphans are
   stopped and before resuming: old root projects and `<userData>/stock` go into a channel named after the thumbnail skill's
   brand. Clip references are absolute and re-found by id when a channel folder moves (`relinkClips`). The agent may not
-  edit `channel.json` / `clips/` (deny rules in `guard.ts`). `Settings.currentChannel` is the one the app shows.
+  edit `channel.json` / `clips/` / `thumbnail/` nor the project's `channel/` copy (deny rules in `guard.ts`).
+  `Settings.currentChannel` is the one the app shows. Thumbnail profiles: `src/main/thumbprofile.ts` (template per
+  language, copy into projects at creation / "Cập nhật theo kênh" / start for older projects, preview).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

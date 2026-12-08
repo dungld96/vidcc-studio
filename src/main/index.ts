@@ -4,8 +4,9 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import * as channels from './channels'
+import { copyProfileToProject } from './thumbprofile'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -50,6 +51,12 @@ function handleProtocol(req: Request): Response {
   const u = new URL(req.url)
   const [, projectId, ...rest] = decodeURIComponent(u.pathname).split('/')
   let file: string
+  if (u.hostname === 'c') {   // a channel's files (thumbnail preview): vidcc://c/<channelId>/<path>
+    try {
+      const f = safeJoin(channels.channelDir(projectId), rest.join('/'))
+      return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
+    } catch { return new Response('forbidden', { status: 403 }) }
+  }
   if (u.hostname === 'stock') {
     const c = channels.getClip(projectId)
     if (!c || !existsSync(c.path)) return new Response('not found', { status: 404 })
@@ -113,6 +120,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
   const channel = channels.getChannel(input.channelId)
   const source = resolveSource(input.source)
   const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
+  copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
   const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId } : null
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
@@ -443,9 +451,18 @@ function registerIpc() {
 
   // channels (3.5)
   h('channels:list', () => channels.listChannels())
-  h('channels:create', (input: { name: string; language: string }) => channels.createChannel(input))
+  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null }) =>
+    channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom }))
   h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
+  h('thumbProfile:get', (cid: string) => channels.readThumbProfile(cid))
+  h('thumbProfile:save', (cid: string, style: ThumbStyle, guide: string) => channels.saveThumbProfile(cid, style, guide))
+  h('thumbProfile:reset', (cid: string) => channels.resetThumbProfile(cid))
+  h('thumbProfile:preview', (cid: string) => channels.previewThumbProfile(cid))
+  h('thumbProfile:addFont', async (cid: string) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Font', extensions: ['ttf', 'otf', 'ttc'] }] })
+    return r.filePaths[0] ? channels.addThumbFont(cid, r.filePaths[0]) : null
+  })
   h('stock:list', (cid: string) => channels.listClips(cid))
   h('stock:add', async (cid: string, kind: StockKind) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] })
@@ -465,7 +482,7 @@ function registerIpc() {
     channels.refreshProjectChannel(dir, cid)
     push({ kind: 'projects-changed' })
     const c = channels.getChannel(cid)
-    agent.notifyAgent(id, `Người dùng đã cập nhật dự án theo kênh “${c.name}” (project.json "channel": ngôn ngữ ${c.language}).`)
+    agent.notifyAgent(id, `Người dùng đã cập nhật dự án theo kênh “${c.name}” (project.json "channel": ngôn ngữ ${c.language}; hồ sơ thumbnail mới trong channel/thumbnail/: đọc lại guide.md trước khi làm thumbnail).`)
   })
   hp('project:moveToChannel', (id: string, cid: string) => moveToChannel(id, cid))
 
@@ -643,6 +660,7 @@ async function recoverAfterRestart(): Promise<void> {
     if (m?.moved.length) unwatchAll()   // watchers of the old folders: the next snapshot watches the new ones
   } catch (e) { console.error('channel migration failed', e) }
   try { channels.relinkClips() } catch (e) { console.error('relinking clips failed', e) }
+  try { channels.ensureProjectProfiles() } catch (e) { console.error('thumbnail profiles failed', e) }
   try { ids = listProjects().map((p) => p.id) } catch { return }
   let resumed: string[] = []
   try { resumed = await agent.resumeInterrupted(ids, stopped) } catch (e) { console.error('resume failed', e) }

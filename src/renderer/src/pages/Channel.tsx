@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ChannelSummary } from '@shared/types'
-import { LANGUAGES } from '@shared/types'
+import { LANGUAGES, languageName } from '@shared/types'
 import { api, errMsg } from '../lib'
 import StockLibrary from '../components/StockLibrary'
+import ThumbProfileEditor from '../components/ThumbProfileEditor'
 
 function LanguageSelect(props: { value: string; onChange: (v: string) => void }) {
   return (
@@ -13,27 +14,35 @@ function LanguageSelect(props: { value: string; onChange: (v: string) => void })
 }
 
 /** "+ Kênh mới…" (3.5): a channel by hand. The channel assistant (step 5) will offer to build it from an idea. */
-export function NewChannel(props: { onCreated: (id: string) => void; onCancel: () => void }) {
+export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated: (id: string) => void; onCancel: () => void }) {
   const [name, setName] = useState('')
   const [language, setLanguage] = useState('en')
+  const [from, setFrom] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const create = async () => {
     setErr('')
     if (!name.trim()) return setErr('Đặt tên kênh')
     setBusy(true)
-    try { props.onCreated((await api.channels.create({ name: name.trim(), language })).id) } catch (e) { setErr(errMsg(e)); setBusy(false) }
+    try { props.onCreated((await api.channels.create({ name: name.trim(), language, profileFrom: from || null })).id) } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
     <div className="page narrow">
       <h1>Kênh mới</h1>
-      <p className="muted">Mỗi kênh có tên, ngôn ngữ và thư viện intro/outro riêng; các dự án của kênh nằm trong thư mục của kênh.</p>
+      <p className="muted">Mỗi kênh có tên, ngôn ngữ, hồ sơ thumbnail và thư viện intro/outro riêng; các dự án của kênh nằm trong thư mục của kênh. Hồ sơ thumbnail bắt đầu từ mẫu theo ngôn ngữ, sửa được sau khi tạo.</p>
       <label className="field"><span>Tên kênh (như trên YouTube)</span>
         <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="Tên kênh…" />
       </label>
       <label className="field"><span>Ngôn ngữ của kênh</span>
         <LanguageSelect value={language} onChange={setLanguage} />
         <span className="small muted">Một kênh, một ngôn ngữ: chữ trên thumbnail, tiêu đề và mô tả YouTube viết bằng ngôn ngữ này. Bản tiếng khác của một video là một dự án ở kênh khác.</span>
+      </label>
+      <label className="field"><span>Hồ sơ thumbnail bắt đầu từ</span>
+        <select value={from} onChange={(e) => setFrom(e.target.value)}>
+          <option value="">Mẫu cho {languageName(language)}</option>
+          {(props.channels ?? []).map((c) => <option key={c.id} value={c.id}>Sao chép từ kênh {c.name} ({languageName(c.language)})</option>)}
+        </select>
+        <span className="small muted">Màu, font, giới hạn chữ, hướng dẫn viết headline. Sửa được sau ở ⚙ Kênh → Thumbnail.</span>
       </label>
       {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
       <div className="row">
@@ -82,6 +91,7 @@ export default function ChannelPage(props: { id: string; channels: ChannelSummar
           {msg && <span className="small">{msg}</span>}
         </div>
       </section>
+      <ThumbProfileEditor channel={ch} />
       <StockLibrary channel={ch} />
     </div>
   )

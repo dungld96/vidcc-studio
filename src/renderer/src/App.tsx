@@ -74,7 +74,7 @@ export default function App() {
         {view.name === 'settings' && <SettingsPage />}
         {view.name === 'project' && <ProjectView id={view.id} />}
         {view.name === 'channel' && <ChannelPage id={view.id} channels={channels} />}
-        {view.name === 'channel-new' && <NewChannel onCreated={(id) => { setSaved(id); api.settings.save({ currentChannel: id }); setView({ name: 'channel', id }) }}
+        {view.name === 'channel-new' && <NewChannel channels={channels} onCreated={(id) => { setSaved(id); api.settings.save({ currentChannel: id }); setView({ name: 'channel', id }) }}
           onCancel={() => setView({ name: 'home' })} />}
       </main>
     </div>

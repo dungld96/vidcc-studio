@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelSummary, CheckResult, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
+  AudioConfig, ChannelConfig, ChannelSummary, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -77,9 +77,18 @@ const api = {
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),
   channels: {
     list: () => inv<ChannelSummary[]>('channels:list'),
-    create: (i: { name: string; language: string }) => inv<ChannelConfig>('channels:create', i),
+    /** profileFrom: start the thumbnail profile from that channel's instead of the language's template */
+    create: (i: { name: string; language: string; profileFrom?: string | null }) => inv<ChannelConfig>('channels:create', i),
     update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
     setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId)
+  },
+  /** a channel's thumbnail profile (<channel>/thumbnail/) */
+  thumbProfile: {
+    get: (cid: string) => inv<ThumbProfile>('thumbProfile:get', cid),
+    save: (cid: string, style: ThumbStyle, guide: string) => inv<void>('thumbProfile:save', cid, style, guide),
+    reset: (cid: string) => inv<void>('thumbProfile:reset', cid),
+    preview: (cid: string) => inv<ThumbPreview>('thumbProfile:preview', cid),
+    addFont: (cid: string) => inv<string | null>('thumbProfile:addFont', cid)
   },
   /** the intro/outro library of a channel */
   stock: {

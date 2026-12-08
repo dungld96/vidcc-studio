@@ -1,0 +1,11 @@
+{
+ "layout": "left",
+ "image": "../../profiles/ja/examples/src/matsuyama_painting.jpg",
+ "subject": [0.05, 0.0, 0.95, 0.75],
+ "mood": "neutral",
+ "headline": ["敵兵6000人が", "温泉に!?"],
+ "label": "日露戦争・松山 1905",
+ "facts": [{"text": "延べ6,000人", "cue": 3}],
+ "ai": {"subject": "Russian prisoners of war with Japanese guards in Matsuyama, 1905",
+        "scene": "enemy soldiers living freely in a Japanese spa town"}
+}
