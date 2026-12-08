@@ -92,7 +92,7 @@ export default function ThumbProfileEditor(props: { channel: ChannelSummary }) {
         <h2 className="grow">Thumbnail</h2>
         <button className="ghost small" onClick={reset}>Dùng lại mẫu…</button>
       </div>
-      <p className="small muted">Hồ sơ thumbnail của kênh: agent dựng và kiểm tra thumbnail theo hồ sơ này (bản chép trong từng dự án). Thư mục: <code>{ch.dir}/thumbnail</code></p>
+      <p className="small muted">Hồ sơ thumbnail của kênh: agent dựng và kiểm tra thumbnail theo hồ sơ này (bản chép trong từng dự án). Hai font ở đây cũng là font chữ trong video của kênh; đổi font thì các đoạn video có chữ được render lại. Thư mục: <code>{ch.dir}/thumbnail</code></p>
       {style.language && style.language !== ch.language && (
         <div className="banner warn small">Hồ sơ đang theo {languageName(style.language)}, còn kênh là {languageName(ch.language)}. <button className="small" onClick={reset}>Dùng mẫu {languageName(ch.language)}</button></div>
       )}
@@ -107,8 +107,8 @@ export default function ThumbProfileEditor(props: { channel: ChannelSummary }) {
               <option value="words">Theo từ (tiếng Anh, Việt…)</option>
             </select>
           </label>
-          {fontSelect('sans', 'Font chữ đậm (headline, nhãn)')}
-          {fontSelect('serif', 'Font có chân (tên kênh)')}
+          {fontSelect('sans', 'Font chữ đậm: headline, nhãn; phụ đề trong video')}
+          {fontSelect('serif', 'Font có chân: tên kênh; thẻ chương, chú thích tên trong video')}
         </div>
         <div className="grid3">
           {num('headline_max', 'Headline tối đa')}

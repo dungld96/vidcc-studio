@@ -245,9 +245,15 @@ Việc cần làm:
 - [x] App kèm một cặp font sans + serif phủ Latin và tiếng Việt đủ dấu (ví dụ Be Vietnam Pro + Noto Serif, OFL) qua
       `scripts/fonts.mjs`, cạnh bộ Noto JP; kênh nào muốn font riêng thì tải lên thư mục kênh
       (làm cùng bước 2: Be Vietnam Pro ExtraBold + Noto Serif Bold; thumbnail đã dùng, phụ đề / thẻ chương chưa)
-- [ ] Font phụ đề / thẻ chương / thẻ chữ lấy từ kênh; font vào hash đoạn (`font_signature`)
-- [ ] Ngắt dòng, nhận đề mục chương (`plan.py`) theo ngôn ngữ kênh thay vì đoán
-- [ ] Video của 時代の断面 render lại giống hệt (hash đoạn không đổi)
+- [x] Font phụ đề / thẻ chương / thẻ chữ lấy từ kênh; font vào hash đoạn (`font_signature`)
+      (`use_project_fonts` trong `vidcc/common.py`: `font_files` của hồ sơ kênh, một bộ font cho cả thumbnail và video;
+      không có thì cặp font đóng kèm theo ngôn ngữ kênh; dự án chưa có kênh vẫn dùng font Nhật như trước)
+- [x] Ngắt dòng, nhận đề mục chương (`plan.py`) theo ngôn ngữ kênh thay vì đoán
+      (đề mục chương theo ngôn ngữ kênh: ja 第N章/序章/終章, en Chapter/Part/Prologue/Epilogue, vi Chương/Phần/Mở đầu/Kết luận.
+      Ngắt dòng giữ cách nhận từng dòng chữ: dòng có chữ Nhật/Trung ngắt theo ký tự, còn lại theo dấu cách; đúng với cả dòng
+      chữ Latin trong video tiếng Nhật, và không đổi pixel của video cũ)
+- [x] Video của 時代の断面 render lại giống hệt (hash đoạn không đổi)
+      (`font_signature` của dự án kênh ja và dự án chưa có kênh giống hệt trước; không phải tăng `"v"`)
 - **Xong khi:** một video tiếng Anh và một video tiếng Việt ra đúng chữ, đủ dấu ở phụ đề, thẻ chương và thumbnail.
 
 **Bước 4 — Phần còn lại theo kênh**

@@ -32,7 +32,7 @@ import multiprocessing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (Project, emit, ffmpeg_bin, font, font_signature, fsync_file, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
+from vidcc.common import (Project, emit, ffmpeg_bin, font, font_signature, use_project_fonts, fsync_file, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
                           read_json, update_stage, write_json)
 
 W, H = 1920, 1080
@@ -60,6 +60,7 @@ def load_inputs(p):
 def init(project_root: str):
     import numpy as np
     p = Project(Path(project_root))
+    use_project_fonts(p.root)   # a worker draws with the project's fonts, as the parent hashed them
     plan, cfg, cues, swap = load_inputs(p)
     G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=cues, duration=float(plan["duration"]))
     G["swap"] = swap

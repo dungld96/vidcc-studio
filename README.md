@@ -153,7 +153,7 @@ python toolkit/state.py <dự án> stage render running --progress 0.4
 
 Làm nét ảnh dùng mô hình Real-ESRGAN `realesr-general-x4v3` (BSD-3, xem `toolkit/models/LICENSE-Real-ESRGAN.txt`) đã chuyển sang ONNX bằng `scripts/convert_realesrgan.py`; chạy bằng OpenCV nên không cần PyTorch hay GPU. Độ mờ được đo theo chi tiết thật trong ảnh (độ rộng mép) chứ không theo số pixel, nên bản scan to mà mờ cũng được xử lý. Chỉ làm nét, không tô màu, không dựng lại khuôn mặt.
 
-Font: app kèm sẵn Noto Serif JP Bold và Noto Sans JP Bold cho tiếng Nhật, Be Vietnam Pro ExtraBold và Noto Serif Bold cho chữ Latin (tiếng Anh, tiếng Việt đủ dấu…) (giấy phép SIL OFL 1.1, `toolkit/fonts/`, được `npm install` chép từ gói npm ghim phiên bản), nên video và thumbnail giống nhau trên mọi máy. `VIDCC_FONT_SERIF` / `VIDCC_FONT_SANS` đặt font khác; font dùng để vẽ chữ nằm trong hash của từng đoạn, nên đổi font thì các đoạn render lại.
+Font: app kèm sẵn Noto Serif JP Bold và Noto Sans JP Bold cho tiếng Nhật, Be Vietnam Pro ExtraBold và Noto Serif Bold cho chữ Latin (tiếng Anh, tiếng Việt đủ dấu…) (giấy phép SIL OFL 1.1, `toolkit/fonts/`, được `npm install` chép từ gói npm ghim phiên bản), nên video và thumbnail giống nhau trên mọi máy. Font chữ trong video theo kênh: hai font trong hồ sơ thumbnail của kênh (⚙ Kênh → Thumbnail) dùng cho cả thumbnail và video (phụ đề: font chữ đậm; thẻ chương, chú thích tên: font có chân); dự án chưa thuộc kênh dùng cặp font Nhật. `VIDCC_FONT_SERIF` / `VIDCC_FONT_SANS` đặt font khác; font dùng để vẽ chữ nằm trong hash của từng đoạn, nên đổi font thì các đoạn render lại.
 
 ## Skill thumbnail (`skills/yt-thumbnail`)
 

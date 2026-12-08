@@ -39,6 +39,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes. It covers the files, cues (plus the `SUB_TAIL` they linger), the
   default card background and the font files (`font_signature`); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
+  Which font is the channel's choice (`use_project_fonts` in `vidcc/common.py`: the profile's `font_files`, else the pair
+  for the channel's language, else Japanese); never pick a font by globbing the fonts folder.
 - Thumbnails come only from the `skills/yt-thumbnail` skill, one for every channel; a channel's look lives in
   its thumbnail profile (`<channel>/thumbnail/style.json` + `guide.md`, from the skill's `profiles/<ja|en>`
   templates; the project's copy in `channel/thumbnail/` is what the scripts read, `thumbprofile.py`), never in

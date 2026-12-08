@@ -56,6 +56,23 @@ TARGET_MAX = 9.5   # seconds of narration per shot before cutting
 MIN_SHOT = 3.5
 
 
+# How a subtitle line that opens a chapter starts, by the channel's language (3.5); a project with no channel
+# accepts all of them, as before channels.
+CHAPTER_HEADINGS = {
+    "ja": (r"序章|終章|第.+?章", r"[\s　:：]*"),
+    "zh": (r"序章|终章|終章|第.+?章", r"[\s　:：]*"),
+    "en": (r"Chapter \d+|Part \d+|Prologue|Epilogue", r"[\s:.\-–—]*"),
+    "vi": (r"Chương \w+|Phần \w+|Lời mở đầu|Mở đầu|Phần kết|Kết luận", r"[\s:.\-–—]*"),
+}
+
+
+def chapter_heading(language: str | None) -> re.Pattern:
+    if language in CHAPTER_HEADINGS:
+        words, sep = CHAPTER_HEADINGS[language]
+        return re.compile(rf"^({words}){sep}(.*)$", 0 if language in ("ja", "zh") else re.I)
+    return re.compile(r"^(序章|終章|第.+?章|Chapter \d+|Chương \w+)[\s　:：]*(.*)$")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
@@ -181,9 +198,10 @@ def build(p, seed: int, fresh: bool = False):
         return None
 
     chapters = resolve_chapters(structure.get("chapters") or [], cues, old)
-    if not chapters:  # fallback: Japanese-style chapter headings
+    if not chapters:  # fallback: the chapter headings of the channel's language, in the subtitles
+        heading = chapter_heading(((read_json(p.root / "project.json", {}) or {}).get("channel") or {}).get("language"))
         for c in cues:
-            mm = re.match(r"^(序章|終章|第.+?章|Chapter \d+|Chương \w+)[\s　:：]*(.*)$", c["t"])
+            mm = heading.match(c["t"])
             if mm:
                 chapters.append({"cue": c["i"], "num": mm.group(1), "title": mm.group(2) or mm.group(1)})
     fallback = structure.get("fallback_keys") or list(pools.keys())[:5]
