@@ -403,22 +403,27 @@ export interface Settings {
   imageApiBaseUrl: string   // e.g. https://api.openai.com/v1
   imageApiKey: string
   imageApiModel: string
-  /** Telegram bot (3.6, `src/main/telegram.ts`): off unless switched on; the token is kept encrypted like imageApiKey */
+  /** Remote control bots (3.6, `src/main/remote.ts`): each off unless switched on; tokens kept encrypted like imageApiKey */
   telegramEnabled: boolean
   telegramBotToken: string
+  /** Slack (Socket Mode): the bot token (xoxb-…) sends, the app-level token (xapp-…, connections:write) receives */
+  slackEnabled: boolean
+  slackBotToken: string
+  slackAppToken: string
 }
 
-/** The Telegram bot as the main process runs it (Settings → Telegram bot). The paired account lives in
- * <userData>/telegram.json, not in Settings (the settings page saves the whole object). */
-export interface TelegramStatus {
+export type BotVia = 'telegram' | 'slack'
+/** A remote control bot as the main process runs it (Settings → Telegram bot / Slack bot). The paired person lives in
+ * <userData>/telegram.json / slack.json, not in Settings (the settings page saves the whole object). */
+export interface BotStatus {
   /** off: switched off · no-token · starting · running · retrying: no connection, trying again · stopped: given up (`reason`) */
   state: 'off' | 'no-token' | 'starting' | 'running' | 'retrying' | 'stopped'
   reason?: string
-  /** the bot's @username, once Telegram answered */
+  /** the bot's name (@username on Telegram), once the service answered */
   bot?: string
-  /** the one Telegram account the bot listens to */
+  /** the one account the bot listens to */
   paired: { name: string } | null
-  /** a pairing in progress: the code to send as `/start <code>` and until when it works */
+  /** a pairing in progress: the code to send (`/start <code>` on Telegram, `ghepnoi <code>` on Slack) and until when it works */
   pairing?: { code: string; until: number }
 }
 
@@ -591,4 +596,4 @@ export type PushEvent =
   | { kind: 'queue'; queue: QueueState }
   | { kind: 'limits'; limits: PlanLimits }
   | { kind: 'update'; update: UpdateState }
-  | { kind: 'telegram'; telegram: TelegramStatus }
+  | { kind: 'bot'; via: BotVia; status: BotStatus }

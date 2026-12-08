@@ -2,7 +2,7 @@
 // why: the app's log, the machine check, and for a project its state, events, toolkit logs and
 // JSON files, plus a list of every file (names and sizes only). Pictures, video, audio and the
 // input texts are not included. Credentials never are: the settings are copied with the Google
-// client id and secret, the image API key and the Telegram bot token blanked, token files are not read, and their values are scrubbed from
+// client id and secret, the image API key and the bots' tokens blanked, token files are not read, and their values are scrubbed from
 // every text that goes in.
 import { app } from 'electron'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -28,7 +28,7 @@ function tail(buf: Buffer): Buffer {
 /** Every value that must not leave the machine, so a stray copy in a log is replaced too. */
 function secrets(): string[] {
   const s = getSettings()
-  return [s.googleClientSecret, s.googleClientId, s.imageApiKey, s.telegramBotToken].filter((x) => x && x.length >= 8)
+  return [s.googleClientSecret, s.googleClientId, s.imageApiKey, s.telegramBotToken, s.slackBotToken, s.slackAppToken].filter((x) => x && x.length >= 8)
 }
 
 function scrub(buf: Buffer, values: string[]): Buffer {
@@ -70,7 +70,8 @@ export async function makeBundle(projectId: string | null): Promise<BundleResult
     app: { version: app.getVersion(), packaged: app.isPackaged, locale: app.getLocale() },
     versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
     os: { platform: platform(), release: release(), arch: arch(), cpus: cpus().length, cpu: cpus()[0]?.model, memGB: +(totalmem() / 2 ** 30).toFixed(1), freeGB: +(freemem() / 2 ** 30).toFixed(1) },
-    settings: { ...s, googleClientId: s.googleClientId ? '[có]' : '', googleClientSecret: s.googleClientSecret ? '[có]' : '', imageApiKey: s.imageApiKey ? '[có]' : '', telegramBotToken: s.telegramBotToken ? '[có]' : '' },
+    settings: { ...s, googleClientId: s.googleClientId ? '[có]' : '', googleClientSecret: s.googleClientSecret ? '[có]' : '', imageApiKey: s.imageApiKey ? '[có]' : '', telegramBotToken: s.telegramBotToken ? '[có]' : '',
+      slackBotToken: s.slackBotToken ? '[có]' : '', slackAppToken: s.slackAppToken ? '[có]' : '' },
     project: projectId
   }
   add('info.json', JSON.stringify(info, null, 2))

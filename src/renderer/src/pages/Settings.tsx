@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CheckResult, Settings, TelegramStatus } from '@shared/types'
+import type { BotStatus, BotVia, CheckResult, Settings } from '@shared/types'
 import { api, errMsg } from '../lib'
 import { ErrorBundleButton } from '../components/ErrorBundle'
 import { UpdateCard } from '../components/UpdateCard'
@@ -23,17 +23,16 @@ export default function SettingsPage() {
   const [installing, setInstalling] = useState(false)
   const [g, setG] = useState({ configured: false, connected: false })
   const [msg, setMsg] = useState('')
-  const [tg, setTg] = useState<TelegramStatus | null>(null)
-  const [tgMsg, setTgMsg] = useState('')
+  const [bots, setBots] = useState<Partial<Record<BotVia, BotStatus>>>({})
 
   const recheck = () => { setChecks(null); api.checks().then(setChecks); api.google.status().then(setG) }
   useEffect(() => {
     api.settings.get().then((v) => { setS(v); setCustomModel(!isAlias(v.model)) })
     recheck()
-    api.telegram.status().then(setTg).catch(() => {})
+    for (const via of ['telegram', 'slack'] as const) api.bots.status(via).then((b) => setBots((x) => ({ ...x, [via]: b }))).catch(() => {})
     return api.onPush((ev) => {
       if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000))
-      if (ev.kind === 'telegram') setTg(ev.telegram)
+      if (ev.kind === 'bot') setBots((x) => ({ ...x, [ev.via]: ev.status }))
     })
   }, [])
 
@@ -160,7 +159,8 @@ export default function SettingsPage() {
         </>}
       </section>
 
-      <TelegramCard s={s} set={set} tg={tg} setTg={setTg} msg={tgMsg} setMsg={setTgMsg} />
+      <BotCard via="telegram" s={s} set={set} status={bots.telegram ?? null} onStatus={(b) => setBots((x) => ({ ...x, telegram: b }))} />
+      <BotCard via="slack" s={s} set={set} status={bots.slack ?? null} onStatus={(b) => setBots((x) => ({ ...x, slack: b }))} />
 
       <div className="row sticky-save">
         <button className="primary" onClick={save}>Lưu cài đặt</button>
@@ -170,74 +170,100 @@ export default function SettingsPage() {
   )
 }
 
-const TG_STATE: Record<TelegramStatus['state'], string> = {
+const BOT_STATE: Record<BotStatus['state'], string> = {
   off: 'Đang tắt', 'no-token': 'Chưa có token', starting: 'Đang kết nối…', running: 'Đang chạy',
   retrying: 'Mất kết nối, đang thử lại', stopped: 'Đã dừng'
 }
 
-/** Telegram bot (3.6): the switch and the token are settings (saved with "Lưu cài đặt"); pairing and the test
- * message act at once. */
-function TelegramCard(p: {
-  s: Settings; set: (x: Partial<Settings>) => void; tg: TelegramStatus | null; setTg: (t: TelegramStatus) => void
-  msg: string; setMsg: (m: string) => void
-}) {
-  const { s, tg } = p
+const WHAT_BOTS_DO = <>
+  Điều khiển app từ điện thoại khi không ngồi ở máy: tạo một dự án <b>Tự động hoàn toàn</b> từ link Google Drive và chạy ngay,
+  xem dự án đang chạy, dừng dự án, nhận thông báo khi bắt đầu, khi hết hạn mức và khi kết thúc. Mỗi lần chỉ một dự án; không tạo
+  được khi đang có việc chạy. Duyệt, sửa và tải lên Drive vẫn làm trên máy này. App phải mở và máy không được ngủ.
+</>
+
+/** A remote control bot (3.6): the switch and the tokens are settings (saved with "Lưu cài đặt"); pairing and the test
+ * message act at once. Telegram and Slack can be on together; notes go to both. */
+function BotCard(p: { via: BotVia; s: Settings; set: (x: Partial<Settings>) => void; status: BotStatus | null; onStatus: (b: BotStatus) => void }) {
+  const { s, status: b, via } = p
+  const [msg, setMsg] = useState('')
+  const slack = via === 'slack'
+  const on = slack ? s.slackEnabled : s.telegramEnabled
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
-    p.setMsg('')
-    try { await fn(); if (ok) p.setMsg(ok) } catch (e) { p.setMsg(errMsg(e)) }
+    setMsg('')
+    try { await fn(); if (ok) setMsg(ok) } catch (e) { setMsg(errMsg(e)) }
   }
-  const live = tg?.state === 'running'
-  const link = tg?.bot && tg.pairing ? `https://t.me/${tg.bot}?start=${tg.pairing.code}` : ''
+  const live = b?.state === 'running'
+  const pairText = slack ? `ghepnoi ${b?.pairing?.code ?? ''}` : `/start ${b?.pairing?.code ?? ''}`
+  const link = !slack && b?.bot && b.pairing ? `https://t.me/${b.bot}?start=${b.pairing.code}` : ''
+  const label = slack ? 'Kết nối Slack bot' : 'Kết nối Telegram bot'
   return (
     <section className="card">
       <div className="row">
-        <h2 className="grow">Telegram bot</h2>
-        <span className="small">Kết nối Telegram bot</span>
-        <label className="switch" title="Kết nối Telegram bot">
-          <input type="checkbox" checked={s.telegramEnabled} onChange={(e) => p.set({ telegramEnabled: e.target.checked })} />
+        <h2 className="grow">{slack ? 'Slack bot' : 'Telegram bot'}</h2>
+        <span className="small">{label}</span>
+        <label className="switch" title={label}>
+          <input type="checkbox" checked={on} onChange={(e) => p.set(slack ? { slackEnabled: e.target.checked } : { telegramEnabled: e.target.checked })} />
           <span className="slider" />
         </label>
       </div>
-      <p className="small muted">
-        Điều khiển app từ điện thoại khi không ngồi ở máy: tạo một dự án <b>Tự động hoàn toàn</b> từ link Google Drive và chạy ngay,
-        xem dự án đang chạy, dừng dự án, nhận thông báo khi bắt đầu, khi hết hạn mức và khi kết thúc. Mỗi lần chỉ một dự án; không tạo
-        được khi đang có việc chạy. Duyệt, sửa và tải lên Drive vẫn làm trên máy này. App phải mở và máy không được ngủ.
-      </p>
-      {s.telegramEnabled && <>
-        <p className="small muted">
-          Trên Telegram, nhắn <b>@BotFather</b> → <code>/newbot</code> → đặt tên, rồi dán token vào đây và bấm <b>Lưu cài đặt</b>.
-          Token được mã hoá, chỉ app dùng, agent không thấy. Sau đó bấm <b>Ghép nối</b>: bot chỉ nghe đúng tài khoản Telegram đã ghép.
-        </p>
-        <label className="field"><span>Bot token</span>
-          <input type="password" value={s.telegramBotToken} onChange={(e) => p.set({ telegramBotToken: e.target.value.trim() })} placeholder="123456789:AA…" />
-        </label>
-        {tg && <div className="row">
-          <span className={tg.state === 'running' ? 'ok' : tg.state === 'stopped' || tg.state === 'retrying' ? 'bad' : 'muted'}>
-            {TG_STATE[tg.state]}{tg.bot ? ` · @${tg.bot}` : ''}
-          </span>
-          {tg.reason && <span className="small muted grow">{tg.reason}</span>}
-        </div>}
-        {tg?.paired ? (
+      <p className="small muted">{WHAT_BOTS_DO}{slack ? ' Bật được cùng lúc với Telegram bot.' : ''}</p>
+      {on && <>
+        {slack ? <>
+          <ol className="small muted">
+            <li>Mở <a href="https://api.slack.com/apps">api.slack.com/apps</a> → <b>Create New App</b> → <b>From a manifest</b> → chọn workspace → dán manifest (nút bên dưới, tab JSON) → <b>Create</b>.</li>
+            <li><b>Install to Workspace</b>, rồi copy <b>Bot User OAuth Token</b> (<code>xoxb-…</code>) ở <b>OAuth &amp; Permissions</b>.</li>
+            <li>Ở <b>Basic Information → App-Level Tokens</b>: <b>Generate Token and Scopes</b>, thêm quyền <code>connections:write</code>, copy token (<code>xapp-…</code>).</li>
+            <li>Dán 2 token vào đây, bấm <b>Lưu cài đặt</b>, rồi <b>Ghép nối</b>. Bot chỉ nghe đúng tài khoản Slack đã ghép, trong tin nhắn riêng với bot; lệnh gõ không có dấu <code>/</code>: <code>moi</code>, <code>trangthai</code>, <code>dung</code>, <code>huy</code>.</li>
+          </ol>
           <div className="row">
-            <span className="ok grow">✓ Đã ghép với {tg.paired.name}</span>
-            <button disabled={!live} onClick={() => act(() => api.telegram.test(), 'Đã gửi tin nhắn thử')}>Gửi thử</button>
-            <button onClick={() => act(async () => p.setTg(await api.telegram.unpair()))}>Huỷ ghép nối</button>
+            <button onClick={() => act(async () => navigator.clipboard.writeText(await api.bots.slackManifest()), 'Đã copy manifest')}>Copy manifest</button>
+            <span className="small muted">Token được mã hoá, chỉ app dùng, agent không thấy.</span>
           </div>
-        ) : tg?.pairing ? (
+          <div className="grid2">
+            <label className="field"><span>Bot token</span>
+              <input type="password" value={s.slackBotToken} onChange={(e) => p.set({ slackBotToken: e.target.value.trim() })} placeholder="xoxb-…" />
+            </label>
+            <label className="field"><span>App-level token</span>
+              <input type="password" value={s.slackAppToken} onChange={(e) => p.set({ slackAppToken: e.target.value.trim() })} placeholder="xapp-…" />
+            </label>
+          </div>
+        </> : <>
+          <p className="small muted">
+            Trên Telegram, nhắn <b>@BotFather</b> → <code>/newbot</code> → đặt tên, rồi dán token vào đây và bấm <b>Lưu cài đặt</b>.
+            Token được mã hoá, chỉ app dùng, agent không thấy. Sau đó bấm <b>Ghép nối</b>: bot chỉ nghe đúng tài khoản Telegram đã ghép.
+          </p>
+          <label className="field"><span>Bot token</span>
+            <input type="password" value={s.telegramBotToken} onChange={(e) => p.set({ telegramBotToken: e.target.value.trim() })} placeholder="123456789:AA…" />
+          </label>
+        </>}
+        {b && <div className="row">
+          <span className={b.state === 'running' ? 'ok' : b.state === 'stopped' || b.state === 'retrying' ? 'bad' : 'muted'}>
+            {BOT_STATE[b.state]}{b.bot ? ` · ${slack ? '' : '@'}${b.bot}` : ''}
+          </span>
+          {b.reason && <span className="small muted grow">{b.reason}</span>}
+        </div>}
+        {b?.paired ? (
+          <div className="row">
+            <span className="ok grow">✓ Đã ghép với {b.paired.name}</span>
+            <button disabled={!live} onClick={() => act(() => api.bots.test(via), 'Đã gửi tin nhắn thử')}>Gửi thử</button>
+            <button onClick={() => act(async () => p.onStatus(await api.bots.unpair(via)))}>Huỷ ghép nối</button>
+          </div>
+        ) : b?.pairing ? (
           <div className="field">
-            <span>Trên Telegram, mở bot @{tg.bot} và gửi (mã dùng được tới {new Date(tg.pairing.until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}):</span>
+            <span>{slack ? 'Trong Slack, mở tin nhắn riêng với app (mục Apps → VidCC Studio) và gửi' : `Trên Telegram, mở bot @${b.bot} và gửi`} (mã dùng được tới {new Date(b.pairing.until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}):</span>
             <div className="row">
-              <code className="grow">/start {tg.pairing.code}</code>
+              <code className="grow">{pairText}</code>
               {link && <button onClick={() => api.openExternal(link)}>Mở Telegram</button>}
             </div>
           </div>
         ) : (
           <div className="row">
-            <button disabled={!live} onClick={() => act(async () => p.setTg(await api.telegram.pair()))}>Ghép nối</button>
-            {!live && <span className="small muted">Lưu cài đặt với token để bot chạy, rồi ghép nối.</span>}
+            <button disabled={!live} onClick={() => act(async () => p.onStatus(await api.bots.pair(via)))}>Ghép nối</button>
+            {!live && <span className="small muted">{b?.state === 'retrying' || b?.state === 'starting'
+              ? `Ghép nối được khi bot đã kết nối ${slack ? 'Slack' : 'Telegram'}.` : 'Lưu cài đặt với token để bot chạy, rồi ghép nối.'}</span>}
           </div>
         )}
-        {p.msg && <p className="small">{p.msg}</p>}
+        {msg && <p className="small">{msg}</p>}
       </>}
     </section>
   )

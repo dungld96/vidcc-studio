@@ -172,7 +172,7 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
-### 3.6 Điều khiển từ xa qua Telegram bot `[~]`
+### 3.6 Điều khiển từ xa qua Telegram bot / Slack bot `[~]`
 - [x] Cài đặt: nút gạt "Kết nối Telegram bot", token mã hoá, ghép nối bằng mã một lần (5 phút), gửi thử, trạng thái bot
       (`src/main/telegram.ts`; long polling, không mở cổng; chỉ nghe một tài khoản, chat riêng; người lạ không được trả lời;
       ghép nối và vị trí đã đọc ở `<userData>/telegram.json`; đổi sang bot khác thì ghép lại, token gõ sai thì giữ ghép nối)
@@ -181,8 +181,14 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
       `/trangthai`, `/dung` (xác nhận, `auto.handover`), `/huy`; nút bấm dùng một lần, phiên `/moi` hết hạn sau 10 phút
 - [x] Thông báo cho mọi lượt chạy tự động: bắt đầu / không chạy được, hết hạn mức, kết thúc; không nhập được đầu vào
 - [x] Lỗi mạng thử lại giãn dần, 429 chờ theo Telegram, 401 / 409 lặp lại thì dừng và báo trong Cài đặt; không ghi token vào log
+      (gọi Telegram bằng `net.fetch` của Electron nên đi theo proxy / VPN của Windows như trình duyệt; kết nối không được thì gợi ý bật VPN)
+- [x] Slack bot (Socket Mode, không mở cổng): cùng lệnh và thông báo với Telegram (`src/main/remote.ts` dùng chung,
+      `src/main/slack.ts` lo kết nối), bật được cùng lúc, thông báo tới cả hai
+      (2 token mã hoá; app Slack tạo từ manifest có sẵn; báo nhận mọi envelope ngay, bỏ sự kiện trùng, mở socket mới khi Slack
+      ngắt hoặc máy thức dậy, Socket Mode bị tắt / token sai thì dừng và báo; chỉ nghe một người, trong tin nhắn riêng)
 - [ ] Chạy thật với một bot Telegram trên Windows
-- Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ Telegram.
+- [ ] Chạy thật với một app Slack trên Windows
+- Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ bot.
 - **Xong khi:** từ điện thoại tạo một dự án bằng link Drive, nhận thông báo bắt đầu và bàn giao, không chạm vào máy tính.
 
 ### 3.5 Kênh: tầng workspace giữa app và dự án `[x]`

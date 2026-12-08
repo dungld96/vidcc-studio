@@ -4,13 +4,15 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
+import * as remote from './remote'
+import * as slack from './slack'
 import * as telegram from './telegram'
 import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { execFile } from 'node:child_process'
@@ -265,7 +267,7 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     updateJob(id, job, { status: 'failed', message: msg })
     setImport(id, { status: cancelled ? 'cancelled' : 'failed', at: Date.now(), message: msg })
     agent.record(id, { type: 'error', text: `Nhập đầu vào ${cancelled ? 'đã bị huỷ' : 'thất bại: ' + msg}. Bấm “Nhập lại từ nguồn” ở tab Đầu vào để thử lại.` })
-    telegram.importFailed(id, msg)
+    remote.importFailed(id, msg)
   } finally {
     end()
     importing.delete(id)
@@ -380,13 +382,16 @@ function registerIpc() {
     const r = saveSettings(p)
     if (p.gitBashPath !== undefined) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     if (p.telegramEnabled !== undefined || p.telegramBotToken !== undefined) telegram.reconfigure()
+    if (p.slackEnabled !== undefined || p.slackBotToken !== undefined || p.slackAppToken !== undefined) slack.reconfigure()
     return r
   })
-  // Telegram bot (3.6): pairing, test message; the switch and the token are settings
-  h('telegram:status', () => telegram.getStatus())
-  h('telegram:pair', () => telegram.startPairing())
-  h('telegram:unpair', () => telegram.unpair())
-  h('telegram:test', () => telegram.sendTest())
+  // remote control bots (3.6): pairing, test message; the switches and the tokens are settings
+  const botOf = (via: BotVia) => (via === 'slack' ? slack : telegram)
+  h('bot:status', (via: BotVia) => botOf(via).getStatus())
+  h('bot:pair', (via: BotVia) => botOf(via).startPairing())
+  h('bot:unpair', (via: BotVia) => botOf(via).unpair())
+  h('bot:test', (via: BotVia) => botOf(via).sendTest())
+  h('bot:slackManifest', () => JSON.stringify(slack.MANIFEST, null, 2))
   h('checks:run', async () => {
     const r = await runChecks()   // looks for Git Bash afresh
     agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
@@ -673,9 +678,11 @@ app.whenReady().then(() => {
   onJobEnd(settleStages)
   agent.onTurnEnd(auto.onTurnEnd)
   queue.init()
-  telegram.init({ createProject, importing: () => [...importing] })
-  // the bot starts once what the last run left is settled (it refuses new work while anything runs)
-  void recoverAfterRestart().finally(() => { try { telegram.reconfigure() } catch (e) { console.error('telegram start failed', e) } })
+  remote.init({ createProject, importing: () => [...importing] })
+  // the bots start once what the last run left is settled (they refuse new work while anything runs)
+  void recoverAfterRestart().finally(() => {
+    for (const b of [telegram, slack]) { try { b.reconfigure() } catch (e) { console.error('starting a remote bot failed', e) } }
+  })
   initUpdater()
 })
 
@@ -749,6 +756,7 @@ function requestQuit(win?: BrowserWindow, update = false): void {
   }
   shutdown.started = true
   telegram.stop()
+  slack.stop()
   Promise.all([agent.stopAll(), cancelAllJobs()]).catch(() => undefined).finally(() => {
     unwatchAll()
     shutdown.done = true
