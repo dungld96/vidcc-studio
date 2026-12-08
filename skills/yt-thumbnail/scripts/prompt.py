@@ -20,6 +20,9 @@ Optional spec block, written by whoever makes the thumbnail (English):
   "ai": {"subject": "Admiral Tōgō Heihachirō, 1905 portrait in naval uniform",
          "context": "angry crowd at Hibiya Park, Tokyo, September 1905",
          "scene": "the victorious admiral against the riot his victory caused"}
+"context" is the right-hand panel of a split layout and, in every other layout, the setting
+painted behind the subject and under the text. Without it the image AI is left to fill the
+text side on its own and paints a blank wall.
 """
 from __future__ import annotations
 
@@ -98,7 +101,7 @@ def sketch(layout: str, st: dict, headline: bool):
     t = TEXT_ZONES[layout] if headline else {"left": [0.035, 0.05, 0.56, 0.84], "right": [0.44, 0.05, 0.965, 0.84],
                                             "split": [0.53, 0.05, 0.965, 0.84], "center": [0.08, 0.62, 0.92, 0.84]}[layout]
     d.rectangle([t[0] * W, t[1] * H, t[2] * W, t[3] * H], outline=(230, 230, 230), width=4)
-    d.text((t[0] * W + 20, t[1] * H + 20), "TEXT AREA\n(simple background,\nno faces)", font=f, fill=(245, 245, 245))
+    d.text((t[0] * W + 20, t[1] * H + 20), "TEXT AREA\n(the scene goes on here,\nsoft focus, no faces)", font=f, fill=(245, 245, 245))
     tz = st["rules"]["timestamp_zone"]
     d.rectangle([tz[0] * W, tz[1] * H, W - 1, H - 1], fill=(110, 110, 110))
     d.text((tz[0] * W + 10, tz[1] * H + 20), "keep empty", font=f, fill=(230, 230, 230))
@@ -114,6 +117,9 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
     att = "; ".join(f"image {i + 1} = {what}" for i, (_, what) in enumerate(refs))
     boxes = AI_BOXES[layout]
     subject = ai.get("subject") or "the main subject of image 1"
+    # What fills the text side: a real place with depth, never a backdrop. A bare "keep it simple"
+    # makes image AIs paint a flat wall there.
+    setting = ai.get("context") or ("the real place and period of this story" + (" (see the idea above)" if ai.get("scene") else ""))
     A = st["ai"]
     q0, q1 = A["quotes"]
     lang = f"{A['language']} " if A["language"] else ""
@@ -150,18 +156,24 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
             f"- Mood \"{mood}\" ({moods[mood]['use']}): shadows {moods[mood]['shadow']}, highlights "
             f"{moods[mood]['highlight']}"
             + ("." if headline_lines(spec) else "; the surroundings darker and desaturated, soft vignette."),
+            f"- Setting: {setting}. The subject stands inside it, and it fills the whole frame behind "
+            "and beside the subject with real depth: a foreground, a middle distance and a far view or "
+            "an opening (a window, a doorway, a street, the sky), lit by a clear source of light.",
         ]
     if headline_lines(spec):
         L += [
             f"- {LAYOUT_TEXT[layout][0].upper() + LAYOUT_TEXT[layout][1:]} carries two lines of very large text, "
-            "so keep it simple and uncluttered there (sky, sea, a wall, a softly lit street), with no "
-            "faces or important detail. It does NOT need to be dark: the text gets its own shading.",
+            "so the setting continues there seen further away, in soft focus (shallow depth of field, a "
+            "little atmospheric haze): large soft shapes, light and colour that still say where we are, "
+            "with no faces and no sharp small detail. Never an empty backdrop there: no blank wall, plain "
+            "studio background or flat colour. It does NOT need to be dark: the text gets its own shading.",
             "- Natural, bright colours and warm daylight or firelight on faces; no heavy vignette, no "
             "black areas, no overall dark grading.",
         ]
     else:
         L += [
-            f"- Keep {LAYOUT_TEXT[layout]} dark, calm and low in detail: big text goes there"
+            f"- Keep {LAYOUT_TEXT[layout]} dark, calm and soft (the setting in shadow and soft focus, "
+            "not an empty backdrop or blank wall): big text goes there"
             + (" (a short line at the top, a huge title at the bottom)." if layout != "center" else "."),
         ]
     L += [

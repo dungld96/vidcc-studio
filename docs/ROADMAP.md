@@ -266,6 +266,8 @@ Việc cần làm:
       (ja: số kanji, chữ số toàn khổ; en: "6,000" = 6000; vi: "6.000" = 6000, "6,5" = 6.5);
       **kiểm tra mới:** font có glyph cho mọi ký tự trong chữ (không ô vuông, không mất dấu)
 - [x] `prompt.py`: mô tả kênh, ngôn ngữ và kiểu font lấy từ `ai` của hồ sơ, không viết cứng "Japanese"
+- [x] `prompt.py`: phía chữ không còn là "nền đơn giản (bầu trời, biển, bức tường…)" (ảnh AI ra toàn tường trống) mà là
+      bối cảnh thật (`ai.context`, giờ dùng cho mọi bố cục) nhìn xa, mờ nét, có chiều sâu; cấm nền trống / tường phẳng
 - [x] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, spec, quy định YouTube), mở đầu bằng "đọc
       `channel/thumbnail/guide.md`"; phần tiếng Nhật chuyển sang `guide.md` của 時代の断面
 - [x] Mẫu hồ sơ `ja` và `en`; 時代の断面 thành hồ sơ đầu tiên (từ `style.json` + phần riêng của `SKILL.md` + `examples/`)

@@ -114,6 +114,10 @@ still renders, for a control variant. More: the channel's `examples/`, and `prof
        "context": "the angry crowd of the Hibiya riot, Tokyo, September 1905",
        "scene": "the victorious admiral against the furious crowd his victory left behind"}
 ```
+Always write `context`, in every layout: it is the place the picture is set in (a hospital ward
+in Matsuyama, the harbour at Port Arthur at dusk), not only the split's second panel. The image
+AI paints it behind the subject and, in soft focus, under the text; without it the text side
+comes back as a blank wall.
 
 ## Re-making the picture with another AI (optional, human's choice)
 
