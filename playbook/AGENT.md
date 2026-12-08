@@ -42,7 +42,7 @@ work/audio.json              background music + loudness settings (the human may
 work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
 .vidcc/app_notes.jsonl       what the human did in the app (delivered to you automatically)
 work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
-output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, description.txt, chapters.txt, report.md
+output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, title.txt + titles.json (title.py), description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
 .vidcc/approvals.json        open questions for the human (state.py approval)
 .vidcc/locks/<name>.lock     who is writing what right now (toolkit and app take these; never edit)
@@ -177,12 +177,21 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    Check with `mix.py . --preview <start> 60` if unsure. Then
    `assemble.py .` (it also writes a 720p preview copy when `project.json` has
    `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write
-   `output/description.txt` (title, hook, chapters from `output/chapters.txt`,
-   sources/credits listing archives and films used, hashtags) in the narration's
-   language. Write the YouTube title together with the thumbnail headline: 30–40
-   characters, the concrete thing first (a number, a person, a scene from this video), no
-   leading 【…】 tag, and not the same words as the thumbnail (the headline gives the
-   surprise, the title says what the video is). Phones show only the first ~25 characters. Write `output/report.md`: sources, rejected material, known issues.
+   `output/description.txt` (hook, chapters from `output/chapters.txt`, sources/credits
+   listing archives and films used, hashtags) in the narration's language. **No title line**:
+   the human pastes it into YouTube's description box as it is, and the title has its own box.
+   Write the YouTube title with **`title.py`**, together with the thumbnail headline:
+   `title.py . rules` prints the channel's rules (`channel/title.json`: its guide, the length in
+   characters, how many candidates). Write that many candidates to a JSON file
+   (`[{"text": "...", "why": "one line: why it works"}]`), each following the guide, then
+   `title.py . set --file <that file> --pick <n> --headline "<the thumbnail headline>"`; it writes
+   `output/title.txt` and `output/titles.json` and checks it. Fix what it marks ✗ (length out of the
+   channel's range, over 100 characters, `<` `>`) and pick or rewrite again; heed its ! warnings unless
+   the channel's guide says otherwise. Without a guide: the concrete thing first (a number, a person,
+   a scene from this video), no leading 【…】 tag, not the same words as the thumbnail (the headline
+   gives the surprise, the title says what the video is); phones show only the first ~25 characters.
+   A title the human picked or typed in the app (`titles.json` `"by": "human"`) stays: `set` only
+   updates your candidates (exit 3). Write `output/report.md`: sources, rejected material, known issues.
    Mark `deliver` done and tell the human what's ready. The app handles uploads.
 
 ## Working with the human's edits
@@ -196,6 +205,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
   chapter titles) in the channel's language. The channel's own files (`../channel.json`,
   `../clips/`, `../thumbnail/`) and the project's copy of them (`channel/`) are the human's:
   read them, never change them.
+- `channel/title.json` is how the channel writes its YouTube titles (`title.py . rules` prints it): follow its
+  guide when you write the candidates. The human may pick another candidate or type a title in the app
+  (`output/titles.json` `"by": "human"`): that title is theirs; never replace it.
 - `channel/notes.md`, when there is one, is the channel's standing instructions to you (tone,
   sources to prefer or avoid, what its videos always or never do). Read it before you start and
   follow it at every stage, like the brief; the brief of this video wins where they differ.

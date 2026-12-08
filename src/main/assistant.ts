@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { ChannelConfig, ChannelDraft, DraftCheck, DraftField, ProjectMeta, ThumbStyle } from '@shared/types'
-import { CHANNEL_DEFAULTS } from '@shared/types'
+import { CHANNEL_DEFAULTS, titleRulesOf } from '@shared/types'
 import { backupChannel, channelDir, editChannel, getChannel } from './channels'
 import { posix, toolEnv, toolkitDir, toolkitPython, toolkitReady, TOOLKIT_MISSING } from './env'
 import { readJson, readMeta, setProjectDir, writeJson } from './projects'
@@ -21,7 +21,7 @@ import * as agent from './agent'
 
 const pexec = promisify(execFile)
 export const ASSISTANT = 'assistant'
-export const FIELDS: DraftField[] = ['name', 'language', 'brief', 'notes', 'mode', 'light', 'render', 'audio',
+export const FIELDS: DraftField[] = ['name', 'language', 'brief', 'notes', 'title', 'mode', 'light', 'render', 'audio',
   'brand', 'colors', 'fonts', 'text', 'layouts', 'preview', 'guide']
 const TEXT_FIELDS: DraftField[] = ['name', 'brief', 'notes', 'brand', 'guide']
 const THUMB_FIELDS: DraftField[] = ['brand', 'colors', 'fonts', 'text', 'layouts', 'preview', 'guide', 'language']
@@ -37,7 +37,7 @@ export function assistantId(cid: string): string | null {
 function channelValues(c: ChannelConfig, style: ThumbStyle, guide: string): Record<DraftField, unknown> {
   const d = { ...CHANNEL_DEFAULTS, ...c.defaults }
   return {
-    name: c.name, language: c.language, brief: d.brief, notes: d.notes, mode: d.mode, light: d.light, render: d.render, audio: d.audio,
+    name: c.name, language: c.language, brief: d.brief, notes: d.notes, title: titleRulesOf(c.language, d.title), mode: d.mode, light: d.light, render: d.render, audio: d.audio,
     brand: style.channel ?? '', colors: style.colors ?? {}, fonts: style.font_files ?? {}, text: style.text ?? {}, layouts: style.layouts ?? [],
     preview: style.preview ?? {}, guide
   }
@@ -71,7 +71,9 @@ function initDraft(cid: string, sources: 'none' | 'template' | 'current', given:
   const dd = draftDir(cid)
   rmSync(dd, { recursive: true, force: true })
   mkdirSync(join(dd, THUMB), { recursive: true })
-  writeJson(join(dd, 'channel.json'), { name: c.name, language: c.language, defaults: { ...CHANNEL_DEFAULTS, ...c.defaults } })
+  // the title rules in force are written out, so the draft has them to review (and the assistant to refine)
+  writeJson(join(dd, 'channel.json'), { name: c.name, language: c.language,
+    defaults: { ...CHANNEL_DEFAULTS, ...c.defaults, title: titleRulesOf(c.language, c.defaults.title) } })
   cpSync(join(channelDir(cid), THUMB), join(dd, THUMB), { recursive: true, filter: (p) => basename(p) !== 'preview' })
   const src: Record<string, { by: string; note: string }> = {}
   for (const f of FIELDS) {

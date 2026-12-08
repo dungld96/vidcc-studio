@@ -8,7 +8,7 @@ import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
-import { CHANNEL_DEFAULTS, snapshotOf } from '@shared/types'
+import { CHANNEL_DEFAULTS, snapshotOf, titleRulesOf, titleRulesProblem } from '@shared/types'
 import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
 import { getSettings, saveSettings } from './settings'
 import { push } from './bus'
@@ -79,7 +79,7 @@ export function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) =
     const c = readJsonStrict<ChannelConfig | null>(channelFile(dir), null)
     if (!c) throw new Error('Không đọc được channel.json của kênh')
     c.defaults = { ...CHANNEL_DEFAULTS, ...(c.defaults ?? {}) }
-    const copied = () => JSON.stringify({ name: c.name, language: c.language, notes: c.defaults.notes.trim() })
+    const copied = () => JSON.stringify({ name: c.name, language: c.language, notes: c.defaults.notes.trim(), title: titleRulesOf(c.language, c.defaults.title) })
     const before = copied()
     const out = fn(c, dir)
     if (copied() !== before) c.rev = (c.rev ?? 1) + 1   // what projects copy
@@ -163,6 +163,10 @@ export function updateChannelDefaults(id: string, patch: { defaults?: Partial<Ch
     if (patch.defaults) {
       const d = { ...c.defaults, ...patch.defaults }
       if (d.mode !== 'guided' && d.mode !== 'auto') throw new Error('Cách làm không hợp lệ')
+      if (d.title) {
+        const bad = titleRulesProblem(titleRulesOf(c.language, d.title))
+        if (bad) throw new Error(bad)
+      }
       c.defaults = d
     }
     if (drive !== undefined) c.driveFolder = drive
@@ -181,12 +185,20 @@ export function defaultsFromProject(projectDir: string): Pick<ChannelDefaults, '
 }
 
 /** A new project's own files from the channel's defaults: work/render.json, work/audio.json (only the keys the
- * channel sets: the agent picks the rest, e.g. the music's mood) and channel/notes.md. */
+ * channel sets: the agent picks the rest, e.g. the music's mood), channel/notes.md and channel/title.json. */
 export function applyDefaultsToProject(projectDir: string, channelId: string): void {
-  const d = getChannel(channelId).defaults
+  const c = getChannel(channelId)
+  const d = c.defaults
   if (Object.keys(d.render).length) writeJson(join(projectDir, 'work', 'render.json'), d.render)
   if (Object.keys(d.audio).length) writeJson(join(projectDir, 'work', 'audio.json'), d.audio)
   writeProjectNotes(projectDir, d.notes)
+  writeProjectTitle(projectDir, c)
+}
+
+/** The channel's title rules in force (3.7), in the project's copy of the channel (channel/title.json, read by title.py). */
+function writeProjectTitle(projectDir: string, c: ChannelConfig): void {
+  mkdirSync(join(projectDir, 'channel'), { recursive: true })
+  writeJson(join(projectDir, 'channel', 'title.json'), titleRulesOf(c.language, c.defaults.title))
 }
 
 /** The channel's standing instructions to the agent, in the project's copy of the channel (channel/notes.md). */
@@ -302,11 +314,12 @@ export function moveProjectInto(projectDir: string, channelId: string): string {
   return dest
 }
 
-/** "Cập nhật theo kênh": the project takes the channel's current name, language and thumbnail profile (its own
- * choices, such as its intro/outro, stay). */
+/** "Cập nhật theo kênh": the project takes the channel's current name, language, thumbnail profile, agent notes and
+ * title rules (its own choices, such as its intro/outro, stay). */
 export function refreshProjectChannel(projectDir: string, channelId: string): void {
   thumb.copyProfileToProject(channelDir(channelId), projectDir)
   writeProjectNotes(projectDir, getChannel(channelId).defaults.notes)
+  writeProjectTitle(projectDir, getChannel(channelId))
   patchProjectMeta(projectDir, { channel: snapshotOf(getChannel(channelId)) })
 }
 

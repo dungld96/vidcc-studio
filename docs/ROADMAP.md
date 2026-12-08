@@ -172,6 +172,18 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
+### 3.7 Tiêu đề video theo kênh `[x]`
+- [x] Tiêu đề YouTube là mục bàn giao riêng: `output/title.txt` (chỉ tiêu đề) + `output/titles.json` (các phương án kèm lý do,
+      phương án đang dùng, ai chọn, kết quả kiểm tra); `description.txt` không còn dòng tiêu đề (copy thẳng vào ô mô tả)
+- [x] Cấu hình kênh "Tiêu đề video": hướng dẫn tạo / chọn tiêu đề (prompt), độ dài tối thiểu – tối đa, số phương án
+      (mặc định theo ngôn ngữ: 30–40 ký tự cho ja/zh/ko, 45–70 cho ngôn ngữ khác); dự án chép sang `channel/title.json`,
+      theo "Cập nhật theo kênh"; trợ lý kênh điền mục `title` từ phần tìm hiểu kiểu tiêu đề của mảng nội dung
+- [x] `toolkit/title.py` (rules / set / pick / check, khoá `title`): độ dài, tối đa 100 ký tự, không `<` `>`, một dòng;
+      cảnh báo thẻ 【…】 mở đầu, trùng chữ thumbnail, thiếu phương án. Chế độ tự động chỉ bàn giao khi tiêu đề đạt
+- [x] Tab Bàn giao: thẻ "Tiêu đề YouTube" (Copy, số ký tự, các phương án, Chọn / Sửa); lựa chọn của người được giữ
+      (`by: human`, agent không thay); bot báo bàn giao kèm tiêu đề
+- **Xong khi:** một video bàn giao có `title.txt` đạt kiểm tra theo cấu hình của kênh, chọn lại / sửa được ở tab Bàn giao.
+
 ### 3.6 Điều khiển từ xa qua Telegram bot / Slack bot `[~]`
 - [x] Cài đặt: nút gạt "Kết nối Telegram bot", token mã hoá, ghép nối bằng mã một lần (5 phút), gửi thử, trạng thái bot
       (`src/main/telegram.ts`; long polling, không mở cổng; chỉ nghe một tài khoản, chat riêng; người lạ không được trả lời;

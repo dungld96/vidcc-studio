@@ -82,6 +82,8 @@ const api = {
   setAssetStatus: (id: string, ids: string[], status: 'approved' | 'rejected' | 'pending', reason?: string) =>
     inv<void>('assets:setStatus', id, ids, status, reason),
   revertEnhance: (id: string, ids: string[]) => inv<void>('assets:revertEnhance', id, ids),
+  /** the YouTube title (3.7): the human picks a candidate (index from 0) or types one; theirs from then on */
+  pickTitle: (id: string, choice: { index?: number; text?: string }) => inv<void>('title:pick', id, choice),
   savePlan: (id: string, edits: ShotEdit[]) => inv<PlanSaveResult>('plan:save', id, edits),
   resolveOrphan: (id: string, oid: string, apply: boolean) => inv<void>('plan:resolveOrphan', id, oid, apply),
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),

@@ -6,7 +6,7 @@ import {
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { AUDIO_DEFAULTS, orphanTarget } from '@shared/types'
 import type {
-  Approval, Asset, AudioConfig, PlanSaveResult, QaFile, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
+  Approval, Asset, AudioConfig, PlanSaveResult, QaFile, TitleFile, SegmentInfo, ProjectMeta, ProjectSnapshot, ProjectState, ProjectSummary, Plan, ShotEdit
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
@@ -230,7 +230,8 @@ export function snapshot(id: string): ProjectSnapshot {
     notesDelivered: (() => { try { return Number(readFileSync(join(dir, '.vidcc', 'app_notes.delivered'), 'utf-8').trim()) || 0 } catch { return 0 } })(),
     audio: readAudioConfig(id),
     locks: liveLocks(dir),
-    qa: readJson<QaFile | null>(join(dir, 'work', 'qa.json'), null)
+    qa: readJson<QaFile | null>(join(dir, 'work', 'qa.json'), null),
+    titles: readJson<TitleFile | null>(join(dir, 'output', 'titles.json'), null)
   }
 }
 

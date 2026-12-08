@@ -241,3 +241,9 @@ button.link:hover { text-decoration: underline; }
 .pill.src-assumption { background: #3a2f12; border-color: #7a6020; color: #ffd98a; } .pill.src-human { background: #2b2140; border-color: #57438a; }
 .pill.src-none { background: #3a1f1f; border-color: #7a3030; color: #ffb3a8; }
 .draft-issues { margin: 6px 0 10px; padding-left: 18px; } .proposal pre { margin: 6px 0; }
+
+/* YouTube title card (3.7) */
+.title-main { font-size: 18px; font-weight: 600; margin: 6px 0 2px; }
+.title-cands { margin-top: 8px; }
+.title-cand { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; }
+.title-cand.picked { background: var(--panel2); }

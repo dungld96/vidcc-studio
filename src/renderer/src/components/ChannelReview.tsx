@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AgentStatus, ChannelDraft, ChannelSummary, DraftField, DraftSource, FeedEvent, ProjectSnapshot } from '@shared/types'
+import type { AgentStatus, ChannelDraft, ChannelSummary, DraftField, DraftSource, FeedEvent, ProjectSnapshot, TitleRules } from '@shared/types'
 import { LANGUAGES, languageName } from '@shared/types'
 import { api, errMsg } from '../lib'
 import Activity from './Activity'
 import Approvals from './Approvals'
+import { TitleRulesForm } from './ChannelDefaults'
 
 const LABEL: Record<DraftField, string> = {
-  name: 'Tên kênh', language: 'Ngôn ngữ', brief: 'Mô tả yêu cầu mặc định', notes: 'Ghi chú cho agent', mode: 'Cách làm',
+  name: 'Tên kênh', language: 'Ngôn ngữ', brief: 'Mô tả yêu cầu mặc định', notes: 'Ghi chú cho agent', title: 'Tiêu đề video', mode: 'Cách làm',
   light: 'Bản nhẹ 720p', render: 'Thiết lập hình', audio: 'Thiết lập âm thanh', brand: 'Tên kênh trên thumbnail',
   colors: 'Màu thumbnail', fonts: 'Font (thumbnail và chữ trong video)', text: 'Cách đếm và giới hạn chữ', layouts: 'Bố cục thumbnail',
   preview: 'Chữ mẫu thumbnail', guide: 'Hướng dẫn viết thumbnail (guide.md)'
@@ -15,7 +16,7 @@ const GROUPS: [string, DraftField[]][] = [
   ['Nhận diện', ['name', 'brand', 'colors']],
   ['Ngôn ngữ & chữ', ['language', 'text', 'fonts']],
   ['Thumbnail', ['layouts', 'preview', 'guide']],
-  ['Nội dung & giọng văn', ['brief', 'notes']],
+  ['Nội dung & giọng văn', ['brief', 'notes', 'title']],
   ['Video & âm thanh', ['mode', 'light', 'render', 'audio']]
 ]
 const SOURCE: Record<DraftSource, [string, string]> = {
@@ -175,7 +176,7 @@ function FieldRow(props: { cid: string; field: DraftField; draft: ChannelDraft; 
   const [busy, setBusy] = useState(false)
   const [json, setJson] = useState<string | null>(null)   // "JSON": the object as text, for what the form does not show
   const src = draft.sources[field]
-  const isObj = ['colors', 'fonts', 'text', 'render', 'audio', 'preview'].includes(field)
+  const isObj = ['colors', 'fonts', 'text', 'render', 'audio', 'preview', 'title'].includes(field)
   const mine = draft.human.includes(field)
   const dirty = JSON.stringify(v) !== JSON.stringify(value)
   const run = async (f: () => Promise<unknown>) => { setErr(''); setBusy(true); try { await f(); props.onDone() } catch (e) { setErr(errMsg(e)) } setBusy(false) }
@@ -240,6 +241,9 @@ function FieldRow(props: { cid: string; field: DraftField; draft: ChannelDraft; 
         <input type="number" readOnly={ro} placeholder="Cỡ phụ đề (54)" value={String(o.sub_size ?? '')} onChange={(e) => set('sub_size', num(e.target.value))} />
         <input type="number" readOnly={ro} step={0.5} placeholder="Hạt phim (2.5)" value={String(o.grain ?? '')} onChange={(e) => set('grain', num(e.target.value))} />
       </div>
+      break
+    case 'title':
+      editor = <TitleRulesForm value={o as unknown as TitleRules} readOnly={ro} onChange={(x) => setV(x)} />
       break
     case 'audio':
       editor = <div className="grid3">

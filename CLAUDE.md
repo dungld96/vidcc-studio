@@ -119,6 +119,12 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   projects); `applyDraft` (human only, `channel.py check` must pass) backs up to `versions/` and copies the draft in.
   Thumbnail profiles: `src/main/thumbprofile.ts` (template per
   language, copy into projects at creation / "Cập nhật theo kênh" / start for older projects, preview).
+- YouTube title (3.7, `toolkit/title.py`): `ChannelDefaults.title` (`TitleRules`: guide = the channel's prompt, min/max
+  characters, candidates; unset → `titleRulesOf(language)`) is copied into the project's `channel/title.json` at creation and
+  by "Cập nhật theo kênh" (it bumps `rev`). `title.py set` writes `output/title.txt` + `output/titles.json` (`TitleFile`,
+  `title` lock) and checks it; the human's pick or typed title (`pickTitle` in `index.ts` → `title.py pick --by human`) is
+  `by: "human"` and never replaced. `description.txt` carries no title line. Auto mode delivers only with a title passing
+  the hard checks (`missingOutputs`). The channel assistant drafts it as field `title`.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

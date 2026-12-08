@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
@@ -14,7 +14,7 @@ import * as queue from './queue'
 import * as remote from './remote'
 import * as slack from './slack'
 import * as telegram from './telegram'
-import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
+import { runChecks, setupToolkit, TOOLKIT_MISSING, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as google from './google'
@@ -25,7 +25,7 @@ import { generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbProm
 import {
   answerApproval, resolveOrphan, channelIdOfDir, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
   setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, unwatchProject, watchProject, writeJson,
-  readAudioConfig, saveAudioConfig, importMusicTrack
+  readAudioConfig, saveAudioConfig, importMusicTrack, readJson
 } from './projects'
 import { push } from './bus'
 import { LockBusyError, liveLocks, lockInfo } from './locks'
@@ -349,6 +349,24 @@ async function musicStatus(id: string): Promise<MusicStatus | null> {
   }
 }
 
+/** "Chọn" / "Lưu" on the title card (3.7): the human's title, through title.py so the agent's checks and the
+ * file contract stay in one place. It is theirs from then on (by: human): the agent never replaces it. */
+async function pickTitle(id: string, choice: { index?: number; text?: string }): Promise<void> {
+  if (!toolkitReady()) throw new Error(TOOLKIT_MISSING)
+  const dir = projectDir(id)
+  const args = choice.text !== undefined ? ['--text', choice.text] : [String((choice.index ?? -1) + 1)]
+  try {
+    await pexec(toolkitPython(), [join(toolkitDir(), 'title.py'), dir, 'pick', ...args, '--by', 'human'],
+      { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true, timeout: 60000 })
+  } catch (e) {
+    const x = e as { code?: number; stdout?: string; stderr?: string; message: string }
+    if (x.code !== 1) throw new Error((x.stderr || x.stdout || x.message).trim().split('\n').pop())   // 1: saved, a check fails
+  }
+  const t = readJson<TitleFile | null>(join(dir, 'output', 'titles.json'), null)
+  push({ kind: 'project-changed', projectId: id, what: ['outputs'] })
+  if (t) agent.notifyAgent(id, `Người dùng đã ${choice.text !== undefined ? 'sửa' : 'chọn'} tiêu đề YouTube: “${t.title}” (output/title.txt, by: human). Giữ nguyên tiêu đề này; title.py set chỉ cập nhật các phương án.`)
+}
+
 /** Someone else (usually the agent's toolkit run) owns the file: say so, never write over it. */
 function lockMessage(e: LockBusyError): string {
   const who = e.holder.owner === 'app' ? 'App' : 'Agent'
@@ -470,6 +488,7 @@ function registerIpc() {
     setAssetStatus(id, ids, status, reason))
   hp('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
   hp('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
+  hp('title:pick', (id: string, choice: { index?: number; text?: string }) => pickTitle(id, choice))
   hp('plan:resolveOrphan', (id: string, oid: string, apply: boolean) => resolveOrphan(id, oid, apply))
 
   // channels (3.5)

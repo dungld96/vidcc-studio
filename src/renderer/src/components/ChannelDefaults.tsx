@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { ChannelDefaults, ChannelSummary, MusicMood, ProjectSummary } from '@shared/types'
-import { CHANNEL_DEFAULTS } from '@shared/types'
+import type { ChannelDefaults, ChannelSummary, MusicMood, ProjectSummary, TitleRules } from '@shared/types'
+import { CHANNEL_DEFAULTS, titleRulesOf } from '@shared/types'
 import { api, errMsg } from '../lib'
 
 const MOODS: [MusicMood | '', string][] = [['', 'Agent tự chọn theo nội dung'], ['somber', 'Trầm buồn'], ['tense', 'Căng thẳng'], ['hopeful', 'Hy vọng'], ['calm', 'Êm dịu']]
@@ -20,6 +20,7 @@ export function ChannelDefaultsEditor(props: { channel: ChannelSummary }) {
 
   const set = (p: Partial<ChannelDefaults>) => { setD({ ...d, ...p }); setDirty(true) }
   const r = d.render, a = d.audio
+  const title = titleRulesOf(ch.language, d.title)
   const setR = (p: ChannelDefaults['render']) => set({ render: clean({ ...r, ...p }) })
   const setA = (p: ChannelDefaults['audio']) => set({ audio: clean({ ...a, ...p }) })
   const save = async () => {
@@ -27,7 +28,8 @@ export function ChannelDefaultsEditor(props: { channel: ChannelSummary }) {
     try {
       await api.channels.updateDefaults(ch.id, { defaults: d })
       setDirty(false)
-      setMsg('Đã lưu. Áp dụng cho dự án tạo sau.' + (d.notes.trim() !== (ch.defaults?.notes ?? '').trim() && ch.projects ? ' Ghi chú cho agent tới dự án đã có khi bấm “Cập nhật theo kênh”.' : ''))
+      const followed = d.notes.trim() !== (ch.defaults?.notes ?? '').trim() || JSON.stringify(title) !== JSON.stringify(titleRulesOf(ch.language, ch.defaults?.title))
+      setMsg('Đã lưu. Áp dụng cho dự án tạo sau.' + (followed && ch.projects ? ' Ghi chú cho agent và cách đặt tiêu đề tới dự án đã có khi bấm “Cập nhật theo kênh”.' : ''))
       setTimeout(() => setMsg(''), 6000)
     } catch (e) { setErr(errMsg(e)) }
   }
@@ -46,6 +48,9 @@ export function ChannelDefaultsEditor(props: { channel: ChannelSummary }) {
       <label className="field"><span>Ghi chú cho agent (agent đọc ở mọi dự án của kênh: giọng văn, nguồn nên dùng / tránh, những điều video của kênh luôn / không bao giờ làm)</span>
         <textarea rows={5} value={d.notes} onChange={(e) => set({ notes: e.target.value })} />
       </label>
+      <h3>Tiêu đề video</h3>
+      <p className="small muted">Agent viết vài phương án tiêu đề YouTube theo hướng dẫn này, chọn một (output/title.txt) và kiểm tra độ dài; bạn chọn lại hoặc sửa ở tab Bàn giao.</p>
+      <TitleRulesForm value={title} onChange={(t) => set({ title: t })} />
       <div className="grid3">
         <label className="field"><span>Cách làm</span>
           <select value={d.mode} onChange={(e) => set({ mode: e.target.value as ChannelDefaults['mode'] })}>
@@ -96,6 +101,26 @@ export function ChannelDefaultsEditor(props: { channel: ChannelSummary }) {
 }
 
 const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? undefined : Number(v))
+
+/** The channel's title rules (3.7): its prompt, the length in characters, how many candidates. Also in the channel review. */
+export function TitleRulesForm(props: { value: TitleRules; onChange: (t: TitleRules) => void; readOnly?: boolean }) {
+  const t = props.value
+  const ro = !!props.readOnly
+  const int = (s: string, fallback: number) => (s.trim() === '' || Number.isNaN(Number(s)) ? fallback : Math.round(Number(s)))
+  return <>
+    <label className="field"><span>Hướng dẫn tạo / chọn tiêu đề (prompt cho agent: giọng văn, công thức hay dùng, từ nên tránh, ví dụ tiêu đề tốt / dở của kênh)</span>
+      <textarea rows={7} readOnly={ro} value={t.guide} onChange={(e) => props.onChange({ ...t, guide: e.target.value })} />
+    </label>
+    <div className="grid3">
+      <label className="field"><span>Độ dài tối thiểu (ký tự)</span>
+        <input type="number" readOnly={ro} min={1} max={100} value={t.min} onChange={(e) => props.onChange({ ...t, min: int(e.target.value, t.min) })} /></label>
+      <label className="field"><span>Độ dài tối đa (ký tự, YouTube cho tới 100)</span>
+        <input type="number" readOnly={ro} min={1} max={100} value={t.max} onChange={(e) => props.onChange({ ...t, max: int(e.target.value, t.max) })} /></label>
+      <label className="field"><span>Số phương án agent viết</span>
+        <input type="number" readOnly={ro} min={1} max={10} value={t.candidates} onChange={(e) => props.onChange({ ...t, candidates: int(e.target.value, t.candidates) })} /></label>
+    </div>
+  </>
+}
 function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 }

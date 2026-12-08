@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
-import type { Asset, AutoRun, Plan, ProjectMeta, ProjectState } from '@shared/types'
+import type { Asset, AutoRun, Plan, ProjectMeta, ProjectState, TitleFile } from '@shared/types'
 import * as agent from './agent'
 import { push } from './bus'
 import { gitBashProblem, toolkitReady } from './env'
@@ -119,6 +119,13 @@ export function missingOutputs(dir: string): string[] {
   if (!has('final.mp4')) miss.push('output/final.mp4')
   if (!has('thumbnail.jpg')) miss.push('output/thumbnail.jpg (skill yt-thumbnail, đạt check.py)')
   if (!has('description.txt')) miss.push('output/description.txt')
+  // the YouTube title (3.7): written with title.py and passing its hard checks (a title the human chose stands as it is)
+  const title = readJson<TitleFile | null>(join(out, 'titles.json'), null)
+  if (!has('title.txt') || !title?.title) miss.push('output/title.txt (title.py . set --file <candidates> --pick <n>)')
+  else if (title.by !== 'human') {
+    const bad = (title.check ?? []).filter((c) => !c.ok && c.hard).map((c) => c.text)
+    if (bad.length) miss.push(`tiêu đề chưa đạt title.py check: ${bad.join('; ')}`)
+  }
   const plan = readJson<Plan | null>(join(dir, 'work', 'plan.json'), null)
   if (plan?.chapters?.length && !has('chapters.txt')) miss.push('output/chapters.txt')
   let report = ''
