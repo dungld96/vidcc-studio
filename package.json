@@ -1,7 +1,7 @@
 {
   "name": "vidcc-studio",
   "productName": "VidCC Studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Autonomous video production workbench driven by Claude Code",
   "main": "./out/main/index.js",
   "author": "VidCC",
