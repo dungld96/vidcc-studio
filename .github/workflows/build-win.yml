@@ -1,8 +1,9 @@
 name: Build Windows installer
 
+# Only a release tag (v*) builds, or "Run workflow" by hand (a test build from any branch).
+# Merging into main builds nothing.
 on:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -74,7 +75,7 @@ jobs:
           echo "Published $v to $VIDCC_UPDATE_URL"
           echo "published=true" >> "$GITHUB_OUTPUT"
       # After publishing, so a full artifact storage quota never stops a release. A published
-      # release needs no artifact (it is on the update server); test builds from main keep theirs
+      # release needs no artifact (it is on the update server); test builds (Run workflow) keep theirs
       # 2 days, a tag that was not uploaded (no UPDATE_S3_BUCKET) 7 days to copy by hand.
       - name: Keep the installer as an artifact
         if: steps.publish.outputs.published != 'true'
