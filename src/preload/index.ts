@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
+  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, TelegramStatus, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -38,6 +38,13 @@ const api = {
     check: () => inv<UpdateState>('update:check'),
     /** quit (after the human confirms, if something runs), install the downloaded update, start again */
     install: () => inv<void>('update:install')
+  },
+  /** Telegram bot (3.6): status, one-time pairing code, test message (the switch and the token are settings) */
+  telegram: {
+    status: () => inv<TelegramStatus>('telegram:status'),
+    pair: () => inv<TelegramStatus>('telegram:pair'),
+    unpair: () => inv<TelegramStatus>('telegram:unpair'),
+    test: () => inv<void>('telegram:test')
   },
   usage: () => inv<{ limits: PlanLimits | null; estimate: UsageEstimate | null }>('usage:overview'),
   projects: {

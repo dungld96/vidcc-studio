@@ -537,6 +537,10 @@ export function resumeNow(id: string): void {
   if (waits.has(id)) resumeAfterLimit(id)
 }
 
+const limitListeners: ((id: string, until: number) => void)[] = []
+/** Called when a turn is refused by the plan's usage limit, with when the agent resumes (the Telegram bot, 3.6). */
+export function onLimitHit(cb: (id: string, until: number) => void): void { limitListeners.push(cb) }
+
 function onLimit(id: string, s: Session, text: string): void {
   const info = s.limitHit
   const reset = resetTime(info, text)
@@ -549,6 +553,7 @@ function onLimit(id: string, s: Session, text: string): void {
   })
   s.status = 'limited'
   waitForLimit(id, { until, type, since: now })
+  setTimeout(() => { for (const cb of limitListeners) { try { cb(id, until) } catch (e) { console.error(e) } } }, 0)
 }
 
 export function limitResumePrompt(queued: string[]): string {

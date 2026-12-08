@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CheckResult, Settings } from '@shared/types'
+import type { CheckResult, Settings, TelegramStatus } from '@shared/types'
 import { api, errMsg } from '../lib'
 import { ErrorBundleButton } from '../components/ErrorBundle'
 import { UpdateCard } from '../components/UpdateCard'
@@ -23,12 +23,18 @@ export default function SettingsPage() {
   const [installing, setInstalling] = useState(false)
   const [g, setG] = useState({ configured: false, connected: false })
   const [msg, setMsg] = useState('')
+  const [tg, setTg] = useState<TelegramStatus | null>(null)
+  const [tgMsg, setTgMsg] = useState('')
 
   const recheck = () => { setChecks(null); api.checks().then(setChecks); api.google.status().then(setG) }
   useEffect(() => {
     api.settings.get().then((v) => { setS(v); setCustomModel(!isAlias(v.model)) })
     recheck()
-    return api.onPush((ev) => { if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000)) })
+    api.telegram.status().then(setTg).catch(() => {})
+    return api.onPush((ev) => {
+      if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000))
+      if (ev.kind === 'telegram') setTg(ev.telegram)
+    })
   }, [])
 
   if (!s) return null
@@ -154,10 +160,85 @@ export default function SettingsPage() {
         </>}
       </section>
 
+      <TelegramCard s={s} set={set} tg={tg} setTg={setTg} msg={tgMsg} setMsg={setTgMsg} />
+
       <div className="row sticky-save">
         <button className="primary" onClick={save}>Lưu cài đặt</button>
         {msg && <span className="small">{msg}</span>}
       </div>
     </div>
+  )
+}
+
+const TG_STATE: Record<TelegramStatus['state'], string> = {
+  off: 'Đang tắt', 'no-token': 'Chưa có token', starting: 'Đang kết nối…', running: 'Đang chạy',
+  retrying: 'Mất kết nối, đang thử lại', stopped: 'Đã dừng'
+}
+
+/** Telegram bot (3.6): the switch and the token are settings (saved with "Lưu cài đặt"); pairing and the test
+ * message act at once. */
+function TelegramCard(p: {
+  s: Settings; set: (x: Partial<Settings>) => void; tg: TelegramStatus | null; setTg: (t: TelegramStatus) => void
+  msg: string; setMsg: (m: string) => void
+}) {
+  const { s, tg } = p
+  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+    p.setMsg('')
+    try { await fn(); if (ok) p.setMsg(ok) } catch (e) { p.setMsg(errMsg(e)) }
+  }
+  const live = tg?.state === 'running'
+  const link = tg?.bot && tg.pairing ? `https://t.me/${tg.bot}?start=${tg.pairing.code}` : ''
+  return (
+    <section className="card">
+      <div className="row">
+        <h2 className="grow">Telegram bot</h2>
+        <span className="small">Kết nối Telegram bot</span>
+        <label className="switch" title="Kết nối Telegram bot">
+          <input type="checkbox" checked={s.telegramEnabled} onChange={(e) => p.set({ telegramEnabled: e.target.checked })} />
+          <span className="slider" />
+        </label>
+      </div>
+      <p className="small muted">
+        Điều khiển app từ điện thoại khi không ngồi ở máy: tạo một dự án <b>Tự động hoàn toàn</b> từ link Google Drive và chạy ngay,
+        xem dự án đang chạy, dừng dự án, nhận thông báo khi bắt đầu, khi hết hạn mức và khi kết thúc. Mỗi lần chỉ một dự án; không tạo
+        được khi đang có việc chạy. Duyệt, sửa và tải lên Drive vẫn làm trên máy này. App phải mở và máy không được ngủ.
+      </p>
+      {s.telegramEnabled && <>
+        <p className="small muted">
+          Trên Telegram, nhắn <b>@BotFather</b> → <code>/newbot</code> → đặt tên, rồi dán token vào đây và bấm <b>Lưu cài đặt</b>.
+          Token được mã hoá, chỉ app dùng, agent không thấy. Sau đó bấm <b>Ghép nối</b>: bot chỉ nghe đúng tài khoản Telegram đã ghép.
+        </p>
+        <label className="field"><span>Bot token</span>
+          <input type="password" value={s.telegramBotToken} onChange={(e) => p.set({ telegramBotToken: e.target.value.trim() })} placeholder="123456789:AA…" />
+        </label>
+        {tg && <div className="row">
+          <span className={tg.state === 'running' ? 'ok' : tg.state === 'stopped' || tg.state === 'retrying' ? 'bad' : 'muted'}>
+            {TG_STATE[tg.state]}{tg.bot ? ` · @${tg.bot}` : ''}
+          </span>
+          {tg.reason && <span className="small muted grow">{tg.reason}</span>}
+        </div>}
+        {tg?.paired ? (
+          <div className="row">
+            <span className="ok grow">✓ Đã ghép với {tg.paired.name}</span>
+            <button disabled={!live} onClick={() => act(() => api.telegram.test(), 'Đã gửi tin nhắn thử')}>Gửi thử</button>
+            <button onClick={() => act(async () => p.setTg(await api.telegram.unpair()))}>Huỷ ghép nối</button>
+          </div>
+        ) : tg?.pairing ? (
+          <div className="field">
+            <span>Trên Telegram, mở bot @{tg.bot} và gửi (mã dùng được tới {new Date(tg.pairing.until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}):</span>
+            <div className="row">
+              <code className="grow">/start {tg.pairing.code}</code>
+              {link && <button onClick={() => api.openExternal(link)}>Mở Telegram</button>}
+            </div>
+          </div>
+        ) : (
+          <div className="row">
+            <button disabled={!live} onClick={() => act(async () => p.setTg(await api.telegram.pair()))}>Ghép nối</button>
+            {!live && <span className="small muted">Lưu cài đặt với token để bot chạy, rồi ghép nối.</span>}
+          </div>
+        )}
+        {p.msg && <p className="small">{p.msg}</p>}
+      </>}
+    </section>
   )
 }
