@@ -253,6 +253,46 @@ Việc cần làm:
 - [ ] Thư mục Drive giao bài và đăng nhập Google theo kênh; đăng YouTube (3.2) dùng tài khoản của kênh
 - **Xong khi:** tạo dự án mới ở một kênh không phải chọn lại gì ngoài đầu vào.
 
+**Bước 5 — Trợ lý tạo kênh, duyệt và sửa tay**
+
+Đã chốt:
+- **Luồng:** ý tưởng → trợ lý hỏi và research → bản nháp đầy đủ → người dùng duyệt và sửa → kích hoạt. Trợ lý là **tuỳ chọn**:
+  hộp tạo kênh mặc định "Tạo với trợ lý", bên cạnh "Tự điền" (từ mẫu theo ngôn ngữ hoặc sao chép kênh khác). Cả hai lối
+  đi qua cùng một màn hình duyệt và cùng một script kiểm tra.
+- **Trợ lý** là một phiên Claude Code trong thư mục kênh, playbook riêng `playbook/CHANNEL.md` (hành vi sản phẩm như
+  `AGENT.md`), dùng model và effort của Cài đặt chung, hộp tạo kênh cho chọn model khác.
+  - Hỏi người dùng từng câu kèm phương án và khuyến nghị, những gì chỉ họ biết: tên kênh, ngôn ngữ, khán giả, chủ đề,
+    giọng điệu, kênh họ thích, điều muốn tránh, logo / màu có sẵn, intro/outro. Câu nào cũng có "Không chắc, trợ lý quyết".
+  - Tự research phần còn lại: kênh cùng thể loại, kiểu tiêu đề và thumbnail phổ biến, câu sáo nên tránh, màu và font hợp
+    ngôn ngữ, đề tài nhạy cảm. Chỉ dựa trên thông tin công khai (không xem được video, không có số liệu của kênh khác);
+    thumbnail kênh khác chỉ để phân tích phong cách, không sao chép.
+  - **Tự quyết là một lựa chọn** ("Để trợ lý tự quyết", bật từ đầu hoặc giữa chừng): trợ lý điền hết, mọi mục nó tự chọn
+    được đánh dấu là giả định; tên kênh và ngôn ngữ vẫn phải hỏi.
+  - Ghi thẳng vào file cấu hình kênh; UI đọc file, không lấy trạng thái từ chat. "Đủ" do script kiểm tra quyết định
+    (`channel.py check`: mục trống, sai kiểu, font thiếu glyph cho ngôn ngữ…), trợ lý hỏi tiếp theo những gì script báo thiếu.
+  - Dựng 2–3 thumbnail mẫu bằng hồ sơ nháp (ảnh tư liệu nó tự tải) để người dùng thấy diện mạo kênh và góp ý.
+- **Màn hình duyệt** gom theo nhóm (Nhận diện, Ngôn ngữ, Thumbnail, Nội dung và giọng văn, Video, Âm thanh, Tài khoản).
+  Mỗi mục ghi **nguồn**: người dùng trả lời / trợ lý research (kèm lý do ngắn) / **trợ lý giả định** (tô nổi). Thumbnail
+  mẫu nằm ngay trong màn hình. Kênh có hai trạng thái **nháp** và **đang dùng**; chỉ người dùng bấm "Kích hoạt kênh",
+  và chỉ khi script kiểm tra đạt.
+- **Sửa tay mọi cấu hình:** ô nhập theo loại (màu, font có sẵn hoặc tải lên, số, công tắc, soạn thảo `guide.md` / brief) và
+  chế độ sửa JSON. Nháp lưu được cả khi chưa hợp lệ; sửa xong thumbnail mẫu dựng lại ngay.
+- **Người sửa tay thì thắng:** mục người dùng sửa được đánh dấu của người dùng (như `status_by: "human"` / `locked`); trợ lý
+  không ghi đè mà đề xuất để người dùng nhận hoặc bỏ. Trợ lý biết người dùng vừa sửa gì qua ghi chú (`notifyAgent`).
+- **Một người ghi một lúc:** cấu hình kênh có khoá (`withLock` / `hold_lock`); agent đang ghi thì form chỉ đọc, và ngược lại.
+- **Sửa kênh đang dùng** vẫn được, kèm lời nhắc chỉ áp dụng cho dự án mới; mỗi lần lưu giữ bản trước (kèm thời điểm) để
+  quay lại. Gọi lại trợ lý được bất cứ lúc nào ("Nhờ trợ lý chỉnh kênh").
+
+Việc cần làm:
+- [ ] `channel.py check` (toolkit, độc lập, `@@vidcc` như các script khác): kiểm tra đủ và hợp lệ, báo từng mục thiếu
+- [ ] Nguồn của từng mục (người dùng / research / giả định / sửa tay) lưu cạnh cấu hình kênh; trạng thái nháp / đang dùng
+- [ ] `playbook/CHANNEL.md` + chạy trợ lý trong thư mục kênh (dùng lại `agent.ts`), deny rule + `guard.py` như agent sản xuất
+- [ ] Hộp tạo kênh: "Tạo với trợ lý" / "Tự điền", ý tưởng ban đầu, chọn model, công tắc "Để trợ lý tự quyết"
+- [ ] Màn hình duyệt theo nhóm, nguồn từng mục, thumbnail mẫu, nút "Kích hoạt kênh"
+- [ ] Form sửa tay + chế độ JSON, khoá ghi, đề xuất của trợ lý cho mục người dùng đã sửa, giữ bản trước khi lưu
+- **Xong khi:** từ một câu ý tưởng, trợ lý ra bản nháp đạt `channel.py check` và thumbnail mẫu đạt `check.py`; người dùng sửa
+  vài mục bằng tay, gọi lại trợ lý mà các mục đó không bị đổi, rồi kích hoạt và tạo dự án đầu tiên trong kênh.
+
 ## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
 
 - [ ] Chế độ API key qua Claude Agent SDK (bắt buộc nếu phân phối cho người khác; không dùng đăng nhập Pro/Max của họ)
