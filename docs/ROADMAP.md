@@ -94,6 +94,7 @@ việc không còn người duyệt.
 - **Xong khi:** đề tài lịch sử Nhật có ≥ 30% ảnh từ nguồn Nhật.
 
 ### 1.4 Mẫu phong cách theo kênh `[ ]`
+Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] `work/render.json` mở rộng thành preset: font, màu, thẻ chương, phụ đề, grade, chuyển cảnh
 - [ ] Thư viện preset trong app; chọn khi tạo dự án
 - [ ] "Giống kênh X": agent phân tích vài khung hình mẫu do người dùng cung cấp rồi đề xuất preset
@@ -171,18 +172,60 @@ việc không còn người duyệt.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
-### 3.5 Nhiều kênh: hồ sơ kênh dùng chung một skill thumbnail `[ ]`
-Đã chốt hướng: **một skill `yt-thumbnail` dùng chung, mỗi kênh một hồ sơ** (không nhân bản skill).
-Hiện skill gắn cứng với 時代の断面 ở `style.json`, nội dung `SKILL.md`, mô-típ nhát cắt vàng,
-cách đếm chữ theo ký tự (chỉ đúng với tiếng Nhật) và danh sách font Nhật.
-- [ ] `skills/yt-thumbnail/styles/<channel>.json`: tên kênh, màu, font, cỡ chữ, tông cảm xúc, mô-típ
-      (bật/tắt nhát cắt), **ngôn ngữ** và cách đếm chữ (`chars` cho ja/zh, `words` cho vi/en: 2–5 từ),
-      cộng một đoạn mô tả ngắn: giọng văn hook, chủ đề nhạy cảm cần tránh
-- [ ] `make.py` / `check.py` nhận `"channel"` trong spec; font chọn theo ngôn ngữ (font tiếng Việt phải đủ dấu)
+### 3.5 Kênh: tầng workspace giữa app và dự án `[ ]`
+Đã chốt hướng: thêm tầng **Kênh** giữa app và dự án. Mọi thứ riêng của một kênh nằm trong cấu hình kênh,
+không gắn cứng trong code hay skill. Hiện skill thumbnail gắn cứng với 時代の断面 (`style.json`, nội dung `SKILL.md`,
+mô-típ nhát cắt vàng, cách đếm chữ theo ký tự chỉ đúng với tiếng Nhật, danh sách font Nhật), intro/outro mặc định
+nằm trong Cài đặt chung, font phụ đề chỉ có bản JP.
+
+**Đã chốt:**
+- **Ba tầng.** App (máy, tài khoản Claude): đường dẫn Claude/Python/Git Bash, model, effort, số luồng render, API tạo ảnh,
+  Google OAuth client, hàng đợi. Kênh: tên, ngôn ngữ, hồ sơ thumbnail, font, thư viện intro/outro và mặc định, mẫu phong cách
+  video (1.4), nhạc/preset âm thanh, brief mặc định, ghi chú cho agent, thư mục Drive giao bài, đăng nhập Google/YouTube.
+  Dự án: đầu vào, brief riêng, những gì chỉnh đè lên mặc định của kênh.
+- **Một kênh = một ngôn ngữ.** Ngôn ngữ, font và cách đếm chữ là thuộc tính của kênh. Bản tiếng khác của một video (3.3)
+  là một dự án mới ở kênh khác, tạo từ dự án gốc.
+- **Thư mục:** `<projectsRoot>/<kênh>/channel.json` + file của kênh (font, logo, intro/outro, ảnh mẫu thumbnail) + các thư mục
+  dự án của kênh. File là nguồn sự thật; mang cả kênh sang máy khác bằng cách chép một thư mục.
+- **Dự án chép cấu hình kênh, không trỏ thẳng vào kênh.** Lúc tạo dự án, phần cấu hình kênh được chép vào dự án (như
+  intro/outro đang chép vào `project.json`). Sửa kênh chỉ áp dụng cho dự án mới; dự án cũ đổi theo khi người dùng bấm
+  "Cập nhật theo kênh". Nhờ vậy render lại video cũ không âm thầm đổi hình và cache theo hash không vỡ.
+- **Agent chỉ đọc bản sao trong dự án,** không được ghi vào cấu hình kênh (deny rule + `guard.py`). Playbook vẫn chung cho mọi
+  kênh; kênh chỉ thêm một đoạn ghi chú ngắn (giọng văn, chủ đề nhạy cảm cần tránh, nguồn tư liệu ưu tiên), không đổi cách agent làm việc.
+- **Mỗi kênh một đăng nhập Google/YouTube.** OAuth client chung ở tầng app; token theo kênh, mã hoá (safeStorage) trong
+  `<userData>/channels/<id>/`, không bao giờ nằm trong thư mục kênh hay dự án; gói lỗi (`bundle.ts`) bỏ qua. Kênh chưa đăng nhập
+  riêng thì dùng tài khoản chung.
+- **Một hàng đợi chung** (giới hạn gói Pro/Max tính chung cả tài khoản): mỗi mục hiện tên kênh, có bộ lọc theo kênh, tạo hàng
+  loạt chọn kênh.
+
+**Bước 1 — Tầng Kênh trong app và trên đĩa**
+- [ ] `channel.json` (`ChannelConfig` trong `src/shared/types.ts`), tạo / đổi tên / sửa kênh trong app; chọn kênh đang làm việc
+- [ ] Dự án tạo trong thư mục kênh; `project.json` có `channel` (id + bản sao cấu hình); nút "Cập nhật theo kênh"
+- [ ] Thư viện intro/outro và mặc định chuyển từ Cài đặt chung sang kênh
+- [ ] Hàng đợi: tên kênh ở từng mục, bộ lọc, tạo hàng loạt theo kênh
+- [ ] Chuyển dữ liệu cũ: tạo kênh 時代の断面, chuyển các dự án hiện có vào thư mục của nó; dự án mở lại được, phiên agent
+      khởi động lại từ file dự án (`recoveryPrompt`), render không phải làm lại (cache theo nội dung)
+- **Xong khi:** hai kênh song song trong app, mỗi kênh có dự án và intro/outro riêng; dự án cũ chạy tiếp bình thường trong kênh 時代の断面.
+
+**Bước 2 — Hồ sơ thumbnail theo kênh**
+- [ ] Hồ sơ thumbnail trong cấu hình kênh: màu, font, cỡ chữ, tông cảm xúc, mô-típ (bật/tắt nhát cắt), cách đếm chữ
+      (`chars` cho ja/zh, `words` cho vi/en: 2–5 từ), giọng văn hook
+- [ ] `make.py` / `check.py` / `prompt.py` đọc hồ sơ từ bản sao trong dự án; font chọn theo ngôn ngữ; chữ AI viết theo ngôn ngữ kênh
 - [ ] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, quy định YouTube); phần riêng đọc từ hồ sơ kênh
-- [ ] App: mỗi dự án chọn kênh khi tạo (như intro/outro); kênh mang theo intro/outro mặc định (1.7) và mẫu phong cách video (1.4)
-- [ ] Chuyển 時代の断面 thành hồ sơ đầu tiên; thumbnail đã làm cho kênh này phải ra giống hệt trước khi đổi
-- **Xong khi:** thêm một kênh mới (ví dụ kênh tiếng Việt) chỉ bằng một file hồ sơ, không sửa code, và thumbnail của kênh đó đạt `check.py`.
+- [ ] 時代の断面 thành hồ sơ đầu tiên; thumbnail đã làm cho kênh này phải ra giống hệt từng pixel trước khi đổi
+- **Xong khi:** thêm một kênh mới (ví dụ kênh tiếng Việt) chỉ bằng cấu hình kênh, không sửa code, và thumbnail của kênh đó đạt `check.py`.
+
+**Bước 3 — Font và chữ trong video theo ngôn ngữ kênh**
+- [ ] Font phụ đề / thẻ chương / thẻ chữ lấy từ kênh; app kèm font tiếng Việt đủ dấu (`scripts/fonts.mjs`), font vào hash đoạn
+- [ ] Ngắt dòng, nhận đề mục chương (`plan.py`) theo ngôn ngữ kênh thay vì đoán
+- [ ] Video của 時代の断面 render lại giống hệt (hash đoạn không đổi)
+- **Xong khi:** một video tiếng Việt ra đủ dấu ở phụ đề, thẻ chương và thumbnail.
+
+**Bước 4 — Phần còn lại theo kênh**
+- [ ] Mẫu phong cách video (1.4) và preset âm thanh là mặc định của kênh
+- [ ] Brief mặc định và ghi chú cho agent của kênh
+- [ ] Thư mục Drive giao bài và đăng nhập Google theo kênh; đăng YouTube (3.2) dùng tài khoản của kênh
+- **Xong khi:** tạo dự án mới ở một kênh không phải chọn lại gì ngoài đầu vào.
 
 ## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
 
