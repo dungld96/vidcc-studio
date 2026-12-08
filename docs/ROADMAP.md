@@ -172,7 +172,7 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
-### 3.5 Kênh: tầng workspace giữa app và dự án `[~]`
+### 3.5 Kênh: tầng workspace giữa app và dự án `[x]`
 Đã chốt hướng: thêm tầng **Kênh** giữa app và dự án. Mọi thứ riêng của một kênh nằm trong cấu hình kênh,
 không gắn cứng trong code hay skill. Hiện skill thumbnail gắn cứng với 時代の断面 (`style.json`, nội dung `SKILL.md`,
 mô-típ nhát cắt vàng, cách đếm chữ theo ký tự chỉ đúng với tiếng Nhật, danh sách font Nhật), intro/outro mặc định
@@ -299,12 +299,20 @@ Việc cần làm:
   quay lại. Gọi lại trợ lý được bất cứ lúc nào ("Nhờ trợ lý chỉnh kênh").
 
 Việc cần làm:
-- [ ] `channel.py check` (toolkit, độc lập, `@@vidcc` như các script khác): kiểm tra đủ và hợp lệ, báo từng mục thiếu
-- [ ] Nguồn của từng mục (người dùng / research / giả định / sửa tay) lưu cạnh cấu hình kênh; trạng thái nháp / đang dùng
-- [ ] `playbook/CHANNEL.md` + chạy trợ lý trong thư mục kênh (dùng lại `agent.ts`), deny rule + `guard.py` như agent sản xuất
-- [ ] Hộp tạo kênh: "Tạo với trợ lý" / "Tự điền", ý tưởng ban đầu, chọn model, công tắc "Để trợ lý tự quyết"
-- [ ] Màn hình duyệt theo nhóm, nguồn từng mục, thumbnail mẫu, nút "Kích hoạt kênh"
-- [ ] Form sửa tay + chế độ JSON, khoá ghi, đề xuất của trợ lý cho mục người dùng đã sửa, giữ bản trước khi lưu
+- [x] `channel.py check` (toolkit, độc lập, `@@vidcc` như các script khác): kiểm tra đủ và hợp lệ, báo từng mục thiếu
+      (`toolkit/channel.py`: show / set / keep / check / preview trên bản nháp `<kênh>/assistant/draft/`; đủ = mọi mục có giá trị
+      và nguồn, hồ sơ hợp lệ, font vẽ được tên kênh và chữ mẫu, thumbnail mẫu dựng từ hồ sơ hiện tại và đạt `check.py`)
+- [x] Nguồn của từng mục (người dùng / research / giả định / sửa tay) lưu cạnh cấu hình kênh; trạng thái nháp / đang dùng
+      (`draft/sources.json`; `human.json` do app ghi; kênh mới là `draft`, không tạo được dự án cho tới khi kích hoạt)
+- [x] `playbook/CHANNEL.md` + chạy trợ lý trong thư mục kênh (dùng lại `agent.ts`), deny rule + `guard.py` như agent sản xuất
+      (`<kênh>/assistant/` là thư mục kiểu dự án `kind: 'channel-assistant'`; câu hỏi qua `state.py approval`; agent không sửa
+      thẳng bản nháp, chỉ qua `channel.py`)
+- [x] Hộp tạo kênh: "Tạo với trợ lý" / "Tự điền", ý tưởng ban đầu, chọn model, công tắc "Để trợ lý tự quyết"
+- [x] Màn hình duyệt theo nhóm, nguồn từng mục, thumbnail mẫu, nút "Kích hoạt kênh"
+- [x] Form sửa tay + chế độ JSON, khoá ghi, đề xuất của trợ lý cho mục người dùng đã sửa, giữ bản trước khi lưu
+      (khoá `draft`; form chỉ xem khi trợ lý đang làm; "Giữ nguyên" từng mục; bản cũ của kênh vào `<kênh>/versions/` trước mỗi lần
+      lưu / áp dụng, giữ 20 bản. Đã chạy thật với trợ lý (Sonnet, tự quyết): từ một câu ý tưởng ra bản nháp đạt check; sửa tay
+      brief và màu, nhờ trợ lý đổi chúng thì thành đề xuất, mục khác vẫn đổi; kích hoạt rồi tạo được dự án)
 - **Xong khi:** từ một câu ý tưởng, trợ lý ra bản nháp đạt `channel.py check` và thumbnail mẫu đạt `check.py`; người dùng sửa
   vài mục bằng tay, gọi lại trợ lý mà các mục đó không bị đổi, rồi kích hoạt và tạo dự án đầu tiên trong kênh.
 

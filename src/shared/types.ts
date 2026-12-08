@@ -107,6 +107,28 @@ export interface ThumbProfile {
 export interface ThumbCheckLine { ok: boolean; hard: boolean; text: string }
 export interface ThumbPreview { images: { layout: string; file: string; check: ThumbCheckLine[] }[] }
 
+// ------------------------------------------------------------------ channel assistant (3.5 step 5)
+/** The fields of a channel draft (toolkit/channel.py FIELDS). */
+export type DraftField = 'name' | 'language' | 'brief' | 'notes' | 'mode' | 'light' | 'render' | 'audio'
+  | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide'
+export type DraftSource = 'user' | 'research' | 'assumption' | 'human'
+export interface DraftCheckItem { field: string; text: string }
+export interface DraftCheck { ok: boolean; missing: DraftCheckItem[]; problems: DraftCheckItem[]; assumed: string[]; proposals: number }
+/** What the review screen shows: <channel>/assistant/draft/ as it is now. */
+export interface ChannelDraft {
+  assistantId: string
+  values: Record<DraftField, unknown>
+  sources: Partial<Record<DraftField, { by: DraftSource; note: string }>>
+  human: DraftField[]
+  proposals: { field: DraftField; value: unknown; by: DraftSource; note: string }[]
+  preview: { digest: string; images: { layout: string; file: string | null; check: ThumbCheckLine[] }[] } | null
+  check: DraftCheck | null
+  research: string
+  /** the draft differs from the channel (there is something to apply) */
+  pending: boolean
+  fonts: { value: string; label: string }[]
+}
+
 export const LANGUAGES: [string, string][] = [
   ['ja', 'Tiếng Nhật'], ['en', 'Tiếng Anh'], ['vi', 'Tiếng Việt'], ['zh', 'Tiếng Trung'], ['ko', 'Tiếng Hàn'],
   ['fr', 'Tiếng Pháp'], ['de', 'Tiếng Đức'], ['es', 'Tiếng Tây Ban Nha']
@@ -132,6 +154,10 @@ export interface ProjectMeta {
   outro?: ChannelClipRef | null
   /** what the project copied from its channel (3.5); none for a project not yet in a channel */
   channel?: ChannelSnapshot
+  /** 'channel-assistant' (3.5 step 5): not a video but the channel assistant's workspace (<channel>/assistant/),
+   * run by the same agent machinery with playbook/CHANNEL.md; never listed among the projects */
+  kind?: 'project' | 'channel-assistant'
+  assistant?: { channelId: string; autoDecide: boolean }
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
   /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the

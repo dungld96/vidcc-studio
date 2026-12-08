@@ -154,7 +154,7 @@ export const isChannelDir = (dir: string): boolean => existsSync(join(dir, 'chan
 
 /** Projects live in <projectsRoot>/<channel>/<project> (3.5). One left directly in the root (from before
  * channels, or a move that failed) is listed too, with no channel. */
-export function listProjects(): ProjectSummary[] {
+export function listProjects(opts: { assistants?: boolean } = {}): ProjectSummary[] {
   const root = getSettings().projectsRoot
   if (!existsSync(root)) return []
   const out: ProjectSummary[] = []
@@ -162,6 +162,8 @@ export function listProjects(): ProjectSummary[] {
     const meta = readMeta(dir)
     if (!meta) return
     projectDirs.set(meta.id, dir)
+    // the channel assistant's workspace (3.5 step 5) is run like a project but is not one
+    if (meta.kind === 'channel-assistant' && !opts.assistants) return
     out.push(summary(meta, dir, channelId))
   }
   for (const name of readdirSync(root)) {
@@ -403,6 +405,7 @@ function classify(rel: string): string | null {
   if (r.startsWith('work/assets/manifest')) return 'assets'
   if (r.startsWith('work/plan')) return 'plan'
   if (r === 'work/qa.json') return 'qa'
+  if (r.startsWith('draft/') || r === 'research.md' || r === 'human.json') return 'draft'   // the channel assistant's draft
   if (r === 'work/render.json') return 'render-config'
   if (r.startsWith('work/segments')) return 'segments'
   if (r.startsWith('work/audio')) return 'audio'

@@ -48,8 +48,11 @@ export default function Home(props: {
       {ch && (
         <div className="page-head">
           <h1>Dự án · {ch.name}</h1>
-          <button className="primary" onClick={props.onNew}>+ Dự án mới</button>
+          <button className="primary" disabled={ch.status === 'draft'} onClick={props.onNew}>+ Dự án mới</button>
         </div>
+      )}
+      {ch?.status === 'draft' && (
+        <div className="banner warn">Kênh “{ch.name}” còn là bản nháp. Mở <b>⚙ Kênh</b> để trò chuyện với trợ lý, duyệt cấu hình và kích hoạt kênh; sau đó mới tạo được dự án.</div>
       )}
       <PlanLimitsLine limits={overview.limits} />
       {projects && projects.length > 0 && <EstimateLine estimate={overview.estimate} />}

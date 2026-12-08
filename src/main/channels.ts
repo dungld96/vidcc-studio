@@ -6,7 +6,7 @@
 // project until the human asks for it ("Cập nhật theo kênh").
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { CHANNEL_DEFAULTS, snapshotOf } from '@shared/types'
 import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
@@ -73,7 +73,7 @@ export function getChannel(id: string): ChannelConfig {
 
 // ------------------------------------------------------------------ writing
 /** Read-modify-write of channel.json under the channel's lock (one writer at a time, like a project's files). */
-function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) => T): T {
+export function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) => T): T {
   const dir = channelDir(id)
   const r = withLock(dir, 'channel', () => {
     const c = readJsonStrict<ChannelConfig | null>(channelFile(dir), null)
@@ -91,7 +91,8 @@ function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) => T): T
   return r
 }
 
-export function createChannel(input: { name: string; language: string; examples?: boolean; profileFrom?: string | null }): ChannelConfig {
+/** `draft`: made by the channel assistant or "Tự điền" (3.5 step 5): no project until the human activates it. */
+export function createChannel(input: { name: string; language: string; examples?: boolean; profileFrom?: string | null; draft?: boolean }): ChannelConfig {
   const name = input.name.trim()
   if (!name) throw new Error('Đặt tên kênh')
   if (!/^[a-z]{2}$/.test(input.language)) throw new Error('Chọn ngôn ngữ của kênh')
@@ -102,7 +103,7 @@ export function createChannel(input: { name: string; language: string; examples?
   mkdirSync(join(dir, CLIPS), { recursive: true })
   const now = Date.now()
   const c: ChannelConfig = {
-    id: randomUUID(), name, language: input.language || 'en', createdAt: now, updatedAt: now, rev: 1, status: 'active',
+    id: randomUUID(), name, language: input.language || 'en', createdAt: now, updatedAt: now, rev: 1, status: input.draft ? 'draft' : 'active',
     clips: [], defaultIntro: null, defaultOutro: null, defaults: { ...CHANNEL_DEFAULTS }, driveFolder: null
   }
   if (input.profileFrom) {   // a copy of another channel starts with its defaults and Drive folder too
@@ -131,6 +132,20 @@ export function updateChannel(id: string, patch: Partial<Pick<ChannelConfig, 'na
   })
 }
 
+const VERSIONS_KEPT = 20
+
+/** The channel as it was, before an activation or a save replaces it: <channel>/versions/<time>/. */
+export function backupChannel(dir: string): void {
+  const v = join(dir, 'versions', new Date().toISOString().replace(/[:.]/g, '-'))
+  mkdirSync(v, { recursive: true })
+  if (existsSync(join(dir, 'channel.json'))) cpSync(join(dir, 'channel.json'), join(v, 'channel.json'))
+  if (existsSync(join(dir, thumb.THUMB))) {
+    cpSync(join(dir, thumb.THUMB), join(v, thumb.THUMB), { recursive: true, filter: (p) => !['preview', 'examples'].includes(basename(p)) })
+  }
+  const all = readdirSync(join(dir, 'versions')).sort()
+  for (const old of all.slice(0, Math.max(0, all.length - VERSIONS_KEPT))) rmSync(join(dir, 'versions', old), { recursive: true, force: true })
+}
+
 /** What new projects start with, and the Drive folder deliveries go to (3.5 step 4). */
 export function updateChannelDefaults(id: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }): ChannelConfig {
   let drive: ChannelConfig['driveFolder'] | undefined
@@ -143,7 +158,8 @@ export function updateChannelDefaults(id: string, patch: { defaults?: Partial<Ch
       drive = { folderId, url }
     }
   }
-  return editChannel(id, (c) => {
+  return editChannel(id, (c, dir) => {
+    backupChannel(dir)
     if (patch.defaults) {
       const d = { ...c.defaults, ...patch.defaults }
       if (d.mode !== 'guided' && d.mode !== 'auto') throw new Error('Cách làm không hợp lệ')
@@ -309,6 +325,7 @@ export const readThumbProfile = (id: string) => thumb.readProfile(channelDir(id)
 /** Saved under the channel's lock; projects see it after "Cập nhật theo kênh" (rev bumped). */
 export function saveThumbProfile(id: string, style: ThumbStyle, guide: string): void {
   editChannel(id, (c, dir) => {
+    backupChannel(dir)
     thumb.writeProfile(dir, style, guide)
     c.rev = (c.rev ?? 1) + 1
   })
@@ -316,6 +333,7 @@ export function saveThumbProfile(id: string, style: ThumbStyle, guide: string): 
 
 export function resetThumbProfile(id: string): void {
   editChannel(id, (c, dir) => {
+    backupChannel(dir)
     thumb.resetChannelProfile(dir, c.language)
     c.rev = (c.rev ?? 1) + 1
   })

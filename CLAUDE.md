@@ -111,7 +111,13 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   start a new project (`applyDefaultsToProject`: only the keys set go into `work/render.json` / `work/audio.json`, the
   agent fills the rest; notes → `channel/notes.md`, the only default that follows "Cập nhật theo kênh" and bumps `rev`).
   Google: a channel may sign in with its own account (`<userData>/channels/<id>/google-token.bin`, `accountFor` in
-  `google.ts`), else the shared one; its `driveFolder` is where new projects deliver. Thumbnail profiles: `src/main/thumbprofile.ts` (template per
+  `google.ts`), else the shared one; its `driveFolder` is where new projects deliver.
+  Channel assistant (step 5, `src/main/assistant.ts`, `playbook/CHANNEL.md`, `toolkit/channel.py`): `<channel>/assistant/` is a
+  project-like folder (`kind: 'channel-assistant'`, hidden from `listProjects` unless `{ assistants: true }`) run by the same
+  agent machinery; it changes only `assistant/draft/` and only through `channel.py` (sources per field; a field in
+  `human.json`, written by the app's `--by human` edits, becomes a proposal). New channels start as `status: 'draft'` (no
+  projects); `applyDraft` (human only, `channel.py check` must pass) backs up to `versions/` and copies the draft in.
+  Thumbnail profiles: `src/main/thumbprofile.ts` (template per
   language, copy into projects at creation / "Cập nhật theo kênh" / start for older projects, preview).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:

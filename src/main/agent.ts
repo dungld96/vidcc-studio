@@ -5,10 +5,10 @@ import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentStatus, FeedEvent, LimitWait } from '@shared/types'
+import type { AgentStatus, FeedEvent, LimitWait, ProjectMeta } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
-import { gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
+import { channelPlaybookFile, gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
@@ -94,7 +94,7 @@ function buildArgs(id: string, s: Session, resume: boolean): string[] {
   const st = getSettings()
   const args = [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-    '--append-system-prompt-file', playbookFile(),
+    '--append-system-prompt-file', readMeta(projectDir(id))?.kind === 'channel-assistant' ? channelPlaybookFile() : playbookFile(),
     '--add-dir', toolkitDir(),
     '--permission-mode', st.permissionMode || 'acceptEdits',
     '--settings', agentSettingsFile(),   // deny rules + guard hook: no access to credentials (H5)
@@ -222,6 +222,31 @@ function startFreshSession(id: string, s: Session, waiting: Pending[]): void {
   record(id, { type: 'app', text: 'Phiên Claude Code cũ không mở lại được (thư mục dự án đã được di chuyển, phiên quá cũ đã bị dọn, hoặc đang ở máy khác). Đã mở phiên mới: agent đọc lại trạng thái dự án và hội thoại gần đây để làm tiếp, không làm lại phần đã xong.' })
   setStatus(id, s, 'starting')
   sendMessage(id, recoveryPrompt(id, waiting.map((m) => m.text)), { silent: true })
+}
+
+/** The channel assistant's first message (3.5 step 5): the idea, what the human already gave, how far to decide alone. */
+function assistantKickoff(dir: string, meta: ProjectMeta): string {
+  const draft = readJson<{ name?: string; language?: string }>(join(dir, 'draft', 'channel.json'), {}) ?? {}
+  const src = readJson<Record<string, unknown>>(join(dir, 'draft', 'sources.json'), {}) ?? {}
+  const parent = readJson<{ status?: string }>(join(dir, '..', 'channel.json'), {}) ?? {}
+  const given = [src.name ? `tên kênh "${draft.name}"` : '', src.language ? `ngôn ngữ ${draft.language}` : ''].filter(Boolean)
+  const ask = [!src.name ? 'tên kênh' : '', !src.language ? 'ngôn ngữ' : ''].filter(Boolean)
+  return [
+    parent.status === 'draft'
+      ? 'Người dùng đang tạo một kênh mới trong VidCC Studio và nhờ bạn làm trợ lý tạo kênh.'
+      : `Người dùng nhờ bạn chỉnh cấu hình kênh "${draft.name}" (kênh đang dùng; bản nháp bắt đầu từ cấu hình hiện tại).`,
+    `Thư mục làm việc (cwd): ${posix(dir)}.`,
+    '',
+    'Ý tưởng / yêu cầu của người dùng:',
+    meta.brief || '(không có mô tả thêm)',
+    '',
+    given.length ? `Người dùng đã cho: ${given.join(', ')}.` : 'Người dùng chưa cho tên kênh và ngôn ngữ.',
+    meta.assistant?.autoDecide
+      ? `Chế độ TỰ QUYẾT: không hỏi gì${ask.length ? ` ngoài ${ask.join(' và ')}` : ''}; tự quyết mọi mục còn lại và ghi nguồn assumption kèm lý do.`
+      : 'Chế độ HỎI TỪNG CÂU: hỏi những gì chỉ người dùng biết, mỗi lần một câu, có phương án và khuyến nghị (state.py approval).',
+    '',
+    'Làm theo playbook trợ lý kênh. Bắt đầu đi.'
+  ].join('\n')
 }
 
 /** The project's channel (3.5) and, if the channel has them, its standing instructions (channel/notes.md). */
@@ -563,6 +588,7 @@ function recentNotes(id: string, max = 10): string[] {
 export function kickoffPrompt(id: string): string {
   const dir = projectDir(id)
   const meta = readMeta(dir)!
+  if (meta.kind === 'channel-assistant') return assistantKickoff(dir, meta)
   return [
     `Dự án mới: "${meta.name}".`,
     `Thư mục dự án (cwd): ${posix(dir)}. Đầu vào đã nằm trong input/.`,

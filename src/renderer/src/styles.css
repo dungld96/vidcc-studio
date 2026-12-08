@@ -232,3 +232,12 @@ button.link:hover { text-decoration: underline; }
 .switch input:checked + .slider { background: #3a3122; border-color: var(--accent); }
 .switch input:checked + .slider::before { transform: translateX(16px); background: var(--accent); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--accent2); outline-offset: 1px; }
+/* channel assistant review (3.5 step 5) */
+.assistant-panel .draft-group { margin-top: 14px; }
+.assistant-panel .draft-group h3 { margin: 8px 0; }
+.draft-field { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.draft-field.assumed { border-color: #7a6020; background: #2a2414; }
+.pill.src-user { background: #1d3326; border-color: #2f6b45; } .pill.src-research { background: #1f2b3d; border-color: #2f4a70; }
+.pill.src-assumption { background: #3a2f12; border-color: #7a6020; color: #ffd98a; } .pill.src-human { background: #2b2140; border-color: #57438a; }
+.pill.src-none { background: #3a1f1f; border-color: #7a3030; color: #ffb3a8; }
+.draft-issues { margin: 6px 0 10px; padding-left: 18px; } .proposal pre { margin: 6px 0; }

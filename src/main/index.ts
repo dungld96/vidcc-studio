@@ -4,8 +4,9 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelDefaults, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
 import * as channels from './channels'
+import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
 import * as agent from './agent'
 import * as auto from './auto'
@@ -118,6 +119,7 @@ function createWindow() {
  * (a large folder used to freeze the app while it was copied). */
 async function createProject(input: NewProjectInput): Promise<string> {
   const channel = channels.getChannel(input.channelId)
+  if (channel.status === 'draft') throw new Error(`Kênh “${channel.name}” còn là bản nháp: duyệt và kích hoạt kênh trước khi tạo dự án.`)
   const source = resolveSource(input.source)
   const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
   copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
@@ -374,19 +376,19 @@ function registerIpc() {
   h('settings:get', () => getSettings())
   h('settings:save', (p: Partial<Settings>) => {
     const r = saveSettings(p)
-    if (p.gitBashPath !== undefined) agent.releaseWaiting(listProjects().map((m) => m.id))
+    if (p.gitBashPath !== undefined) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     return r
   })
   h('checks:run', async () => {
     const r = await runChecks()   // looks for Git Bash afresh
-    agent.releaseWaiting(listProjects().map((m) => m.id))
+    agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     return r
   })
   h('toolkit:setup', async () => {
     const log: string[] = []
     const ok = await setupToolkit((l) => { log.push(l); push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: 'running', message: l, startedAt: Date.now() } }) })
     push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: ok ? 'done' : 'failed', message: log.slice(-3).join('\n'), startedAt: Date.now() } })
-    if (ok) agent.releaseWaiting(listProjects().map((m) => m.id))
+    if (ok) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     return { ok, log: log.slice(-40).join('\n') }
   })
   // the shared account (no channel id) or a channel's own (3.5)
@@ -459,8 +461,23 @@ function registerIpc() {
 
   // channels (3.5)
   h('channels:list', () => channels.listChannels())
-  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null }) =>
-    channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom }))
+  // a new channel is a draft, filled by the assistant ("Tạo với trợ lý") or by hand ("Tự điền"), and activated after review
+  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null;
+    assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) => {
+    const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, draft: !!(input.assistant || input.manual) })
+    if (input.assistant) assistant.startAssistant(c.id, input.assistant)
+    else if (input.manual) assistant.startManual(c.id)
+    return c
+  })
+  h('assistant:start', (cid: string, opts: { idea: string; autoDecide?: boolean; model?: string }) => assistant.startAssistant(cid, opts))
+  h('assistant:manual', (cid: string) => assistant.startManual(cid))
+  h('assistant:id', (cid: string) => assistant.assistantId(cid))
+  h('assistant:draft', (cid: string) => assistant.draftView(cid))
+  h('assistant:saveField', (cid: string, field: DraftField, value: unknown) => assistant.saveDraftField(cid, field, value))
+  h('assistant:confirmField', (cid: string, field: DraftField) => assistant.confirmDraftField(cid, field))
+  h('assistant:proposal', (cid: string, field: DraftField, accept: boolean) => assistant.resolveProposal(cid, field, accept))
+  h('assistant:preview', (cid: string) => assistant.previewDraft(cid))
+  h('assistant:apply', (cid: string) => assistant.applyDraft(cid))
   h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
   h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
   h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
@@ -658,7 +675,7 @@ app.whenReady().then(() => {
 // (render, assemble and fetch_assets skip finished work and clear half-written files).
 async function recoverAfterRestart(): Promise<void> {
   let ids: string[] = []
-  try { ids = listProjects().map((p) => p.id) } catch { return }
+  try { ids = listProjects({ assistants: true }).map((p) => p.id) } catch { return }
   for (const id of ids) {
     try { await stopOrphanJobs(projectDir(id)) } catch { /* keep going */ }
   }
@@ -672,7 +689,7 @@ async function recoverAfterRestart(): Promise<void> {
   } catch (e) { console.error('channel migration failed', e) }
   try { channels.relinkClips() } catch (e) { console.error('relinking clips failed', e) }
   try { channels.ensureProjectProfiles() } catch (e) { console.error('thumbnail profiles failed', e) }
-  try { ids = listProjects().map((p) => p.id) } catch { return }
+  try { ids = listProjects({ assistants: true }).map((p) => p.id) } catch { return }   // the channel assistants resume too
   let resumed: string[] = []
   try { resumed = await agent.resumeInterrupted(ids, stopped) } catch (e) { console.error('resume failed', e) }
   try { auto.afterRestart(ids, resumed) } catch (e) { console.error('auto after restart failed', e) }

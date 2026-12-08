@@ -44,7 +44,7 @@ npm run dist:win   # tạo bộ cài trong release/<version>/ (không tự cập
 
 ## Cách dùng
 
-0. Lần đầu: **+ Kênh mới** (ô Kênh trên thanh trên cùng) → tên kênh và ngôn ngữ. Dự án tạo sau đó thuộc kênh đang chọn. Bản cài từ trước khi có kênh tự chuyển mọi dự án và thư viện intro/outro vào một kênh ở lần mở đầu tiên.
+0. Lần đầu: **+ Kênh mới** (ô Kênh trên thanh trên cùng). **Tạo với trợ lý**: mô tả ý tưởng kênh vài câu; trợ lý (Claude Code của bạn, playbook `playbook/CHANNEL.md`) hỏi những gì chỉ bạn biết (từng câu, có phương án và khuyến nghị, ở mục câu hỏi), tự tìm hiểu phần còn lại và điền đủ cấu hình kênh vào một bản nháp; bật **Để trợ lý tự quyết** thì nó không hỏi gì ngoài tên và ngôn ngữ. **Tự điền**: bản nháp bắt đầu từ mẫu theo ngôn ngữ. Trên trang kênh, màn hình duyệt cho xem từng mục theo nhóm kèm nguồn (bạn trả lời / trợ lý tìm hiểu / trợ lý giả định, tô vàng / bạn sửa), sửa tay hoặc "Giữ nguyên" từng mục, xem thumbnail mẫu, nhận hoặc bỏ đề xuất của trợ lý cho mục bạn đã sửa; **Kích hoạt kênh** chỉ bật khi bản nháp đủ (`toolkit/channel.py check`). Kênh đang dùng: **Nhờ trợ lý chỉnh kênh** làm trên một bản nháp, áp dụng khi bạn duyệt; mỗi lần lưu, bản cũ của kênh được giữ trong `<kênh>/versions/`. Dự án tạo sau đó thuộc kênh đang chọn. Bản cài từ trước khi có kênh tự chuyển mọi dự án và thư viện intro/outro vào một kênh ở lần mở đầu tiên.
 1. **+ Dự án mới** → đặt tên → chọn **thư mục trên máy** hoặc dán **link thư mục Google Drive** (giống thư mục "Kịch bản" có `.txt`, `_full.mp3`, `_full.srt`).
 2. Viết **mô tả yêu cầu**, ví dụ: *"Đọc kịch bản, tìm ảnh/clip tư liệu phù hợp, đoạn nào thiếu thì tạo thêm, dựng video khớp kịch bản, ghép audio để đăng YouTube. Tham khảo kênh …"*.
 3. **Tạo & bắt đầu**: app nhập dữ liệu và khởi động agent. Theo dõi ở tab **Hoạt động**. Bạn có thể nhắn cho agent bất cứ lúc nào.
@@ -114,6 +114,8 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
   channel.json                 tên kênh, ngôn ngữ, thư viện intro/outro, mặc định cho dự án mới (defaults), thư mục Drive giao bài
   thumbnail/                   hồ sơ thumbnail của kênh (style.json, guide.md, fonts/, examples/)
   clips/                       file intro/outro của kênh
+  assistant/                   trợ lý kênh: draft/ (bản nháp: channel.json, thumbnail/, sources.json, proposals.json, preview.json), human.json, research.md
+  versions/                    bản cũ của kênh trước mỗi lần lưu / áp dụng
   <dự án>/                     (bên dưới)
 
 <dự án>/

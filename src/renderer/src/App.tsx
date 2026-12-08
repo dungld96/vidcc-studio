@@ -60,7 +60,9 @@ export default function App() {
             ⟳ Cập nhật {update.version}
           </button>
         )}
-        <button className="ghost" disabled={!current} title={current ? `Dự án mới trong kênh ${current.name}` : 'Tạo kênh trước'} onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
+        <button className="ghost" disabled={!current || current.status === 'draft'}
+          title={!current ? 'Tạo kênh trước' : current.status === 'draft' ? 'Kênh còn là bản nháp: duyệt và kích hoạt trước' : `Dự án mới trong kênh ${current.name}`}
+          onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
         <button className={`ghost ${needsSetup ? 'warn' : ''}`} onClick={() => setView({ name: 'settings' })}>
           {needsSetup ? '⚠ Cài đặt' : 'Cài đặt'}
         </button>

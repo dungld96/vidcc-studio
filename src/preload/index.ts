@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelDefaults, ChannelSummary, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
+  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -78,13 +78,28 @@ const api = {
   runTool: (id: string, what: 'render' | 'plan' | 'assemble' | 'still' | 'music' | 'preview' | 'enhance', arg?: number) => inv<unknown>('tools:run', id, what, arg),
   channels: {
     list: () => inv<ChannelSummary[]>('channels:list'),
-    /** profileFrom: start the thumbnail profile from that channel's instead of the language's template */
-    create: (i: { name: string; language: string; profileFrom?: string | null }) => inv<ChannelConfig>('channels:create', i),
+    /** profileFrom: start the thumbnail profile from that channel's instead of the language's template; assistant /
+     * manual: a draft channel filled by the channel assistant or by hand, activated after review (3.5 step 5) */
+    create: (i: { name: string; language: string; profileFrom?: string | null;
+      assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) =>
+      inv<ChannelConfig>('channels:create', i),
     update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
     setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId),
     /** what new projects start with; driveUrl: the channel's delivery folder ('' = none) */
     updateDefaults: (cid: string, p: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => inv<ChannelConfig>('channels:updateDefaults', cid, p),
     defaultsFromProject: (projectId: string) => inv<Pick<ChannelDefaults, 'render' | 'audio'>>('channels:defaultsFromProject', projectId)
+  },
+  /** the channel assistant and its draft (3.5 step 5) */
+  assistant: {
+    start: (cid: string, o: { idea: string; autoDecide?: boolean; model?: string }) => inv<string>('assistant:start', cid, o),
+    manual: (cid: string) => inv<string>('assistant:manual', cid),
+    id: (cid: string) => inv<string | null>('assistant:id', cid),
+    draft: (cid: string) => inv<ChannelDraft | null>('assistant:draft', cid),
+    saveField: (cid: string, field: DraftField, value: unknown) => inv<void>('assistant:saveField', cid, field, value),
+    confirmField: (cid: string, field: DraftField) => inv<void>('assistant:confirmField', cid, field),
+    proposal: (cid: string, field: DraftField, accept: boolean) => inv<void>('assistant:proposal', cid, field, accept),
+    preview: (cid: string) => inv<void>('assistant:preview', cid),
+    apply: (cid: string) => inv<void>('assistant:apply', cid)
   },
   /** a channel's thumbnail profile (<channel>/thumbnail/) */
   thumbProfile: {
