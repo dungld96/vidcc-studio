@@ -81,7 +81,9 @@ Khoá chỉ nằm trong CI, không bao giờ vào app.
 
 App đang mở kiểm tra lúc khởi động và 4 giờ một lần; muốn ngay thì Cài đặt → **Kiểm tra cập nhật**.
 
-Mỗi lần đẩy lên `main` (không có tag) CI vẫn build bộ cài để thử, nhưng không phát hành.
+Mỗi lần đẩy lên `main` (không có tag) CI vẫn build bộ cài để thử, nhưng không phát hành; bộ cài thử được giữ làm artifact
+2 ngày. Bản đã phát hành lên máy chủ thì không lưu artifact, nên dung lượng artifact của GitHub (gói Free, repo private:
+khoảng 500 MB) đầy cũng không chặn việc phát hành.
 
 ## Cách 2: máy chủ web của bạn, tải lên bằng tay
 
@@ -90,7 +92,7 @@ Dùng được mọi nơi phục vụ file tĩnh qua **HTTPS**: hosting có sẵ
 1. Trong GitHub: **Settings → Secrets and variables → Actions → Variables**, đặt `VIDCC_UPDATE_URL` là địa chỉ thư mục,
    ví dụ `https://ten-mien-cua-ban.com/vidcc`. Không đặt các secret `UPDATE_S3_*`: CI sẽ chỉ build.
 2. Phát hành như bước 4 ở trên (tăng version, đẩy tag). CI build xong thì dừng ở đó (không có chỗ để tải lên).
-3. Tải artifact **VidCC-Studio-Setup** của lần chạy đó, giải nén, chép lên máy chủ theo thứ tự:
+3. Tải artifact **VidCC-Studio-Setup** của lần chạy đó (giữ 7 ngày), giải nén, chép lên máy chủ theo thứ tự:
    `VidCC-Studio-Setup-x.y.z.exe`, `VidCC-Studio-Setup-x.y.z.exe.blockmap`, rồi **sau cùng** `latest.yml` (ghi đè file cũ).
 4. Để `latest.yml` không bị lưu đệm, ví dụ với nginx:
    ```nginx
@@ -126,6 +128,7 @@ Nhật ký cập nhật nằm trong `<userData>/logs/main.log` (dòng `updater`)
 
 | App báo | Nguyên nhân thường gặp |
 |---|---|
+| CI báo hết dung lượng artifact (storage) | Chỉ ảnh hưởng bộ cài thử và Cách 2: xoá artifact cũ trong tab Actions, đợi vài giờ để GitHub tính lại |
 | Bản build này không có địa chỉ cập nhật | Build khi chưa đặt `VIDCC_UPDATE_URL`: cài lại bằng một bộ cài build sau khi đặt |
 | Không kết nối được máy chủ cập nhật | Sai địa chỉ, máy không có mạng, hoặc bucket chưa mở công khai |
 | Máy chủ cập nhật chưa có latest.yml | Chưa phát hành bản nào, hoặc sai thư mục con (`UPDATE_S3_PREFIX` ≠ đuôi của `VIDCC_UPDATE_URL`) |

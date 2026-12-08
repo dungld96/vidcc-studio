@@ -45,17 +45,10 @@ jobs:
             echo "::warning::vars.VIDCC_UPDATE_URL is not set: this build will not update itself"
           fi
           npx electron-builder "${args[@]}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: VidCC-Studio-Setup
-          path: |
-            release/**/*.exe
-            release/**/*.exe.blockmap
-            release/**/latest.yml
-          if-no-files-found: error
       # Only a tag publishes. The installer and its blockmap go first, latest.yml last: an app
       # never sees a latest.yml that points at a file not uploaded yet.
       - name: Publish the update
+        id: publish
         if: startsWith(github.ref, 'refs/tags/v') && vars.VIDCC_UPDATE_URL != ''
         shell: bash
         env:
@@ -79,3 +72,19 @@ jobs:
           aws s3 cp "${ep[@]}" "$dir/$exe.blockmap" "$dest$exe.blockmap" --cache-control "public, max-age=31536000, immutable"
           aws s3 cp "${ep[@]}" "$dir/latest.yml" "${dest}latest.yml" --cache-control "no-cache" --content-type "text/yaml"
           echo "Published $v to $VIDCC_UPDATE_URL"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+      # After publishing, so a full artifact storage quota never stops a release. A published
+      # release needs no artifact (it is on the update server); test builds from main keep theirs
+      # 2 days, a tag that was not uploaded (no UPDATE_S3_BUCKET) 7 days to copy by hand.
+      - name: Keep the installer as an artifact
+        if: steps.publish.outputs.published != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: VidCC-Studio-Setup
+          path: |
+            release/**/*.exe
+            release/**/*.exe.blockmap
+            release/**/latest.yml
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 7 || 2 }}
