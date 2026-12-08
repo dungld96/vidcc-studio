@@ -172,6 +172,19 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
+### 3.6 Điều khiển từ xa qua Telegram bot `[~]`
+- [x] Cài đặt: nút gạt "Kết nối Telegram bot", token mã hoá, ghép nối bằng mã một lần (5 phút), gửi thử, trạng thái bot
+      (`src/main/telegram.ts`; long polling, không mở cổng; chỉ nghe một tài khoản, chat riêng; người lạ không được trả lời;
+      ghép nối và vị trí đã đọc ở `<userData>/telegram.json`; đổi sang bot khác thì ghép lại, token gõ sai thì giữ ghép nối)
+- [x] `/moi` chỉ tạo dự án **Tự động hoàn toàn** từ link Drive (kiểm tra thư mục có audio + `.srt`), mỗi lần một dự án:
+      từ chối khi có bất cứ việc gì chạy (dự án tự động, agent làm việc hoặc chờ hạn mức, hàng đợi, nhập đầu vào, tác vụ);
+      `/trangthai`, `/dung` (xác nhận, `auto.handover`), `/huy`; nút bấm dùng một lần, phiên `/moi` hết hạn sau 10 phút
+- [x] Thông báo cho mọi lượt chạy tự động: bắt đầu / không chạy được, hết hạn mức, kết thúc; không nhập được đầu vào
+- [x] Lỗi mạng thử lại giãn dần, 429 chờ theo Telegram, 401 / 409 lặp lại thì dừng và báo trong Cài đặt; không ghi token vào log
+- [ ] Chạy thật với một bot Telegram trên Windows
+- Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ Telegram.
+- **Xong khi:** từ điện thoại tạo một dự án bằng link Drive, nhận thông báo bắt đầu và bàn giao, không chạm vào máy tính.
+
 ### 3.5 Kênh: tầng workspace giữa app và dự án `[x]`
 Đã chốt hướng: thêm tầng **Kênh** giữa app và dự án. Mọi thứ riêng của một kênh nằm trong cấu hình kênh,
 không gắn cứng trong code hay skill. Hiện skill thumbnail gắn cứng với 時代の断面 (`style.json`, nội dung `SKILL.md`,

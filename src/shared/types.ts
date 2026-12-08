@@ -403,6 +403,23 @@ export interface Settings {
   imageApiBaseUrl: string   // e.g. https://api.openai.com/v1
   imageApiKey: string
   imageApiModel: string
+  /** Telegram bot (3.6, `src/main/telegram.ts`): off unless switched on; the token is kept encrypted like imageApiKey */
+  telegramEnabled: boolean
+  telegramBotToken: string
+}
+
+/** The Telegram bot as the main process runs it (Settings → Telegram bot). The paired account lives in
+ * <userData>/telegram.json, not in Settings (the settings page saves the whole object). */
+export interface TelegramStatus {
+  /** off: switched off · no-token · starting · running · retrying: no connection, trying again · stopped: given up (`reason`) */
+  state: 'off' | 'no-token' | 'starting' | 'running' | 'retrying' | 'stopped'
+  reason?: string
+  /** the bot's @username, once Telegram answered */
+  bot?: string
+  /** the one Telegram account the bot listens to */
+  paired: { name: string } | null
+  /** a pairing in progress: the code to send as `/start <code>` and until when it works */
+  pairing?: { code: string; until: number }
 }
 
 // work/audio.json — mirrors AUDIO_DEFAULTS in toolkit/vidcc/common.py
@@ -574,3 +591,4 @@ export type PushEvent =
   | { kind: 'queue'; queue: QueueState }
   | { kind: 'limits'; limits: PlanLimits }
   | { kind: 'update'; update: UpdateState }
+  | { kind: 'telegram'; telegram: TelegramStatus }

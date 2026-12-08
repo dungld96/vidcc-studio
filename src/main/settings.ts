@@ -22,7 +22,9 @@ export function defaultSettings(): Settings {
     imageApiEnabled: false,
     imageApiBaseUrl: 'https://api.openai.com/v1',
     imageApiKey: '',
-    imageApiModel: 'gpt-image-1'
+    imageApiModel: 'gpt-image-1',
+    telegramEnabled: false,
+    telegramBotToken: ''
   }
 }
 
@@ -30,7 +32,7 @@ let cache: Settings | null = null
 
 // Secrets in settings are kept encrypted like the Google refresh token (H5): settings.json is a
 // plain file any process of the user can read. Older files with a plain secret are migrated.
-const SECRETS = { googleClientSecret: 'googleClientSecretEnc', imageApiKey: 'imageApiKeyEnc' } as const
+const SECRETS = { googleClientSecret: 'googleClientSecretEnc', imageApiKey: 'imageApiKeyEnc', telegramBotToken: 'telegramBotTokenEnc' } as const
 type SecretKey = keyof typeof SECRETS
 
 function decrypt(b64: string): string {

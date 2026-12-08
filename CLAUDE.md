@@ -122,6 +122,12 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.
+- Telegram bot (3.6, `src/main/telegram.ts`): off unless `Settings.telegramEnabled`; token in settings (`telegramBotToken`,
+  encrypted like `imageApiKey`, blanked in the error bundle). Long polling in the main process; one paired private chat
+  (`<userData>/telegram.json`: chat, update offset saved before an update is acted on, bot id). On purpose it only creates
+  one `mode: "auto"` project from a Drive link (through `createProject` in `index.ts`), refused while anything runs
+  (`busyReason`), shows status and hands over (`/dung`); notes come from `auto.onRunStart` / `onRunEnd`,
+  `agent.onLimitHit` and `importFailed`. Uploads stay human clicks on the PC. `VIDCC_TELEGRAM_API` overrides the API (testing).
 - Self-update (0.4, `src/main/updater.ts`, `docs/UPDATES.md`): electron-updater, generic provider (the repo is private,
   so no GitHub Releases). CI bakes `vars.VIDCC_UPDATE_URL` into `app-update.yml` and, on a `v*` tag matching
   `package.json`, uploads installer + blockmap then `latest.yml` (S3-compatible). Downloads by itself; installs only on a

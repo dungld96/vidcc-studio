@@ -11,7 +11,7 @@ import { push } from './bus'
 import { gitBashProblem, toolkitReady } from './env'
 import { projectDir, readJson, readMeta, writeJson } from './projects'
 
-const STAGE_VI: Record<string, string> = {
+export const STAGE_VI: Record<string, string> = {
   ingest: 'Tiếp nhận', analyze: 'Phân tích', research: 'Tìm tư liệu', review_assets: 'Duyệt tư liệu',
   plan: 'Kế hoạch cảnh', render: 'Dựng video', qa: 'Kiểm tra', deliver: 'Bàn giao'
 }
@@ -74,6 +74,14 @@ export function preflight(id: string): string[] {
   return out
 }
 
+type RunStart = (id: string, blocked?: string) => void
+const startListeners: RunStart[] = []
+/** Called when a run starts, or with the pre-flight's reason when it could not (the Telegram bot, 3.6). */
+export function onRunStart(cb: RunStart): void { startListeners.push(cb) }
+function runStarted(id: string, blocked?: string): void {
+  setTimeout(() => { for (const cb of startListeners) { try { cb(id, blocked) } catch (e) { console.error(e) } } }, 0)
+}
+
 /** Begin (or retry) a run: check the project, then hand the agent the job. */
 export function startAuto(id: string): void {
   const m = meta(id)
@@ -83,9 +91,11 @@ export function startAuto(id: string): void {
   if (problems.length) {
     patchMeta(id, { autoRun: { ...run, outcome: 'blocked', endedAt: Date.now(), reason: problems.join(' ') } })
     agent.record(id, { type: 'error', text: `Chưa chạy được chế độ tự động:\n${problems.map((p) => `• ${p}`).join('\n')}\nSửa xong bấm “Thử lại”, hoặc chuyển sang chế độ có duyệt.` })
+    runStarted(id, problems.join(' '))
     return
   }
   patchMeta(id, { autoRun: run })
+  runStarted(id)
   agent.record(id, { type: 'app', text: 'Bắt đầu chế độ tự động: agent làm từ đầu tới khi bàn giao, không hỏi bạn. Bạn chỉ xem được; muốn can thiệp thì bấm “Dừng & chuyển sang thủ công”.' })
   const started = existsSync(join(projectDir(id), '.vidcc', 'session.json'))
   agent.sendMessage(id, started ? continuePrompt('Chế độ tự động bắt đầu từ trạng thái hiện tại của dự án.') : agent.kickoffPrompt(id), { silent: started })

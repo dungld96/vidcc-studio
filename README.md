@@ -60,6 +60,25 @@ Khi tạo dự án, chọn **Cách làm → Tự động hoàn toàn** nếu kh�
 
 Trang **Dự án** có khu vực **Hàng đợi sản xuất**. Bấm **+ Thêm video**: điền tên dự án và đầu vào (thư mục trên máy hoặc link Google Drive) như khi tạo dự án mới, bấm **+ Thêm dự án** để đưa vào danh sách, lặp lại cho từng video (để trống tên thì đặt theo tên thư mục; chọn nhiều thư mục hoặc dán nhiều link một lần thì mỗi cái vào danh sách ngay), rồi viết một mô tả yêu cầu dùng chung: mỗi mục trong danh sách thành một dự án. Dự án đã có mà chưa bàn giao (chưa chạy, làm dở, hoặc bị hàng đợi bỏ qua lần trước) cũng thêm vào hàng được; dự án đã bàn giao xong không hiện trong danh sách. Sắp xếp thứ tự bằng ↑ ↓, rồi bấm **Chạy hàng đợi**: các video chạy **Tự động** lần lượt từng cái tới khi bàn giao. Video nào thất bại, không tiến triển hoặc không chạy được (thiếu .srt…) thì được ghi lý do, bỏ qua, và hàng đợi chạy tiếp video kế. Hết hạn mức gói Claude thì cả hàng chờ rồi tự làm tiếp. App báo bằng thông báo Windows khi một video xong, khi một video bị bỏ qua và khi cả hàng xong; sáng ra xem bảng **Kết quả**. **Tạm dừng sau video này** để video đang chạy làm xong mà không bắt đầu video mới. App phải để mở và máy không được ngủ (chỉnh trong cài đặt nguồn điện của Windows); nếu app bị tắt giữa chừng, lần mở sau hàng đợi chạy tiếp.
 
+### Điều khiển từ điện thoại (Telegram bot)
+
+Khi không ngồi ở máy, bạn có thể ra lệnh cho app qua một bot Telegram của riêng bạn. App phải mở và máy không được ngủ; agent vẫn chạy trên máy này bằng gói Claude của bạn.
+
+1. Trên Telegram, nhắn **@BotFather** → `/newbot` → đặt tên, nhận **token**.
+2. Trong app: **Cài đặt → Telegram bot** → bật **Kết nối Telegram bot** → dán token → **Lưu cài đặt**. Token được mã hoá, agent không thấy, gói lỗi không chứa nó.
+3. Bấm **Ghép nối**, rồi gửi cho bot dòng `/start <mã>` app hiện ra (hoặc bấm **Mở Telegram**). Mã dùng được 5 phút. Từ đó bot chỉ nghe tài khoản Telegram này; người khác nhắn sẽ không được trả lời.
+
+Các lệnh:
+
+| Lệnh | Làm gì |
+|---|---|
+| `/moi` | Tạo **một dự án Tự động hoàn toàn** và chạy ngay: chọn kênh, dán link thư mục Google Drive (phải có audio và `.srt`), đặt tên (hoặc theo tên thư mục), mô tả yêu cầu (hoặc mặc định của kênh), bấm **Tạo & chạy** |
+| `/trangthai` | Dự án đang chạy, công đoạn, agent đang làm gì, hạn mức gói Claude |
+| `/dung` | Dừng dự án đang chạy tự động và chuyển sang thủ công (có bước xác nhận) |
+| `/huy` | Huỷ `/moi` đang làm dở |
+
+Bot tự báo khi một dự án Tự động bắt đầu (hoặc không chạy được), khi hết hạn mức gói Claude (kèm giờ chạy tiếp), và khi kết thúc (bàn giao xong, thất bại, không tiến triển, đã dừng). Để ít lỗi, bot cố ý làm ít việc: **không tạo được dự án khi đang có bất cứ việc gì chạy** (dự án tự động, agent đang làm, hàng đợi, đang nhập đầu vào hay render); không có hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent hay gửi file. **Tải lên Drive vẫn bấm trên máy tính.** Mất mạng thì bot tự thử lại; tắt nút gạt là bot dừng hẳn.
+
 ### Hạn mức gói Claude
 
 Trang **Dự án** hiện phần trăm hạn mức 5 giờ và hạn mức tuần của gói Claude đã dùng, và (sau khi bàn giao video đầu tiên) một video thường tốn bao nhiêu lượt agent, token và thời gian. Tab **Hoạt động** hiện con số của từng dự án và dự kiến cho cả video. Khi hết hạn mức, agent không báo lỗi mà chuyển sang **Chờ hạn mức** và tự làm tiếp khi hạn mức được đặt lại (kể cả khi bạn thoát app rồi mở lại); bấm **Tiếp tục ngay** nếu muốn làm tiếp sớm hơn. Chi phí "nếu tính theo giá API" chỉ để so sánh: gói Pro/Max không tính tiền theo token.
