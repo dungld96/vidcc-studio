@@ -10,14 +10,14 @@
 <assistant_dir> is <channel>/assistant/: the assistant works there, on a draft of the channel that the human
 reviews and, when it is complete, activates (the app copies it into the channel). The draft:
 
-  draft/channel.json           name, language, defaults {brief, notes, mode, light, render, audio}
+  draft/channel.json           name, language, defaults {brief, notes, title, mode, light, render, audio}
   draft/thumbnail/style.json   the thumbnail profile (skills/yt-thumbnail), guide.md next to it
   draft/sources.json           where every field's value came from: user | research | assumption | human
   draft/proposals.json         changes the assistant proposes to fields the human set by hand
   draft/preview.json           the sample thumbnails made with the draft profile and check.py's verdicts
   human.json                   the fields the human set by hand (written by the app only)
 
-Fields: name language brief notes mode light render audio brand colors fonts text layouts preview guide.
+Fields: name language brief notes title mode light render audio brand colors fonts text layouts preview guide.
 Sources: user (the human answered a question), research (found out, say what in --note), assumption (the
 assistant decided without being told: the human checks these first). `human` is the app's alone.
 
@@ -46,6 +46,7 @@ FIELDS = {
     "language": ("channel", ["language"], "language"),
     "brief": ("channel", ["defaults", "brief"], "text"),
     "notes": ("channel", ["defaults", "notes"], "text"),
+    "title": ("channel", ["defaults", "title"], "object"),
     "mode": ("channel", ["defaults", "mode"], "mode"),
     "light": ("channel", ["defaults", "light"], "bool"),
     "render": ("channel", ["defaults", "render"], "object"),
@@ -60,7 +61,7 @@ FIELDS = {
 }
 SOURCES = ("user", "research", "assumption", "human")
 LABEL = {
-    "name": "Tên kênh", "language": "Ngôn ngữ", "brief": "Mô tả yêu cầu mặc định", "notes": "Ghi chú cho agent",
+    "name": "Tên kênh", "language": "Ngôn ngữ", "brief": "Mô tả yêu cầu mặc định", "notes": "Ghi chú cho agent", "title": "Tiêu đề video",
     "mode": "Cách làm", "light": "Bản nhẹ 720p", "render": "Thiết lập hình", "audio": "Thiết lập âm thanh",
     "brand": "Tên kênh trên thumbnail", "colors": "Màu thumbnail", "fonts": "Font", "text": "Cách đếm và giới hạn chữ",
     "layouts": "Bố cục thumbnail", "preview": "Chữ mẫu thumbnail", "guide": "Hướng dẫn viết thumbnail (guide.md)",
@@ -68,6 +69,7 @@ LABEL = {
 LAYOUTS = ("left", "right", "split", "center")
 RENDER_KEYS = {"subtitles", "sub_size", "grain", "crossfade"}
 AUDIO_KEYS = {"music", "mood", "level_db", "duck_db", "chapter_accents"}
+TITLE_KEYS = {"guide", "min", "max", "candidates"}
 MOODS = ("somber", "tense", "hopeful", "calm")
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -184,6 +186,16 @@ def parse_value(field: str, raw: str | None, file: str | None, current):
     if field == "text":
         if merged.get("count") not in ("chars", "words"):
             die("text.count: chars or words")
+    if field == "title":
+        # the channel's YouTube title rules (3.7): its prompt, the length in characters, how many candidates
+        if set(merged) - TITLE_KEYS:
+            die(f"title: only {', '.join(sorted(TITLE_KEYS))}")
+        if not (isinstance(merged.get("guide"), str) and merged["guide"].strip()):
+            die("title.guide: how the channel writes and picks its titles (text)")
+        mn, mx, nc = merged.get("min"), merged.get("max"), merged.get("candidates")
+        if not all(isinstance(x, int) and not isinstance(x, bool) for x in (mn, mx, nc)) or not (1 <= mn <= mx <= 100) or not 1 <= nc <= 10:
+            die("title: min ≤ max, both 1–100 characters; candidates 1–10")
+        merged["guide"] = merged["guide"].strip()
     return merged
 
 

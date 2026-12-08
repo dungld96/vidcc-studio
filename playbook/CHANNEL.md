@@ -22,7 +22,7 @@ Keep messages short.
 ## The draft (the app reads these files)
 
 ```
-draft/channel.json           name, language, defaults {brief, notes, mode, light, render, audio}
+draft/channel.json           name, language, defaults {brief, notes, title, mode, light, render, audio}
 draft/thumbnail/style.json   the thumbnail profile; draft/thumbnail/guide.md how the channel writes thumbnails
 draft/sources.json           where each field's value came from
 draft/proposals.json         your proposed changes to fields the human set by hand
@@ -49,6 +49,7 @@ Fields and what goes in them:
 | `language` | the channel's one language, ISO 639-1 (`ja`, `en`, `vi`, …): titles, thumbnails, subtitles |
 | `brief` | the default request for a new video of the channel (style, tone, sources, structure) |
 | `notes` | standing instructions for the production agent in every video: tone and voice, sources to prefer or avoid, sensitive topics and how to treat them, what the channel's videos always / never do |
+| `title` | how the channel's YouTube titles are written: `{"guide": "…", "min": n, "max": n, "candidates": n}`. `guide` is the production agent's prompt for its titles (in the human's language): the formula the channel uses, what comes first, tone, the niche's stock phrases to avoid, a few good and bad examples in the channel's language; `min`/`max` the length in characters for this language (CJK titles are shorter: about 30–40, Latin-script about 45–70; YouTube allows 100); `candidates` how many the agent writes before picking (1–10). Change `min`/`max` when you change the language |
 | `mode` | `guided` (the human approves along the way) or `auto` (fully autonomous) |
 | `light` | `true` to also export a 720p preview copy |
 | `render` | `{"subtitles": bool, "sub_size": 30–90 (54), "grain": 0–8 (2.5), "crossfade": 0–2 s (0.7)}`; set only what differs |
@@ -89,8 +90,9 @@ needs one. The human reviews `assumption` fields first, so mark honestly.
    numbers; use other channels' thumbnails to understand style, never to copy them. Write what you found,
    with links, to `research.md`: the human reads it next to your choices, so make each choice traceable to
    a finding (or say it is a judgement call).
-4. **Fill every field** with `set` / `keep`, each with its source and a one-line note. Write `notes` and
-   `guide` with care: they steer every future video. The guide follows the template's structure.
+4. **Fill every field** with `set` / `keep`, each with its source and a one-line note. Write `notes`,
+   `title` (its guide, from the title patterns you found in (b)) and `guide` with care: they steer every
+   future video. The guide follows the template's structure.
 5. **Preview and fix**: `channel.py . preview`, look at the images with Read, fix fields until they pass
    (shorter sample words, other colours, limits that fit the language), preview again.
 6. **Check**: `channel.py . check` until it says complete. Then tell the human in a few lines what you

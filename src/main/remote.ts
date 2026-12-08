@@ -6,7 +6,7 @@
 // person's texts and button presses; every note goes to every transport that is on and paired.
 import { app } from 'electron'
 import { randomBytes } from 'node:crypto'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
 import type { AutoRun, ChannelSummary, NewProjectInput, ProjectState, ProjectSummary } from '@shared/types'
@@ -456,7 +456,10 @@ function runEnded(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?:
   if (outcome === 'delivered') {
     let min: number | null = null
     try { min = videoMinutes(projectDir(id)) } catch { /* folder gone */ }
-    return notifyAll(`✅ Đã bàn giao “${name}”${min ? `: video ${Math.round(min)} phút` : ''}${took ? `, làm trong ${took}` : ''}.\nMở app trên máy tính để xem và tải lên Drive.`)
+    let title = ''
+    try { title = readFileSync(join(projectDir(id), 'output', 'title.txt'), 'utf-8').trim() } catch { /* none */ }
+    return notifyAll(`✅ Đã bàn giao “${name}”${min ? `: video ${Math.round(min)} phút` : ''}${took ? `, làm trong ${took}` : ''}.` +
+      `${title ? `\nTiêu đề YouTube: ${title}` : ''}\nMở app trên máy tính để xem và tải lên Drive.`)
   }
   if (outcome === 'handed_over') return notifyAll(`⏹ Đã dừng “${name}” và chuyển sang thủ công. Làm tiếp trên máy tính.`)
   notifyAll(`❌ “${name}” không hoàn thành (${OUTCOME_VI[outcome]})${reason ? `: ${reason}` : ''}.\nDự án đã về chế độ có duyệt; xem trên máy tính.`)

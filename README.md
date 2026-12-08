@@ -50,7 +50,8 @@ npm run dist:win   # tạo bộ cài trong release/<version>/ (không tự cập
 3. **Tạo & bắt đầu**: app nhập dữ liệu và khởi động agent. Theo dõi ở tab **Hoạt động**. Bạn có thể nhắn cho agent bất cứ lúc nào.
 4. Khi agent xin duyệt tư liệu (tab **Duyệt** sáng lên), vào **Tư liệu** loại các ảnh không ưng, rồi bấm **Approve**.
 5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
-6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `description.txt`, `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
+6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `title.txt` (tiêu đề YouTube), `description.txt` (mô tả YouTube, không kèm tiêu đề: copy nguyên khối vào ô mô tả), `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
+   - **Tiêu đề YouTube**: agent viết vài phương án theo mục **Tiêu đề video** của kênh (⚙ Kênh → Mặc định cho dự án mới: hướng dẫn tạo / chọn tiêu đề, độ dài, số phương án), chọn một và kiểm tra độ dài. Thẻ **Tiêu đề YouTube** ở tab Bàn giao có nút Copy riêng, số ký tự, các phương án kèm lý do: bấm **Chọn** để đổi sang phương án khác hoặc **Sửa** để tự gõ. Tiêu đề bạn chọn hay sửa là của bạn: agent không đổi nữa.
 
 ### Chế độ tự động hoàn toàn
 
@@ -161,7 +162,8 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
   work/audio/music.json        nhạc nền đang có được soạn từ cài đặt nào (lệch thì tự soạn lại)
   work/plan.json               danh sách cảnh (bạn sửa trong app; cảnh "locked" là của bạn)
   work/segments/               đoạn video đã render + mã băm nội dung (chỉ render lại đoạn đổi); status.json: đoạn nào còn khớp kế hoạch
-  output/                      final.mp4, final_light.mp4, thumbnail.jpg, description.txt, chapters.txt, report.md
+  output/                      final.mp4, final_light.mp4, thumbnail.jpg, title.txt + titles.json (tiêu đề và các phương án), description.txt, chapters.txt, report.md
+  channel/title.json           cách đặt tiêu đề của kênh (bản sao, cập nhật khi bấm "Cập nhật theo kênh")
   .vidcc/state.json            bảng 8 công đoạn
   .vidcc/approvals.json        việc chờ bạn duyệt
   .vidcc/events.jsonl          nhật ký hoạt động
@@ -183,6 +185,7 @@ python toolkit/render.py <dự án> [--still 12.5] # render (chỉ đoạn thay 
 python toolkit/music.py <dự án> [--mood somber]  # soạn nhạc nền gốc (piano + dàn dây) theo chương (work/audio.json); --status / --if-stale
 python toolkit/mix.py <dự án> [--preview 0 60]  # trộn nhạc (tự hạ khi có lời) + chuẩn hoá -14 LUFS
 python toolkit/assemble.py <dự án> [--light]       # tự render đoạn cũ, ghép, kiểm tra độ dài hình/tiếng, gọi music.py/mix.py; --light thêm bản 720p
+python toolkit/title.py <dự án> rules|check     # tiêu đề YouTube: quy tắc của kênh / kiểm tra; set --file <phương án> --pick <n>
 python toolkit/state.py <dự án> stage render running --progress 0.4
 ```
 

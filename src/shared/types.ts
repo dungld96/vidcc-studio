@@ -72,6 +72,59 @@ export interface ChannelDefaults {
   light: boolean
   render: { subtitles?: boolean; sub_size?: number; grain?: number; crossfade?: number }
   audio: Partial<Pick<AudioConfig, 'music' | 'mood' | 'level_db' | 'duck_db' | 'chapter_accents'>>
+  /** how the channel's YouTube titles are written (3.7); unset: `titleRulesOf` gives the language's defaults.
+   * A project copies it into channel/title.json (toolkit/title.py reads it); it follows "Cập nhật theo kênh". */
+  title?: TitleRules
+}
+
+/** A channel's YouTube title rules (⚙ Kênh → Tiêu đề video). */
+export interface TitleRules {
+  /** the channel's own prompt: how to write and pick its titles (the agent follows it) */
+  guide: string
+  /** length in characters */
+  min: number
+  max: number
+  /** how many candidates the agent writes before picking one */
+  candidates: number
+}
+const CJK_LANGS = ['ja', 'zh', 'ko']   // also in toolkit/title.py (default_rules)
+export const DEFAULT_TITLE_GUIDE = [
+  '- Nói rõ video là gì: điều cụ thể nhất đứng đầu (một con số, một nhân vật, một cảnh trong chính video này).',
+  '- Khoảng 25 ký tự đầu phải đủ hấp dẫn: điện thoại chỉ hiện chừng đó.',
+  '- Không mở đầu bằng thẻ 【…】 hay [ … ].',
+  '- Viết cùng lúc với chữ trên thumbnail nhưng không lặp lại chữ đó: thumbnail gây tò mò, tiêu đề nói video là gì.',
+  '- Không giật tít sai sự thật, không viết hoa toàn bộ, không dùng các cụm sáo rỗng của mảng này.',
+  '- Chọn phương án cụ thể và đúng với nội dung nhất; ghi một dòng lý do cho mỗi phương án.'
+].join('\n')
+/** The rules in force: what the channel set, else the defaults for its language (CJK titles are shorter). */
+export function titleRulesOf(language: string, set?: Partial<TitleRules> | null): TitleRules {
+  const cjk = CJK_LANGS.includes(language)
+  const base: TitleRules = { guide: DEFAULT_TITLE_GUIDE, min: cjk ? 30 : 45, max: cjk ? 40 : 70, candidates: 5 }
+  return { ...base, ...Object.fromEntries(Object.entries(set ?? {}).filter(([, v]) => v !== undefined && v !== null)) }
+}
+/** Why the rules cannot be saved, or null. */
+export function titleRulesProblem(r: TitleRules): string | null {
+  const int = (n: unknown, lo: number, hi: number) => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi
+  if (!int(r.min, 1, 100) || !int(r.max, 1, 100) || r.min > r.max) return 'Độ dài tiêu đề: hai số nguyên 1–100, tối thiểu không lớn hơn tối đa'
+  if (!int(r.candidates, 1, 10)) return 'Số phương án tiêu đề: 1–10'
+  if (typeof r.guide !== 'string') return 'Hướng dẫn tạo tiêu đề không hợp lệ'
+  return null
+}
+
+/** output/titles.json (toolkit/title.py): the title candidates, the one picked and how it checks. */
+export interface TitleFile {
+  candidates: { text: string; why?: string }[]
+  /** index into candidates, or null for a title typed by hand */
+  pick: number | null
+  title: string
+  /** 'human': picked or typed in the app; the agent never replaces it */
+  by: 'agent' | 'human'
+  /** the thumbnail's headline, to keep the two from saying the same */
+  headline?: string
+  rules?: TitleRules
+  length: number
+  check: { ok: boolean; hard: boolean; text: string }[]
+  at: number
 }
 export const CHANNEL_DEFAULTS: ChannelDefaults = { brief: '', notes: '', mode: 'guided', light: false, render: {}, audio: {} }
 /** The part of the channel a project copies when it is created (project.json "channel"). */
@@ -109,7 +162,7 @@ export interface ThumbPreview { images: { layout: string; file: string; check: T
 
 // ------------------------------------------------------------------ channel assistant (3.5 step 5)
 /** The fields of a channel draft (toolkit/channel.py FIELDS). */
-export type DraftField = 'name' | 'language' | 'brief' | 'notes' | 'mode' | 'light' | 'render' | 'audio'
+export type DraftField = 'name' | 'language' | 'brief' | 'notes' | 'title' | 'mode' | 'light' | 'render' | 'audio'
   | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide'
 export type DraftSource = 'user' | 'research' | 'assumption' | 'human'
 export interface DraftCheckItem { field: string; text: string }
@@ -536,6 +589,7 @@ export interface ProjectSnapshot {
   audio: AudioConfig                 // work/audio.json with defaults (the agent may change it too)
   locks: Record<string, LockInfo>   // live locks only
   qa: QaFile | null                  // work/qa.json, the agent's shot review (1.2)
+  titles: TitleFile | null           // output/titles.json, the YouTube title (3.7)
 }
 
 // <userData>/queue.json — the production queue (3.1): autonomous runs one after another, account-wide
