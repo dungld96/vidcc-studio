@@ -209,11 +209,11 @@ async function send(chatId: number, text: string, buttons?: Buttons): Promise<vo
 }
 
 /** Notes for the paired account. Kept (a few) while Telegram cannot be reached, sent when it can. */
-const outbox: string[] = []
-function notify(text: string): void {
+const outbox: { text: string; buttons?: Buttons }[] = []
+function notify(text: string, buttons?: Buttons): void {
   const s = getSettings()
   if (!s.telegramEnabled || !st().chat) return
-  outbox.push(text)
+  outbox.push({ text, buttons })
   while (outbox.length > OUTBOX_MAX) outbox.shift()
   if (status.state === 'running') void flushOutbox()
 }
@@ -225,7 +225,7 @@ async function flushOutbox(): Promise<void> {
     while (outbox.length && status.state === 'running') {
       const chat = st().chat
       if (!chat) { outbox.length = 0; break }
-      try { await send(chat.id, outbox[0]); outbox.shift() } catch (e) {
+      try { await send(chat.id, outbox[0].text, outbox[0].buttons); outbox.shift() } catch (e) {
         if (e instanceof TgError && e.code !== 0 && e.code !== 429) { console.warn('telegram: a note was not sent', e.message); outbox.shift() }   // refused: do not retry it
         else break   // no connection: the loop's next success flushes again
       }
@@ -310,7 +310,7 @@ const bot: remote.Bot = {
     if (!chat) throw new Error('Chưa ghép nối tài khoản Telegram nào.')
     await send(chat.id, text, buttons)
   },
-  notify: (text: string) => notify(text)
+  notify: (text: string, buttons?: Buttons) => notify(text, buttons)
 }
 remote.register(bot)
 

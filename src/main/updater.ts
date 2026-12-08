@@ -26,6 +26,10 @@ function set(p: Partial<UpdateState>): void {
 
 export const updateState = (): UpdateState => state
 
+const readyListeners: ((version: string) => void)[] = []
+/** Called once an update has downloaded and can be installed (the remote control bots, 3.6). */
+export function onUpdateReady(cb: (version: string) => void): void { readyListeners.push(cb) }
+
 /** Why this build cannot update itself, or null when it can. */
 function offReason(): string | null {
   if (process.env.VIDCC_UPDATE_URL) return null
@@ -71,7 +75,11 @@ export function initUpdater(): void {
   autoUpdater.on('update-not-available', () => set({ status: 'latest', checkedAt: Date.now(), version: undefined, progress: undefined }))
   autoUpdater.on('update-available', (i) => set({ status: 'downloading', version: i.version, progress: 0, checkedAt: Date.now() }))
   autoUpdater.on('download-progress', (p) => set({ status: 'downloading', progress: p.percent / 100 }))
-  autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version, progress: 1 }))
+  autoUpdater.on('update-downloaded', (i) => {
+    const again = state.status === 'ready' && state.version === i.version
+    set({ status: 'ready', version: i.version, progress: 1 })
+    if (!again) for (const cb of readyListeners) { try { cb(i.version) } catch (e) { console.error(e) } }
+  })
   autoUpdater.on('error', (e) => {
     appLog('ERROR', 'updater', e)
     // a failed re-check keeps a downloaded update installable

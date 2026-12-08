@@ -4,7 +4,10 @@
 // ends. No queue, no guided projects, no approvals, no chat with the agent, no uploads (those stay on the PC).
 // A transport handles its own connection, pairing (one person) and buttons, and hands this module the paired
 // person's texts and button presses; every note goes to every transport that is on and paired.
+import { app } from 'electron'
 import { randomBytes } from 'node:crypto'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
 import type { AutoRun, ChannelSummary, NewProjectInput, ProjectState, ProjectSummary } from '@shared/types'
 import * as agent from './agent'
@@ -13,10 +16,11 @@ import * as channels from './channels'
 import { gitBashProblem, toolkitReady } from './env'
 import * as google from './google'
 import { runningJobs } from './jobs'
-import { listProjects, projectDir, readMeta } from './projects'
+import { listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
 import * as queue from './queue'
 import { getSettings } from './settings'
 import { getLimits, videoMinutes } from './usage'
+import { checkForUpdate, onUpdateReady, updateReady, updateState } from './updater'
 
 const WIZARD_MS = 10 * 60_000                       // a "moi" left alone this long is dropped; old buttons expire too
 const TEXT_MAX = 2900                               // fits a Telegram message (4096) and a Slack text block (3000)
@@ -26,6 +30,9 @@ export interface Deps {
   createProject: (input: NewProjectInput) => Promise<string>
   /** a project's inputs are being copied / downloaded right now */
   importing: () => string[]
+  /** quit, install the downloaded update and start again, the way "Khởi động lại để cập nhật" does; false (nothing
+   * happens) when something runs or no update is ready, since nobody is at the PC to answer the quit confirmation */
+  restartToUpdate: () => boolean
 }
 let deps: Deps | null = null
 
@@ -40,15 +47,17 @@ export interface Bot {
   /** to the paired person; throws when it could not be sent */
   send(text: string, buttons?: Buttons): Promise<void>
   /** a note for the paired person: kept while offline, sent when it can be (never throws) */
-  notify(text: string): void
+  notify(text: string, buttons?: Buttons): void
   /** this transport's "moi" in progress and "dung" question (one person each) */
   wizard: Wizard | null
   stopAsk: { nonce: string; ids: string[]; at: number } | null
+  /** "Khởi động lại để cập nhật" pressed, waiting for the confirmation */
+  updateAsk?: { nonce: string; version: string; at: number } | null
 }
 const bots: Bot[] = []
 export function register(b: Bot): void { if (!bots.includes(b)) bots.push(b) }
-function notifyAll(text: string): void {
-  for (const b of bots) { try { b.notify(text) } catch (e) { console.warn(`${b.via}: a note failed`, e) } }
+function notifyAll(text: string, buttons?: Buttons): void {
+  for (const b of bots) { try { b.notify(text, buttons) } catch (e) { console.warn(`${b.via}: a note failed`, e) } }
 }
 
 export const cut = (t: string, n = TEXT_MAX) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
@@ -60,6 +69,7 @@ export function help(ch: Bot): string {
     `${ch.p}trangthai: dự án đang chạy, công đoạn, hạn mức gói Claude`,
     `${ch.p}dung: dừng dự án đang chạy tự động (chuyển sang thủ công)`,
     `${ch.p}huy: huỷ ${ch.p}moi đang làm dở`,
+    `${ch.p}capnhat: phiên bản app, kiểm tra và cài bản mới (khởi động lại app)`,
     '',
     'Bot chỉ tạo dự án Tự động, mỗi lần một dự án. Duyệt, sửa và tải lên Drive làm trên máy tính.'
   ].join('\n')
@@ -69,17 +79,19 @@ export function help(ch: Bot): string {
 export function reset(ch: Bot): void {
   ch.wizard = null
   ch.stopAsk = null
+  ch.updateAsk = null
 }
 
 /** A text from the paired person. A command is the whole message (a name or a brief is never taken for one). */
 export async function onText(ch: Bot, raw: string): Promise<void> {
   const text = raw.trim()
   const cmd = /^\/?(\w+)(?:@\w+)?$/.exec(text)?.[1]?.toLowerCase()
-  const known = ['start', 'help', 'trogiup', 'moi', 'trangthai', 'dung', 'huy']
+  const known = ['start', 'help', 'trogiup', 'moi', 'trangthai', 'dung', 'huy', 'capnhat']
   if (cmd && known.includes(cmd) && (text.startsWith('/') || ch.p === '')) {
     if (cmd === 'moi') return startWizard(ch)
     if (cmd === 'trangthai') return ch.send(statusText(ch))
     if (cmd === 'dung') return askStop(ch)
+    if (cmd === 'capnhat') return updateCommand(ch)
     if (cmd === 'huy') {
       const had = !!ch.wizard
       ch.wizard = null
@@ -97,6 +109,75 @@ export async function onButton(ch: Bot, data: string): Promise<void> {
   const [kind, nonce, ...rest] = data.split(':')
   if (kind === 'w') return wizardButton(ch, nonce, rest)
   if (kind === 's') return stopButton(ch, nonce, rest[0])
+  if (kind === 'u') return updateButton(ch, nonce, rest[0])
+}
+
+// ------------------------------------------------------------------ capnhat (self-update from afar)
+// The bots never install by themselves: the paired person presses "Khởi động lại để cập nhật", confirms, and only
+// while nothing runs (busyReason, then index.ts checks again). The installer runs silently and starts the new version
+// (a per-user install needs no UAC prompt); the bots reconnect and <userData>/remote-update.json says how it went.
+const pendingFile = () => join(app.getPath('userData'), 'remote-update.json')
+const restartButton = (version: string): Buttons => [[{ text: `🔄 Khởi động lại để cập nhật ${version}`, data: `u:ask:${version}` }]]
+
+function updateLine(): string {
+  const u = updateState()
+  const now = `Phiên bản đang chạy: ${u.current}.`
+  switch (u.status) {
+    case 'off': return `${now} Bản này không tự cập nhật${u.reason ? `: ${u.reason}` : '.'}`
+    case 'checking': return `${now} Đang kiểm tra bản mới…`
+    case 'downloading': return `${now} Đang tải bản ${u.version ?? 'mới'}${u.progress != null ? ` (${Math.round(u.progress * 100)}%)` : ''}. Bot báo khi tải xong.`
+    case 'ready': return `${now} Bản ${u.version} đã tải xong, sẵn sàng cài.`
+    case 'latest': return `${now} Đây là bản mới nhất.`
+    case 'error': return `${now} Kiểm tra cập nhật bị lỗi: ${(u.error ?? 'không rõ').replace(/[.\s]+$/, '')}.`
+    default: return now
+  }
+}
+
+async function updateCommand(ch: Bot): Promise<void> {
+  const u = updateState()
+  if (u.status === 'idle' || u.status === 'latest' || u.status === 'error') {
+    await ch.send('Đang kiểm tra bản mới…')
+    await checkForUpdate()
+  }
+  const now = updateState()
+  await ch.send(updateLine(), now.status === 'ready' && now.version ? restartButton(now.version) : undefined)
+}
+
+async function updateButton(ch: Bot, nonce: string, arg: string): Promise<void> {
+  const u = updateState()
+  if (nonce === 'ask') {
+    // from a note or from capnhat: good while that version is still the one ready to install
+    if (!updateReady() || u.version !== arg) return ch.send(`Nút này đã hết hạn. ${updateLine()}`)
+    const why = busyReason()
+    if (why) return ch.send(`Chưa khởi động lại được: ${why} Chờ xong rồi gõ ${ch.p}capnhat.`)
+    ch.updateAsk = { nonce: randomBytes(4).toString('hex'), version: u.version, at: Date.now() }
+    return ch.send(`Khởi động lại app trên máy tính để cài bản ${u.version}? App tắt khoảng 1–2 phút rồi tự mở lại; bot báo khi xong.`,
+      [[{ text: '🔄 Khởi động lại', data: `u:${ch.updateAsk.nonce}:yes` }, { text: 'Không', data: `u:${ch.updateAsk.nonce}:no` }]])
+  }
+  const ask = ch.updateAsk
+  if (!ask || ask.nonce !== nonce || Date.now() - ask.at > WIZARD_MS) return ch.send(`Nút này đã hết hạn. Gõ ${ch.p}capnhat lại.`)
+  ch.updateAsk = null
+  if (arg !== 'yes') return ch.send('Không khởi động lại. Bản mới sẽ được cài khi app được thoát trên máy tính.')
+  if (!updateReady() || u.version !== ask.version) return ch.send(`Không còn bản ${ask.version} để cài. ${updateLine()}`)
+  const why = busyReason()
+  if (why) return ch.send(`Chưa khởi động lại được: ${why} Chờ xong rồi gõ ${ch.p}capnhat.`)
+  writeJson(pendingFile(), { from: u.current, to: ask.version, at: Date.now() })
+  await ch.send(`🔄 Đang khởi động lại để cài bản ${ask.version}. Bot sẽ nhắn lại sau khoảng 1–2 phút.`).catch(() => undefined)
+  if (!deps?.restartToUpdate()) {
+    rmSync(pendingFile(), { force: true })
+    await ch.send('Không khởi động lại được: trên máy tính vừa có việc bắt đầu chạy, hoặc bản cập nhật không còn sẵn sàng. Thử lại sau.')
+  }
+}
+
+/** At app start: say how a restart asked from a bot went (the note waits until the bots are connected). */
+function reportRestart(): void {
+  const p = readJson<{ from?: string; to?: string; at?: number } | null>(pendingFile(), null)
+  if (!p) return
+  rmSync(pendingFile(), { force: true })
+  if (!p.at || Date.now() - p.at > 24 * 3600_000) return
+  const now = app.getVersion()
+  if (now === p.to) notifyAll(`✅ Đã cập nhật lên ${now}. App đã chạy lại, bot hoạt động bình thường.`)
+  else notifyAll(`❌ Cập nhật chưa thành công: app vẫn là bản ${now} (định cài ${p.to}). Bản mới sẽ được thử cài lại khi thoát app; xem trên máy tính.`)
 }
 
 // ------------------------------------------------------------------ what is running
@@ -396,6 +477,8 @@ export function importFailed(id: string, message: string): void {
 /** Once, at app start: hooks first (so no note is missed), polling after the restart recovery. */
 export function init(d: Deps): void {
   deps = d
+  onUpdateReady((version) => notifyAll(`⬇️ Có bản mới ${version} đã tải xong (đang chạy ${app.getVersion()}). Bấm để khởi động lại app và cài; chỉ được khi không có việc gì đang chạy.`, restartButton(version)))
+  reportRestart()
   auto.onRunStart(runStarted)
   auto.onRunEnd(runEnded)
   agent.onLimitHit(limitHit)

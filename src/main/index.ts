@@ -678,7 +678,15 @@ app.whenReady().then(() => {
   onJobEnd(settleStages)
   agent.onTurnEnd(auto.onTurnEnd)
   queue.init()
-  remote.init({ createProject, importing: () => [...importing] })
+  remote.init({
+    createProject, importing: () => [...importing],
+    // the bots ask only while nothing runs; never with the quit confirmation, which nobody would answer
+    restartToUpdate: () => {
+      if (busyList().length || !updateReady() || shutdown.started) return false
+      requestQuit(BrowserWindow.getAllWindows()[0], true)
+      return true
+    }
+  })
   // the bots start once what the last run left is settled (they refuse new work while anything runs)
   void recoverAfterRestart().finally(() => {
     for (const b of [telegram, slack]) { try { b.reconfigure() } catch (e) { console.error('starting a remote bot failed', e) } }

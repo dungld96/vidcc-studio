@@ -130,7 +130,9 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   paired person each, private chat / DM only (`<userData>/telegram.json`, `slack.json`); both can be on, notes go to both.
   On purpose they only create one `mode: "auto"` project from a Drive link (through `createProject` in `index.ts`),
   refused while anything runs (`busyReason`), show status and hand over; notes come from `auto.onRunStart` / `onRunEnd`,
-  `agent.onLimitHit` and `importFailed`. Uploads stay human clicks on the PC. Web calls use Electron's `net.fetch`
+  `agent.onLimitHit` and `importFailed`. Uploads stay human clicks on the PC. `capnhat` / the note on `updater.onUpdateReady`
+  offer "Khởi động lại để cập nhật": confirmed, only while nothing runs (`deps.restartToUpdate` re-checks `busyList`, so the
+  quit confirmation never shows), `remote-update.json` lets the restarted app report the result. Web calls use Electron's `net.fetch`
   (Windows proxy / VPN). `VIDCC_TELEGRAM_API` / `VIDCC_SLACK_API` override the APIs (testing).
 - Self-update (0.4, `src/main/updater.ts`, `docs/UPDATES.md`): electron-updater, generic provider (the repo is private,
   so no GitHub Releases). CI bakes `vars.VIDCC_UPDATE_URL` into `app-update.yml` and, on a `v*` tag matching

@@ -78,6 +78,7 @@ Các lệnh:
 | `/trangthai` | Dự án đang chạy, công đoạn, agent đang làm gì, hạn mức gói Claude |
 | `/dung` | Dừng dự án đang chạy tự động và chuyển sang thủ công (có bước xác nhận) |
 | `/huy` | Huỷ `/moi` đang làm dở |
+| `/capnhat` | Phiên bản app đang chạy; kiểm tra bản mới; khi bản mới đã tải xong, nút **Khởi động lại để cập nhật** (phải xác nhận, chỉ được khi không có việc gì đang chạy). App tắt 1–2 phút rồi tự mở lại, bot báo đã lên bản mới hay chưa |
 
 **Slack** (Socket Mode: app tự kết nối ra Slack, không cần mở cổng hay địa chỉ công khai; cần một Slack workspace, gói Free được):
 
@@ -86,9 +87,9 @@ Các lệnh:
 3. Copy **Bot User OAuth Token** (`xoxb-…`, ở **OAuth & Permissions**). Ở **Basic Information → App-Level Tokens**, tạo token có quyền `connections:write` (`xapp-…`).
 4. Dán 2 token vào app → **Lưu cài đặt** → **Ghép nối**, rồi trong Slack mở tin nhắn riêng với app (mục **Apps → VidCC Studio**) và gửi `ghepnoi <mã>`.
 
-Trên Slack, lệnh gõ **không có dấu `/`** (Slack dành `/` cho lệnh của nó): `moi`, `trangthai`, `dung`, `huy`; còn lại giống Telegram. Bot chỉ nghe tài khoản đã ghép, trong tin nhắn riêng; người khác trong workspace nhắn sẽ không được trả lời.
+Trên Slack, lệnh gõ **không có dấu `/`** (Slack dành `/` cho lệnh của nó): `moi`, `trangthai`, `dung`, `huy`, `capnhat`; còn lại giống Telegram. Bot chỉ nghe tài khoản đã ghép, trong tin nhắn riêng; người khác trong workspace nhắn sẽ không được trả lời.
 
-Bot tự báo khi một dự án Tự động bắt đầu (hoặc không chạy được), khi hết hạn mức gói Claude (kèm giờ chạy tiếp), và khi kết thúc (bàn giao xong, thất bại, không tiến triển, đã dừng). Để ít lỗi, bot cố ý làm ít việc: **không tạo được dự án khi đang có bất cứ việc gì chạy** (dự án tự động, agent đang làm, hàng đợi, đang nhập đầu vào hay render); không có hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent hay gửi file. **Tải lên Drive vẫn bấm trên máy tính.** Mất mạng thì bot tự thử lại; tắt nút gạt là bot dừng hẳn. Token được mã hoá, agent không thấy, gói lỗi không chứa chúng.
+Bot tự báo khi app tải xong một bản mới (kèm nút khởi động lại để cập nhật), khi một dự án Tự động bắt đầu (hoặc không chạy được), khi hết hạn mức gói Claude (kèm giờ chạy tiếp), và khi kết thúc (bàn giao xong, thất bại, không tiến triển, đã dừng). Để ít lỗi, bot cố ý làm ít việc: **không tạo được dự án khi đang có bất cứ việc gì chạy** (dự án tự động, agent đang làm, hàng đợi, đang nhập đầu vào hay render); không có hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent hay gửi file. **Tải lên Drive vẫn bấm trên máy tính.** Mất mạng thì bot tự thử lại; tắt nút gạt là bot dừng hẳn. Token được mã hoá, agent không thấy, gói lỗi không chứa chúng.
 
 ### Hạn mức gói Claude
 

@@ -355,10 +355,10 @@ async function send(channel: string, text: string, buttons?: Buttons): Promise<v
   await call('chat.postMessage', { channel, text: remote.cut(t, 3000), blocks: blocks(t, buttons), unfurl_links: false, unfurl_media: false })
 }
 
-const outbox: string[] = []
-function notify(text: string): void {
+const outbox: { text: string; buttons?: Buttons }[] = []
+function notify(text: string, buttons?: Buttons): void {
   if (!getSettings().slackEnabled || !st().user) return
-  outbox.push(text)
+  outbox.push({ text, buttons })
   while (outbox.length > OUTBOX_MAX) outbox.shift()
   if (status.state === 'running') void flushOutbox()
 }
@@ -370,7 +370,7 @@ async function flushOutbox(): Promise<void> {
     while (outbox.length && status.state === 'running') {
       const u = st().user
       if (!u) { outbox.length = 0; break }
-      try { await send(u.dm, outbox[0]); outbox.shift() } catch (e) {
+      try { await send(u.dm, outbox[0].text, outbox[0].buttons); outbox.shift() } catch (e) {
         const code = e instanceof SlackError ? e.code : 'network'
         if (code !== 'network' && code !== 'ratelimited') { console.warn('slack: a note was not sent', code); outbox.shift() }   // refused: do not retry it
         else break   // no connection: the next hello flushes again
@@ -416,6 +416,6 @@ const bot: remote.Bot = {
     if (!u) throw new Error('Chưa ghép nối tài khoản Slack nào.')
     await send(u.dm, text, buttons)
   },
-  notify: (text: string) => notify(text)
+  notify: (text: string, buttons?: Buttons) => notify(text, buttons)
 }
 remote.register(bot)
