@@ -63,6 +63,12 @@ jobs:
           BUCKET: ${{ secrets.UPDATE_S3_BUCKET }}
           PREFIX: ${{ vars.UPDATE_S3_PREFIX }}
         run: |
+          # a pasted secret often carries a trailing newline or space, or lacks https://
+          trim() { printf '%s' "$1" | tr -d '[:space:]'; }
+          BUCKET=$(trim "$BUCKET"); ENDPOINT=$(trim "$ENDPOINT"); PREFIX=$(trim "$PREFIX")
+          if [ -n "$ENDPOINT" ] && [[ "$ENDPOINT" != http* ]]; then ENDPOINT="https://$ENDPOINT"; fi
+          # only scheme://host: R2's dashboard shows the S3 API address with the bucket after it
+          ENDPOINT=$(printf '%s' "$ENDPOINT" | sed -E 's#^(https?://[^/]+).*#\1#')
           if [ -z "$BUCKET" ]; then echo "::notice::No UPDATE_S3_BUCKET: upload the artifact's files by hand (docs/UPDATES.md)"; exit 0; fi
           v=$(node -p "require('./package.json').version")
           dir="release/$v"
