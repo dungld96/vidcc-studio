@@ -8,14 +8,15 @@
 
 | Khu vực | Làm gì |
 |---|---|
-| **Dự án** | Danh sách dự án, tiến độ 8 công đoạn, việc đang chờ bạn |
+| **Kênh** | Chọn kênh ở thanh trên cùng; mỗi kênh có tên, ngôn ngữ, thư viện intro/outro và các dự án của nó (**⚙ Kênh** để sửa) |
+| **Dự án** | Dự án của kênh đang chọn, tiến độ 8 công đoạn, việc đang chờ bạn; dự án chưa thuộc kênh nào thì chuyển vào một kênh |
 | **Hoạt động** | Agent đang làm gì (lời nói, lệnh, file), khung chat để chỉnh hướng giữa chừng, dừng lượt / tắt agent; agent đã dùng bao nhiêu lượt, token, thời gian |
 | **Duyệt** | Các quyết định agent cần bạn (ví dụ duyệt thư viện tư liệu), trả lời kèm ghi chú |
 | **Tư liệu** | Lưới ảnh/clip: lọc theo chủ đề/trạng thái, loại/giữ hàng loạt, xem nguồn & giấy phép |
 | **Cảnh** | Danh sách cảnh theo thời gian với lời thoại: đổi ảnh, sửa chú thích tên, xem khung hình, **Lưu & render phần thay đổi**; kết quả agent tự kiểm tra từng cảnh (đạt / đã thay / gắn cờ kèm lý do), lọc cảnh bị gắn cờ |
 | **Âm thanh** | Nhạc nền tự soạn theo tâm trạng (trầm buồn / căng thẳng / hy vọng / êm dịu) hoặc bài nhạc của bạn, chỉnh độ to, nghe thử, ghép lại |
 | **Xem trước** | Phát bản hoàn chỉnh, nhảy theo chương, xem từng đoạn đã render |
-| **Intro/Outro** | Thư viện intro/outro của kênh (Cài đặt), mỗi dự án tự chọn hoặc không dùng; cảnh báo khi chưa chọn |
+| **Intro/Outro** | Thư viện intro/outro của từng kênh (**⚙ Kênh**), mỗi dự án tự chọn hoặc không dùng; cảnh báo khi chưa chọn |
 | **Bàn giao** | File đầu ra, ghép lại, tải lên Google Drive, copy mô tả YouTube |
 
 ## Cài đặt trên Windows
@@ -43,6 +44,7 @@ npm run dist:win   # tạo bộ cài trong release/<version>/ (không tự cập
 
 ## Cách dùng
 
+0. Lần đầu: **+ Kênh mới** (ô Kênh trên thanh trên cùng) → tên kênh và ngôn ngữ. Dự án tạo sau đó thuộc kênh đang chọn. Bản cài từ trước khi có kênh tự chuyển mọi dự án và thư viện intro/outro vào một kênh ở lần mở đầu tiên.
 1. **+ Dự án mới** → đặt tên → chọn **thư mục trên máy** hoặc dán **link thư mục Google Drive** (giống thư mục "Kịch bản" có `.txt`, `_full.mp3`, `_full.srt`).
 2. Viết **mô tả yêu cầu**, ví dụ: *"Đọc kịch bản, tìm ảnh/clip tư liệu phù hợp, đoạn nào thiếu thì tạo thêm, dựng video khớp kịch bản, ghép audio để đăng YouTube. Tham khảo kênh …"*.
 3. **Tạo & bắt đầu**: app nhập dữ liệu và khởi động agent. Theo dõi ở tab **Hoạt động**. Bạn có thể nhắn cho agent bất cứ lúc nào.
@@ -94,6 +96,7 @@ Electron app (src/)
 │   ├── agent.ts     claude -p --input-format stream-json --output-format stream-json (2 chiều, 1 tiến trình/dự án)
 │   ├── jobs.ts      chạy toolkit (render/plan/assemble) trực tiếp từ app, đọc tiến độ @@vidcc
 │   ├── projects.ts  đọc/ghi các file hợp đồng, theo dõi thay đổi (fs.watch)
+│   ├── channels.ts  kênh: channel.json, thư viện intro/outro, chuyển dự án cũ vào kênh
 │   ├── google.ts    OAuth loopback + PKCE, list/download/upload resumable
 │   └── updater.ts   tự cập nhật (electron-updater, thư mục HTTPS công khai: docs/UPDATES.md)
 ├── preload/         API an toàn cho giao diện (contextIsolation)
@@ -107,8 +110,13 @@ playbook/AGENT.md    Hướng dẫn quy trình gắn vào system prompt của Cl
 **Theo dõi và khôi phục dựa trên file**: mỗi công đoạn ghi kết quả ra file trong thư mục dự án; app đọc các file đó thay vì đoán từ nội dung chat.
 
 ```
+<thư mục dự án>/<kênh>/
+  channel.json                 tên kênh, ngôn ngữ, thư viện intro/outro + mặc định cho dự án mới
+  clips/                       file intro/outro của kênh
+  <dự án>/                     (bên dưới)
+
 <dự án>/
-  project.json                 tên, yêu cầu, nguồn, intro/outro đã chọn, bản nhẹ bật/tắt
+  project.json                 tên, yêu cầu, nguồn, intro/outro đã chọn, bản nhẹ bật/tắt, bản sao thông tin kênh ("channel")
   input/                       kịch bản, audio, srt
   work/research/queries.json   kế hoạch tìm tư liệu (agent viết)
   work/assets/manifest.json    thư viện tư liệu + trạng thái duyệt + nguồn/giấy phép

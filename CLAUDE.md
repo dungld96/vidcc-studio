@@ -93,6 +93,14 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (an entry counts only while the shot shows the same asset), `swap` writes `plan.json` under the `plan` lock, refuses
   locked shots and marks the shot `"picked": "qa"`, which `plan.py` keeps for the same slot (`--fresh` drops it).
   `picked` is not a pixel key. The Shots tab shows the flags (`qaOf` in `types.ts`).
+- Channels (3.5, `src/main/channels.ts`): `<projectsRoot>/<channel>/channel.json` (`ChannelConfig`: name, one language,
+  intro/outro library in `clips/` + defaults) and the channel's project folders. A project copies what it uses at creation
+  (`project.json` `channel` = `ChannelSnapshot`, `intro`/`outro`); a later channel change bumps `rev` and reaches a project
+  only by "Cập nhật theo kênh". Membership is where the folder is (`ProjectSummary.channelId`); a project directly in the
+  root has none and is moved by hand. `migrateToChannels` runs once (`<userData>/channels-migrated`) after the orphans are
+  stopped and before resuming: old root projects and `<userData>/stock` go into a channel named after the thumbnail skill's
+  brand. Clip references are absolute and re-found by id when a channel folder moves (`relinkClips`). The agent may not
+  edit `channel.json` / `clips/` (deny rules in `guard.ts`). `Settings.currentChannel` is the one the app shows.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

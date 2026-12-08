@@ -4,20 +4,38 @@ import NewProject from './pages/NewProject'
 import QueueAdd from './pages/QueueAdd'
 import ProjectView from './pages/Project'
 import SettingsPage from './pages/Settings'
+import ChannelPage, { NewChannel } from './pages/Channel'
 import { api } from './lib'
+import { useChannels } from './channels'
 import { useUpdate } from './components/UpdateCard'
 import logo from './assets/logo.png'
 
 export type View = { name: 'home'; notice?: string[] } | { name: 'new' } | { name: 'queue-add' } | { name: 'settings' } | { name: 'project'; id: string }
+  | { name: 'channel'; id: string } | { name: 'channel-new' }
+
+const NEW_CHANNEL = '__new__'
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'home' })
   const [needsSetup, setNeedsSetup] = useState(false)
+  const [saved, setSaved] = useState<string | null | undefined>(undefined)   // Settings → currentChannel
+  const channels = useChannels()
   const update = useUpdate()
 
   useEffect(() => {
     api.checks().then((c) => setNeedsSetup(c.some((x) => !x.ok && x.name !== 'Google Drive')))
   }, [view.name])
+  useEffect(() => { api.settings.get().then((s) => setSaved(s.currentChannel)) }, [])
+
+  // The channel the app works in (3.5): the one last chosen, else the first one
+  const current = channels && saved !== undefined ? (channels.find((c) => c.id === saved) ?? channels[0] ?? null) : null
+  const choose = (id: string) => {
+    if (id === NEW_CHANNEL) return setView({ name: 'channel-new' })
+    setSaved(id)
+    api.settings.save({ currentChannel: id })
+    if (view.name !== 'home' && view.name !== 'channel') setView({ name: 'home' })
+    else if (view.name === 'channel') setView({ name: 'channel', id })
+  }
 
   return (
     <div className="app">
@@ -25,24 +43,39 @@ export default function App() {
         <button className="brand" onClick={() => setView({ name: 'home' })}>
           <img className="logo" src={logo} alt="" /> VidCC Studio
         </button>
+        {channels && (
+          <div className="row channel-switch">
+            <span className="small muted">Kênh</span>
+            <select value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+              {!current && <option value="">— Chưa có kênh —</option>}
+              {channels.map((c) => <option key={c.id} value={c.id}>{c.name}{c.status === 'draft' ? ' (nháp)' : ''}</option>)}
+              <option value={NEW_CHANNEL}>+ Kênh mới…</option>
+            </select>
+            {current && <button className="ghost small" title="Cài đặt của kênh: tên, ngôn ngữ, intro/outro" onClick={() => setView({ name: 'channel', id: current.id })}>⚙ Kênh</button>}
+          </div>
+        )}
         <div className="grow" />
         {update?.status === 'ready' && (
           <button className="ghost" title="Bản mới đã tải xong: khởi động lại để cài (hoặc nó tự cài khi bạn thoát app)" onClick={() => api.update.install()}>
             ⟳ Cập nhật {update.version}
           </button>
         )}
-        <button className="ghost" onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
+        <button className="ghost" disabled={!current} title={current ? `Dự án mới trong kênh ${current.name}` : 'Tạo kênh trước'} onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
         <button className={`ghost ${needsSetup ? 'warn' : ''}`} onClick={() => setView({ name: 'settings' })}>
           {needsSetup ? '⚠ Cài đặt' : 'Cài đặt'}
         </button>
       </nav>
       <main className="content">
-        {view.name === 'home' && <Home open={(id) => setView({ name: 'project', id })} onNew={() => setView({ name: 'new' })} onQueueAdd={() => setView({ name: 'queue-add' })}
+        {view.name === 'home' && channels && <Home channel={current} channels={channels} open={(id) => setView({ name: 'project', id })} onNew={() => setView({ name: 'new' })}
+          onQueueAdd={() => setView({ name: 'queue-add' })} onNewChannel={() => setView({ name: 'channel-new' })}
           notice={view.notice} needsSetup={needsSetup} onSetup={() => setView({ name: 'settings' })} />}
-        {view.name === 'queue-add' && <QueueAdd onDone={(refused) => setView({ name: 'home', notice: refused })} onCancel={() => setView({ name: 'home' })} />}
-        {view.name === 'new' && <NewProject onCreated={(id) => setView({ name: 'project', id })} onCancel={() => setView({ name: 'home' })} />}
+        {view.name === 'queue-add' && current && <QueueAdd channel={current} onDone={(refused) => setView({ name: 'home', notice: refused })} onCancel={() => setView({ name: 'home' })} />}
+        {view.name === 'new' && current && <NewProject channel={current} onCreated={(id) => setView({ name: 'project', id })} onCancel={() => setView({ name: 'home' })} />}
         {view.name === 'settings' && <SettingsPage />}
         {view.name === 'project' && <ProjectView id={view.id} />}
+        {view.name === 'channel' && <ChannelPage id={view.id} channels={channels} />}
+        {view.name === 'channel-new' && <NewChannel onCreated={(id) => { setSaved(id); api.settings.save({ currentChannel: id }); setView({ name: 'channel', id }) }}
+          onCancel={() => setView({ name: 'home' })} />}
       </main>
     </div>
   )

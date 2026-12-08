@@ -33,6 +33,7 @@ h1 { font-size: 22px; margin: 0 0 12px; } h2 { font-size: 16px; margin: 0 0 8px;
 .brand { background: none; border: none; font-weight: 700; font-size: 15px; display: flex; gap: 8px; align-items: center; }
 .logo { width: 24px; height: 24px; display: block; }
 .topbar .warn { color: var(--warn); border-color: #6a5420; }
+.channel-switch { gap: 6px; margin-left: 12px; } .channel-switch select { max-width: 240px; }
 .content { flex: 1; overflow: auto; }
 .page { padding: 22px 28px; } .page.narrow { max-width: 860px; } .page-inner { padding: 16px 4px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; }

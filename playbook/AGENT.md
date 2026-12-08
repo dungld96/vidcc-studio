@@ -191,6 +191,11 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
   app). `assemble.py` joins them automatically and shifts `output/chapters.txt`. Never add,
   remove or change them; if none is set, mention it once in your delivery message.
 
+- The project belongs to a channel: `project.json` → `channel` (`name`, `language`) is the app's copy
+  of it. Write everything the viewer reads (thumbnail text, YouTube title and description,
+  chapter titles) in the channel's language. The channel's own files (`../channel.json`,
+  `../clips/`) are the human's: never change them.
+
 - The human edits shots in the app (swap asset, change label, chapter-card background,
   lock). Shots with `"locked": true` are theirs: never change them; `plan.py` preserves
   them (chapter cards follow their chapter by number + title).

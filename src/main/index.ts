@@ -3,8 +3,9 @@ import { createReadStream, existsSync, linkSync, mkdirSync, readdirSync, realpat
 import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
-import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
-import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
+import { snapshotOf } from '@shared/types'
+import type { AudioConfig, ChannelConfig, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import * as channels from './channels'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -17,8 +18,8 @@ import { alreadyThere, copyFiles, folderFiles } from './copy'
 import { stat } from 'node:fs/promises'
 import { generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt } from './thumbs'
 import {
-  answerApproval, resolveOrphan, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
-  setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, watchProject, writeJson,
+  answerApproval, resolveOrphan, channelIdOfDir, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
+  setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, unwatchProject, watchProject, writeJson,
   readAudioConfig, saveAudioConfig, importMusicTrack
 } from './projects'
 import { push } from './bus'
@@ -50,7 +51,7 @@ function handleProtocol(req: Request): Response {
   const [, projectId, ...rest] = decodeURIComponent(u.pathname).split('/')
   let file: string
   if (u.hostname === 'stock') {
-    const c = getStock(projectId)
+    const c = channels.getClip(projectId)
     if (!c || !existsSync(c.path)) return new Response('not found', { status: 404 })
     return serveFile(c.path, req)
   }
@@ -105,21 +106,17 @@ function createWindow() {
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
-function clipRef(id: string | null | undefined): ChannelClipRef | null {
-  const c = getStock(id)
-  return c ? { id: c.id, name: c.name, path: c.path } : null
-}
-
 // ------------------------------------------------------------------ project creation
 /** Create the project folder and return at once; the inputs are imported by a background job
  * (a large folder used to freeze the app while it was copied). */
 async function createProject(input: NewProjectInput): Promise<string> {
-  const { id, dir } = createProjectDir(input.name)
+  const channel = channels.getChannel(input.channelId)
   const source = resolveSource(input.source)
+  const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
   const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId } : null
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
-    intro: clipRef(input.intro), outro: clipRef(input.outro), autoStart: input.autoStart || input.mode === 'auto',
+    intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel), autoStart: input.autoStart || input.mode === 'auto',
     mode: input.mode === 'auto' ? 'auto' : 'guided',
     import: { status: 'running', at: Date.now() }
   }
@@ -153,7 +150,7 @@ async function createBatch(input: QueueBatchInput): Promise<{ added: string[]; r
       }
       ids.push(await createProject({
         name, brief: input.brief, source, deliverToSourceFolder: input.deliverToSourceFolder, light: input.light,
-        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided'
+        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided', channelId: input.channelId
       }))
     } catch (e) {
       refused.push(`${where}: ${(e as Error).message}`)
@@ -303,6 +300,22 @@ async function addInputs(id: string, files: string[]): Promise<void> {
   }
 }
 
+/** A project left outside any channel (3.5) goes into one: only while nothing works on it, since its
+ * folder is renamed. The agent's next message starts a session briefed from the project files. */
+function moveToChannel(id: string, cid: string): void {
+  const dir = projectDir(id)
+  if (channelIdOfDir(dir)) throw new Error('Dự án đã thuộc một kênh')
+  if (agent.agentAlive(id) || busy(id) || importing.has(id) || Object.keys(liveLocks(dir)).length) {
+    throw new Error('Đang có việc chạy trên dự án này (agent, tác vụ hoặc nhập đầu vào). Dừng agent và chờ các việc xong rồi chuyển.')
+  }
+  if (queue.inQueue(id)) throw new Error('Dự án đang trong hàng đợi. Bỏ khỏi hàng đợi trước khi chuyển.')
+  channels.moveProjectInto(dir, cid)
+  unwatchProject(id)
+  channels.relinkClips()
+  push({ kind: 'projects-changed' })
+  push({ kind: 'channels-changed' })
+}
+
 // ------------------------------------------------------------------ IPC
 /** music.py --status (quick, read-only). null when there is no plan yet. */
 async function musicStatus(id: string): Promise<MusicStatus | null> {
@@ -428,18 +441,33 @@ function registerIpc() {
   hp('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
   hp('plan:resolveOrphan', (id: string, oid: string, apply: boolean) => resolveOrphan(id, oid, apply))
 
-  h('stock:list', () => listStock())
-  h('stock:add', async (kind: StockKind) => {
+  // channels (3.5)
+  h('channels:list', () => channels.listChannels())
+  h('channels:create', (input: { name: string; language: string }) => channels.createChannel(input))
+  h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
+  h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
+  h('stock:list', (cid: string) => channels.listClips(cid))
+  h('stock:add', async (cid: string, kind: StockKind) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] })
-    return r.filePaths[0] ? await addStock(kind, r.filePaths[0]) : null
+    return r.filePaths[0] ? await channels.addClip(cid, kind, r.filePaths[0]) : null
   })
-  h('stock:rename', (clipId: string, name: string) => renameStock(clipId, name))
-  h('stock:remove', (clipId: string) => removeStock(clipId))
+  h('stock:rename', (clipId: string, name: string) => channels.renameClip(clipId, name))
+  h('stock:remove', (clipId: string) => channels.removeClip(clipId))
   hp('project:setClip', (id: string, kind: StockKind, clipId: string | null) => {
     const dir = projectDir(id)
-    writeJson(join(dir, 'project.json'), { ...readMeta(dir), [kind]: clipRef(clipId) })
+    writeJson(join(dir, 'project.json'), { ...readMeta(dir), [kind]: channels.clipRef(clipId) })
     push({ kind: 'projects-changed' })
   })
+  hp('project:refreshChannel', (id: string) => {
+    const dir = projectDir(id)
+    const cid = channelIdOfDir(dir)
+    if (!cid) throw new Error('Dự án chưa thuộc kênh nào')
+    channels.refreshProjectChannel(dir, cid)
+    push({ kind: 'projects-changed' })
+    const c = channels.getChannel(cid)
+    agent.notifyAgent(id, `Người dùng đã cập nhật dự án theo kênh “${c.name}” (project.json "channel": ngôn ngữ ${c.language}).`)
+  })
+  hp('project:moveToChannel', (id: string, cid: string) => moveToChannel(id, cid))
 
   h('audio:get', (id: string) => readAudioConfig(id))
   h('audio:musicStatus', (id: string) => musicStatus(id))
@@ -606,8 +634,18 @@ async function recoverAfterRestart(): Promise<void> {
   for (const id of ids) {
     try { await stopOrphanJobs(projectDir(id)) } catch { /* keep going */ }
   }
+  let stopped = new Set<string>()
+  try { stopped = await agent.stopOrphans(ids) } catch (e) { console.error('stopping orphans failed', e) }
+  // 3.5: once, the projects from before channels go into a channel (nothing runs on them yet: this is the place)
+  try {
+    const m = channels.migrateToChannels()
+    if (m?.failed.length) console.warn('not moved into the channel:', m.failed)
+    if (m?.moved.length) unwatchAll()   // watchers of the old folders: the next snapshot watches the new ones
+  } catch (e) { console.error('channel migration failed', e) }
+  try { channels.relinkClips() } catch (e) { console.error('relinking clips failed', e) }
+  try { ids = listProjects().map((p) => p.id) } catch { return }
   let resumed: string[] = []
-  try { resumed = await agent.resumeInterrupted(ids) } catch (e) { console.error('resume failed', e) }
+  try { resumed = await agent.resumeInterrupted(ids, stopped) } catch (e) { console.error('resume failed', e) }
   try { auto.afterRestart(ids, resumed) } catch (e) { console.error('auto after restart failed', e) }
   try { queue.afterRestart() } catch (e) { console.error('queue after restart failed', e) }
   for (const id of ids) {

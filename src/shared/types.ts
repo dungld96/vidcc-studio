@@ -22,6 +22,8 @@ export interface ProjectState {
 }
 
 export type StockKind = 'intro' | 'outro'
+/** A clip of a channel's intro/outro library (3.5). On disk (channel.json "clips") `file` is relative to the
+ * channel folder; the app hands out `path`, the absolute file. */
 export interface StockClip {
   id: string
   kind: StockKind
@@ -30,7 +32,49 @@ export interface StockClip {
   size: number
   addedAt: number
   missing?: boolean
+  channelId?: string
 }
+export interface StockClipEntry extends Omit<StockClip, 'path' | 'missing' | 'channelId'> {
+  file: string
+}
+
+// ------------------------------------------------------------------ channels (3.5)
+/** <projectsRoot>/<channel>/channel.json: what is the channel's own, shared by its projects. A project folder
+ * lives in its channel's folder and keeps a copy of what it uses (`ProjectMeta.channel`), so changing the
+ * channel later never changes an existing project until the human presses "Cập nhật theo kênh". */
+export interface ChannelConfig {
+  id: string
+  name: string
+  /** the channel's one language (ISO 639-1: 'ja', 'en', 'vi', …): subtitles, thumbnails and titles are in it */
+  language: string
+  createdAt: number
+  updatedAt: number
+  /** bumped whenever something a project copies changes (name, language) */
+  rev: number
+  /** 'draft' until the human activates it (the channel assistant, 3.5 step 5); channels made by hand start active */
+  status: 'draft' | 'active'
+  /** intro/outro library and the clips picked for new projects */
+  clips: StockClipEntry[]
+  defaultIntro: string | null
+  defaultOutro: string | null
+}
+/** The part of the channel a project copies when it is created (project.json "channel"). */
+export interface ChannelSnapshot {
+  id: string
+  name: string
+  language: string
+  rev: number
+}
+export interface ChannelSummary extends ChannelConfig {
+  dir: string
+  projects: number
+}
+export const LANGUAGES: [string, string][] = [
+  ['ja', 'Tiếng Nhật'], ['en', 'Tiếng Anh'], ['vi', 'Tiếng Việt'], ['zh', 'Tiếng Trung'], ['ko', 'Tiếng Hàn'],
+  ['fr', 'Tiếng Pháp'], ['de', 'Tiếng Đức'], ['es', 'Tiếng Tây Ban Nha']
+]
+export const languageName = (code: string): string => LANGUAGES.find(([c]) => c === code)?.[1] ?? code
+export const snapshotOf = (c: ChannelConfig): ChannelSnapshot => ({ id: c.id, name: c.name, language: c.language, rev: c.rev })
 /** Intro/outro chosen for a project (copied into project.json; read by toolkit/assemble.py). */
 export interface ChannelClipRef {
   id: string
@@ -48,6 +92,8 @@ export interface ProjectMeta {
   light?: boolean       // also export output/final_light.mp4 (720p preview)
   intro?: ChannelClipRef | null
   outro?: ChannelClipRef | null
+  /** what the project copied from its channel (3.5); none for a project not yet in a channel */
+  channel?: ChannelSnapshot
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
   /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the
@@ -78,6 +124,8 @@ export const autoRunning = (m: Pick<ProjectMeta, 'mode' | 'autoRun'> | null | un
 
 export interface ProjectSummary extends ProjectMeta {
   dir: string
+  /** the channel whose folder holds the project (where it is, not what it copied); null: not in a channel */
+  channelId: string | null
   state: ProjectState
   agent: AgentStatus
   openApprovals: number
@@ -279,8 +327,12 @@ export interface Settings {
   googleClientId: string
   googleClientSecret: string
   renderJobs: number
-  defaultIntro: string | null
-  defaultOutro: string | null
+  /** @deprecated 3.5: intro/outro defaults belong to the channel; read once by the migration (channels.ts) */
+  defaultIntro?: string | null
+  /** @deprecated see defaultIntro */
+  defaultOutro?: string | null
+  /** the channel the app shows (Home, new projects); null: none chosen yet */
+  currentChannel: string | null
   language: string
   // OpenAI-compatible image API for thumbnail pictures (optional; the key is kept encrypted)
   imageApiEnabled: boolean
@@ -366,6 +418,7 @@ export interface NewProjectInput {
   outro: string | null
   autoStart: boolean
   mode: ProjectMode
+  channelId: string
 }
 
 /** One segment of the current plan. `state` comes from work/segments/status.json
@@ -428,6 +481,7 @@ export interface QueueBatchInput {
   intro: string | null
   outro: string | null
   deliverToSourceFolder: boolean
+  channelId: string
 }
 
 /** Self-update (0.4, `src/main/updater.ts`). `off`: this build cannot update itself (`reason`);
@@ -449,6 +503,7 @@ export type PushEvent =
   | { kind: 'project-changed'; projectId: string; what: string[] }
   | { kind: 'job'; projectId: string; job: JobInfo }
   | { kind: 'projects-changed' }
+  | { kind: 'channels-changed' }
   | { kind: 'queue'; queue: QueueState }
   | { kind: 'limits'; limits: PlanLimits }
   | { kind: 'update'; update: UpdateState }

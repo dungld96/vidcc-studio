@@ -58,9 +58,11 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
       )}
       <div className="card">
         <strong>Intro / outro của kênh</strong>
-        <ClipPicker intro={snap.summary.intro?.id ?? null} outro={snap.summary.outro?.id ?? null}
-          onChange={(k, v) => api.setProjectClip(id, k, v)} />
-        <p className="small muted">Áp dụng ở lần ghép tiếp theo. Mốc thời gian các chương trong chapters.txt tự dời theo độ dài intro. Quản lý thư viện ở Cài đặt.</p>
+        {snap.summary.channelId
+          ? <ClipPicker channelId={snap.summary.channelId} intro={snap.summary.intro?.id ?? null} outro={snap.summary.outro?.id ?? null}
+              onChange={(k, v) => api.setProjectClip(id, k, v)} />
+          : <p className="small muted">Intro: {snap.summary.intro?.name ?? 'không dùng'} · Outro: {snap.summary.outro?.name ?? 'không dùng'}. Chuyển dự án vào một kênh (trang Dự án) để chọn từ thư viện của kênh.</p>}
+        <p className="small muted">Áp dụng ở lần ghép tiếp theo. Mốc thời gian các chương trong chapters.txt tự dời theo độ dài intro. Quản lý thư viện ở “⚙ Kênh”.</p>
       </div>
       <ThumbPanel snap={snap} />
       {snap.outputs.length === 0 && <p className="muted">Chưa có file nào trong output/.</p>}

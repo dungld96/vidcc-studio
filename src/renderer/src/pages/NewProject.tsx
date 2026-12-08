@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { CheckResult, ProjectMode } from '@shared/types'
+import type { ChannelSummary, CheckResult, ProjectMode } from '@shared/types'
 import { api, errMsg } from '../lib'
 import ClipPicker from '../components/ClipPicker'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from '../components/ConfirmModal'
 
-const BRIEF_HINT = `Ví dụ: Đọc kịch bản, tìm ảnh/clip tư liệu phù hợp (ưu tiên nguồn phạm vi công cộng), đoạn nào thiếu thì tạo bản đồ/đồ hoạ, dựng video khớp với audio, phụ đề tiếng Nhật in trên hình, phong cách phim tài liệu lịch sử trầm, có thẻ chương. Tham khảo kênh youtube.com/@... Xuất bản đăng YouTube.`
+const BRIEF_HINT = `Ví dụ: Đọc kịch bản, tìm ảnh/clip tư liệu phù hợp (ưu tiên nguồn phạm vi công cộng), đoạn nào thiếu thì tạo bản đồ/đồ hoạ, dựng video khớp với audio, phụ đề in trên hình, phong cách phim tài liệu lịch sử trầm, có thẻ chương. Tham khảo kênh youtube.com/@... Xuất bản đăng YouTube.`
 
-export default function NewProject(props: { onCreated: (id: string) => void; onCancel: () => void }) {
+export default function NewProject(props: { channel: ChannelSummary; onCreated: (id: string) => void; onCancel: () => void }) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'local' | 'drive'>('local')
   const [path, setPath] = useState('')
@@ -28,13 +28,13 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
 
   useEffect(() => {
     api.google.status().then(setDrive)
-    // Pre-select the channel defaults (Settings); the user can change or clear them here.
-    Promise.all([api.settings.get(), api.stock.list()]).then(([s, clips]) => {
+    // Pre-select the channel's defaults; the user can change or clear them here.
+    api.stock.list(props.channel.id).then((clips) => {
       const ok = (id: string | null) => (id && clips.some((c) => c.id === id && !c.missing) ? id : null)
-      setIntro(ok(s.defaultIntro))
-      setOutro(ok(s.defaultOutro))
+      setIntro(ok(props.channel.defaultIntro))
+      setOutro(ok(props.channel.defaultOutro))
     })
-  }, [])
+  }, [props.channel.id])
 
   const pick = async () => {
     const p = await api.pickFolder()
@@ -59,7 +59,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
     setBusy(true)
     try {
       const id = await api.projects.create({
-        name: name.trim(), brief, light, intro, outro, autoStart: true, mode, deliverToSourceFolder: kind === 'drive' && deliver,
+        name: name.trim(), brief, light, intro, outro, autoStart: true, mode, deliverToSourceFolder: kind === 'drive' && deliver, channelId: props.channel.id,
         source: kind === 'local' ? { kind: 'local', path } : { kind: 'drive', url }
       })
       props.onCreated(id)
@@ -72,6 +72,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
   return (
     <div className="page narrow">
       <h1>Dự án mới</h1>
+      <p className="muted">Kênh: <b>{props.channel.name}</b> (đổi kênh ở thanh trên cùng).</p>
       <label className="field">
         <span>Tên dự án</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="JP_HISTORY_0002 ..." />
@@ -105,7 +106,7 @@ export default function NewProject(props: { onCreated: (id: string) => void; onC
 
       <div className="field">
         <span>Intro / outro của kênh</span>
-        <ClipPicker intro={intro} outro={outro} onChange={(k, v) => (k === 'intro' ? setIntro(v) : setOutro(v))} />
+        <ClipPicker channelId={props.channel.id} intro={intro} outro={outro} onChange={(k, v) => (k === 'intro' ? setIntro(v) : setOutro(v))} />
       </div>
 
       <label className="check" style={{ marginBottom: 16 }}>

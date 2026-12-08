@@ -376,14 +376,27 @@ async function stopOrphan(r: RunFile): Promise<boolean> {
   return true
 }
 
+/** At app start, before anything moves a project folder (3.5): stop the Claude Code processes a crash left
+ * running. Returns the projects that had one, for resumeInterrupted to say so. */
+export async function stopOrphans(ids: string[]): Promise<Set<string>> {
+  const stopped = new Set<string>()
+  for (const id of ids) {
+    let r: RunFile | null
+    try { r = readJson<RunFile | null>(runFile(id), null) } catch { continue }
+    if (!r || sessions.get(id)?.proc) continue
+    if (await stopOrphan(r).catch(() => false)) stopped.add(id)
+  }
+  return stopped
+}
+
 /** At app start: stop what a crash left running and continue every turn that was cut short. */
-export async function resumeInterrupted(ids: string[]): Promise<string[]> {
+export async function resumeInterrupted(ids: string[], stoppedBefore = new Set<string>()): Promise<string[]> {
   const resumed: string[] = []
   for (const id of ids) {
     let r: RunFile | null
     try { r = readJson<RunFile | null>(runFile(id), null) } catch { continue }
     if (!r || sessions.get(id)?.proc) continue
-    const orphan = await stopOrphan(r).catch(() => false)
+    const orphan = stoppedBefore.has(id) || await stopOrphan(r).catch(() => false)
     const queued = (r.queued ?? []).filter((t) => typeof t === 'string' && t.trim())
     const limit = r.limit?.until ? r.limit : null
     if (!r.inTurn && !queued.length && !limit) continue
@@ -542,6 +555,7 @@ export function kickoffPrompt(id: string): string {
   return [
     `Dự án mới: "${meta.name}".`,
     `Thư mục dự án (cwd): ${posix(dir)}. Đầu vào đã nằm trong input/.`,
+    ...(meta.channel ? [`Kênh: "${meta.channel.name}", ngôn ngữ ${meta.channel.language} (project.json "channel").`] : []),
     '',
     'Yêu cầu của tôi:',
     meta.brief || '(không có mô tả thêm — hãy làm video tài liệu khớp với kịch bản và audio)',

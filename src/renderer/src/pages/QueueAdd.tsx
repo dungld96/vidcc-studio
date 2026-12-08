@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { NewProjectInput } from '@shared/types'
+import type { ChannelSummary, NewProjectInput } from '@shared/types'
 import { api, errMsg } from '../lib'
 import ClipPicker from '../components/ClipPicker'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from '../components/ConfirmModal'
@@ -9,7 +9,7 @@ const label = (s: Source) => (s.kind === 'local' ? s.path : s.url)
 
 /** "+ Thêm video" of the production queue (3.1): many folders / Drive links at once, one project each
  * (named after its folder), a shared brief; they wait in the queue until it runs. */
-export default function QueueAdd(props: { onDone: (refused: string[]) => void; onCancel: () => void }) {
+export default function QueueAdd(props: { channel: ChannelSummary; onDone: (refused: string[]) => void; onCancel: () => void }) {
   const [sources, setSources] = useState<Source[]>([])
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'local' | 'drive'>('local')
@@ -27,12 +27,12 @@ export default function QueueAdd(props: { onDone: (refused: string[]) => void; o
 
   useEffect(() => {
     api.google.status().then(setDrive)
-    Promise.all([api.settings.get(), api.stock.list()]).then(([s, clips]) => {
+    api.stock.list(props.channel.id).then((clips) => {
       const ok = (id: string | null) => (id && clips.some((c) => c.id === id && !c.missing) ? id : null)
-      setIntro(ok(s.defaultIntro))
-      setOutro(ok(s.defaultOutro))
+      setIntro(ok(props.channel.defaultIntro))
+      setOutro(ok(props.channel.defaultOutro))
     })
-  }, [])
+  }, [props.channel.id])
 
   const fresh = (cur: Source[], add: Source[]) => add.filter((s, i) => !cur.some((x) => label(x) === label(s)) && add.findIndex((x) => label(x) === label(s)) === i)
   // "Chọn…": one folder fills the form like "Dự án mới"; several go straight to the list, each named after its folder
@@ -88,7 +88,7 @@ export default function QueueAdd(props: { onDone: (refused: string[]) => void; o
     if (typeof all === 'string') return
     setBusy(true)
     try {
-      const r = await api.queue.createBatch({ sources: all, brief, light, intro, outro, deliverToSourceFolder: anyDrive && deliver })
+      const r = await api.queue.createBatch({ sources: all, brief, light, intro, outro, deliverToSourceFolder: anyDrive && deliver, channelId: props.channel.id })
       props.onDone(r.refused)
     } catch (e) {
       setErr(errMsg(e))
@@ -99,6 +99,7 @@ export default function QueueAdd(props: { onDone: (refused: string[]) => void; o
   return (
     <div className="page narrow">
       <h1>Thêm video vào hàng đợi</h1>
+      <p className="muted">Kênh: <b>{props.channel.name}</b> (đổi kênh ở thanh trên cùng).</p>
       <p className="small muted">Mỗi dự án trong danh sách là một video. Video chạy <b>tự động</b> khi tới lượt trong hàng đợi; app nhập đầu vào ngay bây giờ.</p>
 
       <label className="field">
@@ -156,7 +157,7 @@ export default function QueueAdd(props: { onDone: (refused: string[]) => void; o
 
       <div className="field">
         <span>Intro / outro của kênh</span>
-        <ClipPicker intro={intro} outro={outro} onChange={(k, v) => (k === 'intro' ? setIntro(v) : setOutro(v))} />
+        <ClipPicker channelId={props.channel.id} intro={intro} outro={outro} onChange={(k, v) => (k === 'intro' ? setIntro(v) : setOutro(v))} />
       </div>
 
       <label className="check" style={{ marginBottom: 16 }}>

@@ -1,16 +1,22 @@
 import { useEffect, useState } from 'react'
-import type { ProjectSummary } from '@shared/types'
+import type { ChannelSummary, ProjectSummary } from '@shared/types'
 import { autoRunning } from '@shared/types'
 import { STAGES } from '@shared/types'
-import { ago, api, fmtWhen } from '../lib'
+import { ago, api, errMsg, fmtWhen } from '../lib'
 import { StageBar } from '../components/StageBoard'
 import { EstimateLine, PlanLimitsLine, useUsageOverview } from '../components/Usage'
 import QueuePanel, { useQueue } from '../components/QueuePanel'
 
 export default function Home(props: {
-  open: (id: string) => void; onNew: () => void; onQueueAdd: () => void; notice?: string[]; needsSetup: boolean; onSetup: () => void
+  channel: ChannelSummary | null; channels: ChannelSummary[]
+  open: (id: string) => void; onNew: () => void; onQueueAdd: () => void; onNewChannel: () => void; notice?: string[]; needsSetup: boolean; onSetup: () => void
 }) {
-  const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [all, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [err, setErr] = useState('')
+  const ch = props.channel
+  // the channel's projects (3.5); those outside any channel are listed apart, to be moved into one
+  const projects = all ? all.filter((p) => p.channelId === ch?.id) : null
+  const loose = all ? all.filter((p) => !p.channelId) : []
   const [notice, setNotice] = useState(props.notice ?? [])
   const queue = useQueue()
   const queued = new Map((queue?.items ?? []).filter((i) => i.status === 'waiting').map((i, n) => [i.projectId, n + 1]))
@@ -32,10 +38,19 @@ export default function Home(props: {
           Máy chưa đủ công cụ để chạy (Claude Code, Python, Git Bash…). <button onClick={props.onSetup}>Mở Cài đặt</button>
         </div>
       )}
-      <div className="page-head">
-        <h1>Dự án</h1>
-        <button className="primary" onClick={props.onNew}>+ Dự án mới</button>
-      </div>
+      {!ch && (
+        <div className="empty">
+          <p>Chưa có kênh nào.</p>
+          <p className="muted">Mỗi kênh có tên, ngôn ngữ và intro/outro riêng; dự án nằm trong kênh của nó.</p>
+          <button className="primary" onClick={props.onNewChannel}>Tạo kênh đầu tiên</button>
+        </div>
+      )}
+      {ch && (
+        <div className="page-head">
+          <h1>Dự án · {ch.name}</h1>
+          <button className="primary" onClick={props.onNew}>+ Dự án mới</button>
+        </div>
+      )}
       <PlanLimitsLine limits={overview.limits} />
       {projects && projects.length > 0 && <EstimateLine estimate={overview.estimate} />}
       {notice.length > 0 && (
@@ -43,10 +58,10 @@ export default function Home(props: {
           Không thêm được vào hàng đợi:{'\n'}{notice.map((n) => `• ${n}`).join('\n')}
         </div>
       )}
-      {projects && <QueuePanel projects={projects} open={props.open} onAdd={props.onQueueAdd} />}
-      {projects && projects.length === 0 && (
+      {all && ch && <QueuePanel projects={all} channels={props.channels} channel={ch} open={props.open} onAdd={props.onQueueAdd} />}
+      {ch && projects && projects.length === 0 && (
         <div className="empty">
-          <p>Chưa có dự án nào.</p>
+          <p>Kênh này chưa có dự án nào.</p>
           <p className="muted">Tạo dự án từ một thư mục có kịch bản, audio thuyết minh và phụ đề (.srt), hoặc từ link thư mục Google Drive.</p>
           <button className="primary" onClick={props.onNew}>Tạo dự án đầu tiên</button>
         </div>
@@ -73,6 +88,26 @@ export default function Home(props: {
           )
         })}
       </div>
+      {loose.length > 0 && (
+        <section className="card" style={{ marginTop: 16 }}>
+          <h2>Dự án chưa thuộc kênh</h2>
+          <p className="small muted">Các dự án này nằm thẳng trong thư mục dự án (từ trước khi có kênh, hoặc lần chuyển tự động không làm được vì có file đang mở). Chuyển vào một kênh để dùng intro/outro và cài đặt của kênh; thư mục dự án được di chuyển vào thư mục kênh, agent làm tiếp từ các file của dự án.</p>
+          {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
+          {loose.map((p) => (
+            <div key={p.id} className="row queue-row">
+              <button className="link grow ellipsis" onClick={() => props.open(p.id)}>{p.name}</button>
+              <select defaultValue="" disabled={!props.channels.length} onChange={(e) => {
+                const cid = e.target.value
+                e.target.value = ''
+                if (cid) api.project.moveToChannel(p.id, cid).catch((x) => setErr(errMsg(x)))
+              }}>
+                <option value="">Chuyển vào kênh…</option>
+                {props.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

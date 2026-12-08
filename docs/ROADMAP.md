@@ -172,7 +172,7 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
-### 3.5 Kênh: tầng workspace giữa app và dự án `[ ]`
+### 3.5 Kênh: tầng workspace giữa app và dự án `[~]`
 Đã chốt hướng: thêm tầng **Kênh** giữa app và dự án. Mọi thứ riêng của một kênh nằm trong cấu hình kênh,
 không gắn cứng trong code hay skill. Hiện skill thumbnail gắn cứng với 時代の断面 (`style.json`, nội dung `SKILL.md`,
 mô-típ nhát cắt vàng, cách đếm chữ theo ký tự chỉ đúng với tiếng Nhật, danh sách font Nhật), intro/outro mặc định
@@ -199,11 +199,11 @@ nằm trong Cài đặt chung, font phụ đề chỉ có bản JP.
   loạt chọn kênh.
 
 **Bước 1 — Tầng Kênh trong app và trên đĩa**
-- [ ] `channel.json` (`ChannelConfig` trong `src/shared/types.ts`), tạo / đổi tên / sửa kênh trong app; chọn kênh đang làm việc
-- [ ] Dự án tạo trong thư mục kênh; `project.json` có `channel` (id + bản sao cấu hình); nút "Cập nhật theo kênh"
-- [ ] Thư viện intro/outro và mặc định chuyển từ Cài đặt chung sang kênh
-- [ ] Hàng đợi: tên kênh ở từng mục, bộ lọc, tạo hàng loạt theo kênh
-- [ ] Chuyển dữ liệu cũ: tạo kênh 時代の断面, chuyển các dự án hiện có vào thư mục của nó; dự án mở lại được, phiên agent
+- [x] `channel.json` (`ChannelConfig` trong `src/shared/types.ts`), tạo / đổi tên / sửa kênh trong app; chọn kênh đang làm việc
+- [x] Dự án tạo trong thư mục kênh; `project.json` có `channel` (id + bản sao cấu hình); nút "Cập nhật theo kênh"
+- [x] Thư viện intro/outro và mặc định chuyển từ Cài đặt chung sang kênh
+- [x] Hàng đợi: tên kênh ở từng mục, bộ lọc, tạo hàng loạt theo kênh
+- [x] Chuyển dữ liệu cũ: tạo kênh 時代の断面, chuyển các dự án hiện có vào thư mục của nó; dự án mở lại được, phiên agent
       khởi động lại từ file dự án (`recoveryPrompt`), render không phải làm lại (cache theo nội dung)
 - **Xong khi:** hai kênh song song trong app, mỗi kênh có dự án và intro/outro riêng; dự án cũ chạy tiếp bình thường trong kênh 時代の断面.
 
