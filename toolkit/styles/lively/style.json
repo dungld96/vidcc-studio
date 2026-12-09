@@ -66,7 +66,20 @@
    "whoosh"
   ],
   "accent_db": -14,
-  "ambience_db": -28
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
  },
  "thumbnail_ai": {
   "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",

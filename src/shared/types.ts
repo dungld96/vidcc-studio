@@ -170,6 +170,8 @@ export interface SfxStyle {
   sounds: string[]
   accent_db: number
   ambience_db: number
+  /** sounds from the internet (sfx.py search / get) */
+  online?: { enabled: boolean; sources: ('commons' | 'freesound')[]; licenses: string[] }
   [k: string]: unknown
 }
 export interface StyleTemplate { id: string; name: string }
@@ -497,6 +499,10 @@ export interface Settings {
   slackEnabled: boolean
   slackBotToken: string
   slackAppToken: string
+  /** Freesound (1.9, sound effects): searched through the app's local proxy, which adds the key (kept encrypted): the
+   * agent and the toolkit never see it */
+  freesoundEnabled: boolean
+  freesoundApiKey: string
 }
 
 export type BotVia = 'telegram' | 'slack'
@@ -547,7 +553,34 @@ export interface SfxCue {
   muted?: boolean
   note?: string
 }
-export interface SfxSound { name: string; bed: boolean; what: string }
+export interface SfxSound {
+  name: string             // made here: a name; the channel's library: lib:<id>; fetched for this video: dl:<id>
+  bed: boolean
+  what: string
+  kind?: 'made' | 'library' | 'download'
+  license?: string | null  // cc0 | pd | cc-by | cc-by-sa | own
+  credit?: string          // the description's line, for cc-by / cc-by-sa
+  title?: string
+  page?: string
+  source?: string          // commons | freesound | channel
+}
+/** One sound of a library (<channel>/sfx/library.json, work/sfx/library.json). */
+export interface SfxLibEntry {
+  id: string
+  name: string
+  what: string
+  bed: boolean
+  file: string
+  source: string
+  ref?: string
+  title?: string
+  author?: string
+  license: string
+  license_name?: string
+  url?: string
+  page?: string
+  at?: number
+}
 /** One edit by the human in the Audio tab (sfx.py … --by human). */
 export type SfxEdit =
   | { op: 'add'; sound: string; at: number; dur?: number | null; gain?: number }

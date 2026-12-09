@@ -41,6 +41,7 @@ work/qa.json                 your review of each shot's picture (review_shots.py
 work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
 work/sfx.json                sound effects you or the human placed (sfx.py; the automatic accents follow the plan)
+work/sfx/                    sounds fetched for this video (sfx.py get: library.json with each one's licence and credit)
 work/audio/                  music.wav (generated score), sfx_accents.wav / sfx_ambience.wav, mix.m4a (final mixed audio)
 .vidcc/app_notes.jsonl       what the human did in the app (delivered to you automatically)
 work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
@@ -178,12 +179,20 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    (`sfx.py . add <sound> --at <s> [--dur <s> for a bed] [--gain <dB>] --note "why"`; times from the SRT
    cues), then `sfx.py . check` and fix its ✗ and ! (too many accents in a minute, two at once, overlapping
    beds). Cues the human added, changed or locked in the app are theirs (`set`/`remove` exit 3): keep them.
+   Besides the sounds made by the toolkit there are the channel's library (`lib:<id>`, listed by `sounds`) and,
+   when the channel allows it, real recordings from the internet: `sfx.py . search "<English words>" [--bed]`
+   (Wikimedia Commons and Freesound; it shows only licences the channel accepts), listen to nothing but read the
+   titles and descriptions, then `sfx.py . get <ref> --name <short> --what "<what it is>" [--bed]` and use it as
+   `dl:<id>`. Prefer a made or library sound when it does the job; fetch when the scene needs a specific real sound
+   (a temple bell, a steam train, a crowd in a square). Every sound that needs a credit goes into
+   `description.txt`'s credits: `sfx.py . credits` prints the lines.
    `mix.py` mixes them in (accents at the channel's level, beds ducked under the voice like the music).
    Check with `mix.py . --preview <start> 60` if unsure. Then
    `assemble.py .` (it also writes a 720p preview copy when `project.json` has
    `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write
    `output/description.txt` in the narration's language, as the channel's style guide says (chapters
-   from `output/chapters.txt`; always the sources/credits of the material used). **No title line**:
+   from `output/chapters.txt`; always the sources/credits of the material used, sound effects included:
+   `sfx.py . credits`). **No title line**:
    the human pastes it into YouTube's description box as it is, and the title has its own box.
    Write the YouTube title with **`title.py`**, together with the thumbnail headline:
    `title.py . rules` prints the channel's rules (`channel/title.json`: its guide, the length in

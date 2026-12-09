@@ -109,7 +109,8 @@ def main():
 
     plan_dur = float((read_json(p.work / "plan.json", {}) or {}).get("duration") or dur)
     fx_acc, fx_amb = sfx.build(p, plan_dur)
-    fx = {"acc": fingerprint(fx_acc) if fx_acc else None, "amb": fingerprint(fx_amb) if fx_amb else None}
+    # the tracks' own key (every cue, level and file): a fingerprint of the WAV's head would miss a cue added later on
+    fx = (read_json(out_dir / "sfx_tracks.json", {}) or {}).get("key") if (fx_acc or fx_amb) else None
     keyd = {"cfg": cfg, "voice": fingerprint(voice), "music": fingerprint(music) if music else None, "v": 2}
     if fx_acc or fx_amb:          # without sound effects the key is what it was: an older mix stays up to date
         keyd["sfx"] = fx

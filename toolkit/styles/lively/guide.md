@@ -34,6 +34,9 @@ Part of the style: they mark the rhythm.
   name tag or a map appears, a riser into the opening title.
 - Add your own on moments the narration lands: a ding on a surprising number, a click on a list
   item, a boom on a reveal. Keep within `sfx.max_per_minute`; never two in the same second.
+- When the made sounds do not fit a moment, fetch a specific one (`sfx.py search`, e.g. "cash register",
+  "crowd cheer", "cartoon slide whistle"): short, clean, funny. Keep them in the channel's library for the
+  next videos when they work well.
 - No ambience beds: they muddy a bright mix.
 
 ## Description

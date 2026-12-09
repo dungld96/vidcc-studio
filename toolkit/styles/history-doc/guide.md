@@ -39,7 +39,9 @@ Sparse and under the voice; the viewer should feel them more than hear them.
   under the opening title). `sfx.py auto` places them.
 - Ambience: a quiet bed for a few scenes where the place is the story (wind on a battlefield at
   dawn, the sea under a naval chapter, rain, a fire). A handful per video, each 10–40 s, never
-  under a whole chapter. Do not put battle sounds (guns, explosions, screams) on real photographs:
+  under a whole chapter. A real recording fetched from Commons/Freesound (`sfx.py search`) is better than
+  a made bed when the place has a sound of its own (a temple bell, a steam train, waves on rocks), as long as
+  it could belong to the period. Do not put battle sounds (guns, explosions, screams) on real photographs:
   the pictures are evidence and the sound must not stage the event.
 
 ## Description

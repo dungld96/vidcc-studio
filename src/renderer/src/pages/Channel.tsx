@@ -5,6 +5,7 @@ import { api, errMsg } from '../lib'
 import StockLibrary from '../components/StockLibrary'
 import ThumbProfileEditor from '../components/ThumbProfileEditor'
 import StyleEditor from '../components/StyleEditor'
+import SfxLibrary from '../components/SfxLibrary'
 import { ChannelDefaultsEditor, ChannelDrive } from '../components/ChannelDefaults'
 import ChannelAssistantPanel from '../components/ChannelReview'
 
@@ -171,6 +172,7 @@ export default function ChannelPage(props: { id: string; channels: ChannelSummar
       {ch.status === 'active' && <AskAssistant channel={ch} onStarted={() => setHasAssistant(true)} />}
       {ch.status === 'active' && <ChannelDefaultsEditor channel={ch} />}
       {ch.status === 'active' && <StyleEditor channel={ch} />}
+      {ch.status === 'active' && <SfxLibrary channel={ch} />}
       {ch.status === 'active' && <ThumbProfileEditor channel={ch} />}
       <StockLibrary channel={ch} />
       <ChannelDrive channel={ch} />

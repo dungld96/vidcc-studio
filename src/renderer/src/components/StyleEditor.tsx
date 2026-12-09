@@ -132,7 +132,25 @@ export default function StyleEditor(props: { channel: ChannelSummary }) {
             <input type="range" min={-40} max={-14} step={1} value={sfx.ambience_db ?? -28} onChange={(e) => setSfx({ ambience_db: Number(e.target.value) })} /></label>
         </div>
         <label className="check small"><input type="checkbox" checked={!!sfx.ambience} onChange={(e) => setSfx({ ambience: e.target.checked })} /> Dùng âm nền dưới cảnh (gió, mưa, sóng…), tự hạ khi có lời đọc</label>
-        <div className="field"><span>Âm agent được dùng</span>
+        <div className="field"><span>Tải sound effect trên mạng (agent tự tìm theo nội dung)</span>
+          <div className="row">
+            <label className="check small"><input type="checkbox" checked={!!sfx.online?.enabled}
+              onChange={(e) => setSfx({ online: { sources: ['commons', 'freesound'], licenses: ['cc0', 'pd', 'cc-by'], ...sfx.online, enabled: e.target.checked } })} /> Cho phép</label>
+            {sfx.online?.enabled && <>
+              {([['commons', 'Wikimedia Commons'], ['freesound', 'Freesound (cần API key trong Cài đặt)']] as const).map(([k, l]) => (
+                <label key={k} className="check small"><input type="checkbox" checked={sfx.online!.sources.includes(k)}
+                  onChange={(e) => setSfx({ online: { ...sfx.online!, sources: e.target.checked ? [...sfx.online!.sources, k] : sfx.online!.sources.filter((x) => x !== k) } })} /> {l}</label>
+              ))}
+              <span className="small muted">· Giấy phép:</span>
+              {([['cc0', 'CC0'], ['pd', 'Public domain'], ['cc-by', 'CC BY (ghi công)'], ['cc-by-sa', 'CC BY-SA']] as const).map(([k, l]) => (
+                <label key={k} className="check small"><input type="checkbox" checked={sfx.online!.licenses.includes(k)}
+                  onChange={(e) => setSfx({ online: { ...sfx.online!, licenses: e.target.checked ? [...sfx.online!.licenses, k] : sfx.online!.licenses.filter((x) => x !== k) } })} /> {l}</label>
+              ))}
+            </>}
+          </div>
+          <span className="small muted">Không bao giờ lấy âm phi thương mại (NC) hay không rõ giấy phép. Âm CC BY được ghi công trong mô tả video. Âm tải về nằm trong dự án; bấm “Lưu vào thư viện kênh” ở tab Âm thanh để các video sau dùng lại.</span>
+        </div>
+        <div className="field"><span>Âm tự tạo agent được dùng</span>
           <div className="row">{sounds.filter((x) => !x.bed || sfx.ambience).map((x) => (
             <label key={x.name} className="check small" title={x.what}><input type="checkbox" checked={allowed.includes(x.name)}
               onChange={(e) => setSfx({ sounds: e.target.checked ? [...allowed, x.name] : allowed.filter((y) => y !== x.name) })} /> {soundName(x.name)}</label>

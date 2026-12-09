@@ -159,6 +159,23 @@ export default function SettingsPage() {
         </>}
       </section>
 
+      <section className="card">
+        <div className="row">
+          <h2 className="grow">Freesound (sound effect)</h2>
+          <label className="switch" title="Bật để agent tìm sound effect trên Freesound (chỉ CC0 / CC BY, theo phong cách kênh)">
+            <input type="checkbox" checked={s.freesoundEnabled} onChange={(e) => set({ freesoundEnabled: e.target.checked })} />
+            <span className="slider" />
+          </label>
+        </div>
+        <p className="small muted">
+          Tuỳ chọn, miễn phí. Agent tìm và tải sound effect trên Freesound khi phong cách kênh cho phép (ngoài Wikimedia Commons, không cần key). Lấy API key ở freesound.org → đăng nhập → “Apply for an API key”. Key được mã hoá và chỉ app dùng: agent tìm qua app, không bao giờ thấy key. Chỉ lấy âm CC0 hoặc CC BY (ghi công tự vào mô tả video), không lấy âm phi thương mại.
+        </p>
+        {s.freesoundEnabled && (
+          <label className="field"><span>API key (Client secret / token)</span>
+            <input type="password" value={s.freesoundApiKey} onChange={(e) => set({ freesoundApiKey: e.target.value })} placeholder="token…" /></label>
+        )}
+      </section>
+
       <BotCard via="telegram" s={s} set={set} status={bots.telegram ?? null} onStatus={(b) => setBots((x) => ({ ...x, telegram: b }))} />
       <BotCard via="slack" s={s} set={set} status={bots.slack ?? null} onStatus={(b) => setBots((x) => ({ ...x, slack: b }))} />
 

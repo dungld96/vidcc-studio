@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, SfxEdit, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, SfxEdit, SfxLibEntry, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -111,6 +111,14 @@ const api = {
     proposal: (cid: string, field: DraftField, accept: boolean) => inv<void>('assistant:proposal', cid, field, accept),
     preview: (cid: string) => inv<void>('assistant:preview', cid),
     apply: (cid: string) => inv<void>('assistant:apply', cid)
+  },
+  /** a channel's sound-effect library (<channel>/sfx/, 1.9) */
+  sfxLib: {
+    list: (cid: string) => inv<SfxLibEntry[]>('sfxlib:list', cid),
+    add: (cid: string, o: { name: string; what: string; bed: boolean }) => inv<boolean>('sfxlib:add', cid, o),
+    remove: (cid: string, id: string) => inv<void>('sfxlib:remove', cid, id),
+    /** a sound fetched for a project (dl:<id>) into its channel's library */
+    promote: (projectId: string, dlId: string) => inv<SfxLibEntry>('sfxlib:promote', projectId, dlId)
   },
   /** a channel's production style (<channel>/style/, 1.9): look, music, sound effects + the guide the agent follows */
   style: {

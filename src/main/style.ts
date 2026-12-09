@@ -86,6 +86,10 @@ export function copyStyleToProject(channelDir: string, projectDir: string): void
   rmSync(dest, { recursive: true, force: true })
   mkdirSync(dest, { recursive: true })
   cpSync(join(channelDir, STYLE), dest, { recursive: true })
+  // ... and its sound-effect library (sfxlibrary.ts): lib:<id> in the project's sfx.py
+  const lib = join(projectDir, 'channel', 'sfx')
+  rmSync(lib, { recursive: true, force: true })
+  if (existsSync(join(channelDir, 'sfx', 'library.json'))) cpSync(join(channelDir, 'sfx'), lib, { recursive: true })
 }
 
 /** The genre's picture style for an image-generation AI (style.json "thumbnail_ai" of the template), merged into the

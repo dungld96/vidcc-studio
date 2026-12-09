@@ -10,6 +10,8 @@ import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
 import { copyStyleToProject } from './style'
 import * as sfx from './sfx'
+import { startFreesoundProxy } from './freesound'
+import * as sfxLib from './sfxlibrary'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -530,6 +532,21 @@ function registerIpc() {
   h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
   h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
+  h('sfxlib:list', (cid: string) => sfxLib.listChannelSfx(cid))
+  h('sfxlib:add', async (cid: string, o: { name: string; what: string; bed: boolean }) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Âm thanh', extensions: ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus'] }] })
+    if (!r.filePaths[0]) return false
+    sfxLib.addChannelSfx(cid, r.filePaths[0], o)
+    return true
+  })
+  h('sfxlib:remove', (cid: string, id: string) => sfxLib.removeChannelSfx(cid, id))
+  hp('sfxlib:promote', (id: string, dlId: string) => {
+    const cid = listProjects().find((x) => x.id === id)?.channelId
+    if (!cid) throw new Error('Dự án không thuộc kênh nào')
+    const e = sfxLib.promoteDownload(id, cid, dlId)
+    agent.notifyAgent(id, `Người dùng đã lưu âm dl:${dlId} vào thư viện kênh (lib:${e.id}, có trong các dự án sau / sau "Cập nhật theo kênh").`)
+    return e
+  })
   h('style:templates', () => channels.styleTemplates())
   h('style:get', (cid: string) => channels.readStyle(cid))
   h('style:save', (cid: string, st: ChannelStyle, guide: string) => channels.saveStyle(cid, st, guide))
@@ -732,6 +749,7 @@ if (process.platform === 'win32') app.setAppUserModelId('app.vidcc.studio')
 
 app.whenReady().then(() => {
   protocol.handle('vidcc', handleProtocol)
+  startFreesoundProxy()
   registerIpc()
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })

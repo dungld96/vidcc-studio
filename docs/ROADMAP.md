@@ -134,7 +134,11 @@ Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử 
       Kênh quyết: bật/tắt, âm nào cho mở đầu/thẻ chương/bản đồ/nhãn tên (tự đặt theo kế hoạch cảnh), tối đa bao nhiêu âm nhấn
       mỗi phút, có dùng nền không, âm được dùng, độ to; agent thêm theo `guide.md`, `sfx.py check` giữ giới hạn. `mix.py`: âm nhấn
       theo mức lời đọc, nền tự giảm khi có lời như nhạc; không có sound effect thì bản mix giống hệt trước. Kênh cũ: tắt sẵn
-- [ ] Thư viện sound effect riêng của kênh (file âm của người dùng), nguồn trên mạng (Freesound CC0, Wikimedia)
+- [x] Thư viện sound effect của kênh (`<kênh>/sfx/`: file của người dùng + âm đã tải lưu lại, chép vào dự án như phong cách; `lib:<id>`)
+- [x] Tải sound effect trên mạng (`sfx.py search` / `get`, `toolkit/sfxlib.py`): Wikimedia Commons (không key) và Freesound (key
+      trong Cài đặt, mã hoá; agent tìm qua proxy `127.0.0.1` của app nên không thấy key). Chỉ CC0 / PD / CC BY (/ CC BY-SA nếu kênh
+      cho), không bao giờ NC hay không rõ; `sfx.py credits` cho phần ghi công trong mô tả; âm tải về chuẩn hoá cùng mức với âm tự tạo,
+      nền lặp có crossfade; "Lưu vào thư viện kênh" ở tab Âm thanh
 - [x] Giao diện: "Phong cách sản xuất" trong trang kênh (đổi mẫu, hình, nhạc, sound effect, guide.md), chọn mẫu khi tạo kênh;
       tab Âm thanh: mood theo bảng âm của kênh, danh sách sound effect (tắt âm tự động, thêm, chỉnh to nhỏ, khoá, xoá, nghe thử)
 - [x] Trợ lý kênh soạn cả hồ sơ phong cách: mục `production` (guide.md), `look`, `music`, `sfx` trong bản nháp (gộp sâu, kiểm tra

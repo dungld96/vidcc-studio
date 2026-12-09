@@ -139,7 +139,11 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   `channel_style` in `vidcc/common.py` over the templates. `history-doc` holds what was in the code (same pixels, hashes,
   music); channels from before get it with sound effects off. Sound effects (`toolkit/sfx.py`, `work/sfx.json`): procedural
   sounds only, automatic accents computed from the plan (muted ones listed), the human's cues (`by: human` / `locked`) never
-  changed by the agent; `mix.py` builds the tracks and keeps its old key when there are none.
+  changed by the agent; `mix.py` builds the tracks and keeps its old key when there are none. Besides the procedural
+  sounds: the channel's library (`<channel>/sfx/`, `src/main/sfxlibrary.ts`, copied to `channel/sfx/`: `lib:<id>`) and sounds
+  fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from Wikimedia Commons and Freesound, only licences the
+  channel accepts (never NC/unclear), credits via `sfx.py credits`. Freesound goes through the app's 127.0.0.1 proxy
+  (`src/main/freesound.ts`, `VIDCC_FREESOUND_PROXY`) that adds `freesoundApiKey` (encrypted, blanked in the bundle).
   The channel assistant drafts it as fields `production` (guide.md), `look`, `music`, `sfx` (`draft/style/`, merged deep).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:

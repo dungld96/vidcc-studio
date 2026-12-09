@@ -257,3 +257,4 @@ button.link:hover { text-decoration: underline; }
 .sfx-cues tr.muted td { opacity: .5; }
 .sfx-cues input[type=range] { width: 110px; }
 .sfx-panel .report { margin: 6px 0; padding-left: 16px; }
+.sfx-fetched { margin-top: 10px; } .sfx-fetched ul { margin: 4px 0; padding-left: 16px; } .sfx-fetched li { margin: 3px 0; }

@@ -10,6 +10,9 @@
   python sfx.py <project> check                       density, overlaps, sounds the channel does not use (exit 1)
   python sfx.py <project> render [--if-stale]          work/audio/sfx_accents.wav + sfx_ambience.wav (mix.py runs it)
   python sfx.py <project> state                       all of the above as one JSON line (the app's Audio tab)
+  python sfx.py <project> search "<words>" [--source commons|freesound|all] [--bed] [--max-dur <s>] [--n 10]
+  python sfx.py <project> get <ref> --name <short name> --what "what it is" [--bed]   (a search result → dl:<id>)
+  python sfx.py <project> credits                     the description's lines for the sounds that need credit
   python sfx.py --catalog                             every sound as JSON (the app's channel page)
 
 The channel decides (channel/style/style.json "sfx"): enabled, which sound plays on each kind of moment
@@ -23,7 +26,9 @@ The automatic accents are not stored: they follow the plan (the opening title, e
 the human can mute one. A cue the human added, changed or locked is theirs: the agent's `set`/`remove` refuse it.
 Times are seconds of the narration (the plan's clock): a re-plan does not move them. Holds the "sfx" lock to write.
 
-Every sound is made here (no samples: nothing to license, nothing for Content ID to match), the same every time.
+Sounds: the ones made here (no samples: nothing to license, nothing for Content ID to match, the same every time),
+the channel's library (lib:<id>) and sounds fetched for this project from Wikimedia Commons or Freesound (dl:<id>),
+as the channel allows ("sfx.online"; see sfxlib.py for the licences and how the Freesound key stays in the app).
 An accent is levelled so 0 dB sits at the narration's loudness; a bed loops for its cue's length and fades in/out;
 mix.py ducks the beds under the voice like the music, never the accents.
 """
@@ -34,10 +39,12 @@ import hashlib
 import json
 import os
 import sys
+import time
 import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sfxlib  # noqa: E402
 from vidcc.common import (Project, audio_config, channel_style, die, emit, hold_lock, project_from_argv,  # noqa: E402
                           read_json, replace_file, write_json)
 
@@ -270,19 +277,37 @@ SOUNDS = {
 }
 
 
-def make(name: str, n: int | None, seed: int):
+def registry(p: Project) -> dict[str, dict]:
+    """Every sound this project can play: made here, the channel's library (lib:), fetched (dl:)."""
+    reg = {n: {"bed": bed, "what": what, "kind": "made"} for n, (bed, what, _) in SOUNDS.items()}
+    for name, e in sfxlib.entries(p.root).items():
+        reg[name] = {"bed": bool(e.get("bed")), "what": e.get("what") or e.get("title") or name, "kind": e["kind"],
+                     "path": e["path"], "license": e.get("license"), "credit": sfxlib.credit(e), "title": e.get("title"),
+                     "source": e.get("source"), "page": e.get("page")}
+    return reg
+
+
+def make(name: str, n: int | None, seed: int, reg: dict | None = None):
     """(left, right) of a sound at REF_DBFS; a bed of n samples, faded in/out."""
     np = _np()
-    bed, _, fn = SOUNDS[name]
+    info = (reg or {}).get(name) or {"kind": "made"}
+    if info["kind"] != "made":
+        bed = bool(info["bed"])
+        l, r = sfxlib.from_file(info["path"], bed, n)
+        fn = None
+    else:
+        bed, _, fn = SOUNDS[name]
     if bed:
-        loop = max(int(4 * SR), n or 0)
-        l, r = fn(loop, seed)
+        if fn:
+            loop = max(int(4 * SR), n or 0)
+            l, r = fn(loop, seed)
         l, r = l[:n], r[:n]
         fade = np.clip(np.minimum(np.arange(n), n - np.arange(n)) / (FADE * SR), 0, 1)
         l, r = l * fade, r * fade
         rms = float(np.sqrt(np.mean(np.concatenate([l, r]) ** 2)) + 1e-9)
     else:
-        l, r = fn(seed)
+        if fn:
+            l, r = fn(seed)
         e = np.concatenate([l, r]) ** 2
         w = int(0.1 * SR)
         win = np.convolve(e, np.ones(w) / w, mode="valid") if len(e) > w else e
@@ -305,11 +330,12 @@ def load(p: Project) -> dict:
     return {"cues": list(d.get("cues") or []), "muted": list(d.get("muted") or [])}
 
 
-def auto_cues(p: Project, st: dict) -> list[dict]:
+def auto_cues(p: Project, st: dict, reg: dict | None = None) -> list[dict]:
     """The accents the channel puts on the plan's moments: the opening title, chapter cards, maps (pictures drawn by
     maps.py) and name tags (they appear 0.4 s into their shot). A riser ends on its moment."""
     plan = read_json(p.work / "plan.json", None) or {}
     acc = st.get("accents") or {}
+    reg = reg or registry(p)
     out = []
     for sh in plan.get("shots", []):
         f = str(sh.get("file") or "")
@@ -323,28 +349,51 @@ def auto_cues(p: Project, st: dict) -> list[dict]:
         if sh.get("label") and sh["kind"] in ("image", "clip") and acc.get("label"):
             hits.append((acc["label"], sh["s"] + 0.4))
         for k, (snd, t) in enumerate(hits):
-            if snd in SOUNDS and not SOUNDS[snd][0]:
+            if snd in reg and not reg[snd]["bed"]:
                 out.append({"id": f"auto:{sh['id']}" + (f":{k}" if k else ""), "sound": snd, "t": round(max(0.0, t), 3),
                             "dur": None, "gain_db": 0.0, "by": "auto"})
     return out
 
 
-def all_cues(p: Project, st: dict | None = None) -> list[dict]:
+def all_cues(p: Project, st: dict | None = None, reg: dict | None = None) -> list[dict]:
     st = st or settings(p)
     d = load(p)
     muted = set(d["muted"])
-    cues = [dict(c, muted=c["id"] in muted) for c in auto_cues(p, st)] + d["cues"]
+    cues = [dict(c, muted=c["id"] in muted) for c in auto_cues(p, st, reg)] + d["cues"]
     return sorted(cues, key=lambda c: c["t"])
 
 
-def span(c: dict) -> tuple[float, float]:
+def span(c: dict, reg: dict) -> tuple[float, float]:
     """When a cue sounds: a riser ends at its time, everything else starts there."""
-    bed, _, _ = SOUNDS.get(c["sound"], (False, "", None))
-    if bed:
+    info = reg.get(c["sound"]) or {"bed": False, "kind": "made"}
+    if info["bed"]:
         return c["t"], c["t"] + float(c.get("dur") or 0)
     if c["sound"] == "riser":
         return c["t"] - 2.0, c["t"]
+    if info["kind"] != "made":
+        return c["t"], c["t"] + min(sfxlib.ACCENT_MAX, sfxlib.length(info["path"]))
     return c["t"], c["t"] + 1.0
+
+
+def online(st: dict) -> dict:
+    o = dict(st.get("online") or {})
+    return {"enabled": bool(o.get("enabled")), "sources": list(o.get("sources") or ["commons", "freesound"]),
+            "licenses": list(o.get("licenses") or ["cc0", "pd", "cc-by"])}
+
+
+def usable(name: str, info: dict, st: dict) -> str | None:
+    """Why the agent may not use this sound (None: it may)."""
+    if info["kind"] == "made" and name not in (st.get("sounds") or []):
+        return f"{name} is not one of the channel's sounds ({', '.join(st.get('sounds') or [])})"
+    if info["kind"] == "download":
+        on = online(st)
+        if not on["enabled"]:
+            return f"{name}: the channel uses no sounds from the internet (sfx.online)"
+        if info.get("license") not in on["licenses"]:
+            return f"{name}: licence {info.get('license')} is not one the channel accepts ({', '.join(on['licenses'])})"
+    if info["bed"] and not st.get("ambience"):
+        return "the channel uses no ambience beds"
+    return None
 
 
 def problems(p: Project, st: dict) -> list[tuple[bool, str]]:
@@ -352,23 +401,22 @@ def problems(p: Project, st: dict) -> list[tuple[bool, str]]:
     out = []
     plan = read_json(p.work / "plan.json", None) or {}
     dur = float(plan.get("duration") or 0)
-    allowed = set(st.get("sounds") or [])
-    live = [c for c in all_cues(p, st) if not c.get("muted")]
+    reg = registry(p)
+    live = [c for c in all_cues(p, st, reg) if not c.get("muted")]
     for c in live:
-        if c["sound"] not in SOUNDS:
-            out.append((True, f"{c['id']}: unknown sound {c['sound']}"))
+        info = reg.get(c["sound"])
+        if not info:
+            out.append((True, f"{c['id']}: unknown sound {c['sound']} (its file was removed?)"))
             continue
-        if c["by"] == "agent" and c["sound"] not in allowed:
-            out.append((True, f"{c['id']}: {c['sound']} is not one of the channel's sounds ({', '.join(sorted(allowed))})"))
-        if SOUNDS[c["sound"]][0]:
-            if c["by"] == "agent" and not st.get("ambience"):
-                out.append((True, f"{c['id']}: the channel uses no ambience beds"))
-            if not c.get("dur") or float(c["dur"]) < 3:
-                out.append((True, f"{c['id']}: a bed needs --dur of 3 s or more"))
-        a, b = span(c)
+        why = usable(c["sound"], info, st) if c["by"] == "agent" else None
+        if why:
+            out.append((True, f"{c['id']}: {why}"))
+        if info["bed"] and (not c.get("dur") or float(c["dur"]) < 3):
+            out.append((True, f"{c['id']}: a bed needs --dur of 3 s or more"))
+        a, b = span(c, reg)
         if dur and (a < 0 or b > dur + 0.5):
             out.append((True, f"{c['id']}: outside the video (0–{dur:.1f} s)"))
-    accents = [c for c in live if c["sound"] in SOUNDS and not SOUNDS[c["sound"]][0]]
+    accents = [c for c in live if c["sound"] in reg and not reg[c["sound"]]["bed"]]
     for x, y in zip(accents, accents[1:]):
         if y["t"] - x["t"] < 1.0:
             out.append((False, f"{x['id']} and {y['id']} sound within {y['t'] - x['t']:.2f} s of each other"))
@@ -382,7 +430,7 @@ def problems(p: Project, st: dict) -> list[tuple[bool, str]]:
                 worst, at = n, t
         if worst > mx:
             out.append((False, f"{worst} accents in the minute from {at:.0f} s (the channel's limit: {mx} a minute)"))
-    beds = sorted((span(c) for c in live if c["sound"] in SOUNDS and SOUNDS[c["sound"]][0]))
+    beds = sorted((span(c, reg) for c in live if c["sound"] in reg and reg[c["sound"]]["bed"]))
     for (a0, b0), (a1, b1) in zip(beds, beds[1:]):
         if a1 < b0 - FADE:
             out.append((False, f"two beds overlap at {a1:.1f}–{min(b0, b1):.1f} s"))
@@ -390,10 +438,19 @@ def problems(p: Project, st: dict) -> list[tuple[bool, str]]:
 
 
 # ----------------------------------------------------------------------------- the tracks
-def render_key(p: Project, st: dict, dur: float) -> str:
-    cues = [c for c in all_cues(p, st) if not c.get("muted")]
+def render_key(p: Project, st: dict, dur: float, reg: dict) -> str:
+    cues = [c for c in all_cues(p, st, reg) if not c.get("muted")]
     keep = {k: st.get(k) for k in ("accent_db", "ambience_db")}
-    return hashlib.sha1(json.dumps({"v": SFX_V, "cues": cues, "st": keep, "dur": round(dur, 3)}, sort_keys=True).encode()).hexdigest()
+    files = {}
+    for c in cues:   # a sound from a file: its size and time, so a replaced file is mixed again
+        info = reg.get(c["sound"]) or {}
+        if info.get("path"):
+            s = os.stat(info["path"])
+            files[c["sound"]] = [s.st_size, int(s.st_mtime)]
+    blob = {"v": SFX_V, "cues": cues, "st": keep, "dur": round(dur, 3)}
+    if files:
+        blob["files"] = files
+    return hashlib.sha1(json.dumps(blob, sort_keys=True).encode()).hexdigest()
 
 
 def _write(path: Path, l, r) -> None:
@@ -415,10 +472,11 @@ def build(p: Project, dur: float, if_stale: bool = True) -> tuple[Path | None, P
     acc_f, amb_f, meta_f = out_dir / "sfx_accents.wav", out_dir / "sfx_ambience.wav", out_dir / "sfx_tracks.json"
     if not st["active"]:
         return None, None
-    cues = [c for c in all_cues(p, st) if not c.get("muted") and c["sound"] in SOUNDS]
+    reg = registry(p)
+    cues = [c for c in all_cues(p, st, reg) if not c.get("muted") and c["sound"] in reg]
     if not cues:
         return None, None
-    key = render_key(p, st, dur)
+    key = render_key(p, st, dur, reg)
     meta = read_json(meta_f, {}) or {}
     have = {"acc": acc_f if meta.get("acc") else None, "amb": amb_f if meta.get("amb") else None}
     if if_stale and meta.get("key") == key and all(f is None or f.exists() for f in have.values()):
@@ -427,13 +485,13 @@ def build(p: Project, dur: float, if_stale: bool = True) -> tuple[Path | None, P
     tracks = {"acc": [np.zeros(n), np.zeros(n)], "amb": [np.zeros(n), np.zeros(n)]}
     used = {"acc": False, "amb": False}
     for c in cues:
-        bed = SOUNDS[c["sound"]][0]
+        bed = reg[c["sound"]]["bed"]
         which = "amb" if bed else "acc"
         base = float(st.get("ambience_db" if bed else "accent_db", -20))
         g = 10 ** ((base + float(c.get("gain_db") or 0)) / 20)
-        a, b = span(c)
+        a, b = span(c, reg)
         seed = int(hashlib.sha1(c["id"].encode()).hexdigest()[:6], 16)
-        l, r = make(c["sound"], int((b - a) * SR) if bed else None, seed)
+        l, r = make(c["sound"], int((b - a) * SR) if bed else None, seed, reg)
         st0 = int(a * SR)
         if st0 < 0:
             l, r, st0 = l[-st0:], r[-st0:], 0
@@ -477,6 +535,11 @@ def theirs(c: dict, by: str) -> None:
         sys.exit(3)
 
 
+def urllib_path(url: str) -> str:
+    from urllib.parse import unquote, urlsplit
+    return unquote(urlsplit(url).path)
+
+
 def catalog() -> list[dict]:
     return [{"name": n, "bed": bed, "what": what} for n, (bed, what, _) in SOUNDS.items()]
 
@@ -492,6 +555,18 @@ def main():
     sub.add_parser("list")
     sub.add_parser("check")
     sub.add_parser("state")
+    sub.add_parser("credits")
+    se_ = sub.add_parser("search")
+    se_.add_argument("query")
+    se_.add_argument("--source", choices=("commons", "freesound", "all"), default="all")
+    se_.add_argument("--bed", action="store_true", help="looking for a bed (longer recordings)")
+    se_.add_argument("--max-dur", type=float)
+    se_.add_argument("--n", type=int, default=10)
+    g = sub.add_parser("get")
+    g.add_argument("ref")
+    g.add_argument("--name", required=True)
+    g.add_argument("--what", required=True)
+    g.add_argument("--bed", action="store_true")
     r = sub.add_parser("render")
     r.add_argument("--if-stale", action="store_true")
     ad = sub.add_parser("add")
@@ -526,9 +601,21 @@ def main():
         acc = st.get("accents") or {}
         print("Automatic accents: " + (", ".join(f"{k} → {v}" for k, v in acc.items() if v) or "none")
               + f"; at most {st.get('max_per_minute')} accents a minute; ambience beds " + ("allowed" if st.get("ambience") else "not used") + ".")
+        print("Made here:")
         for name, (bed, what, _) in SOUNDS.items():
             if name in allowed and (not bed or st.get("ambience")):
                 print(f"  {name:10s} {'bed   ' if bed else 'accent'}  {what}")
+        reg = registry(p)
+        for kind, title in (("library", "The channel's library:"), ("download", "Fetched for this video:")):
+            rows = [(n, i) for n, i in reg.items() if i["kind"] == kind]
+            if rows:
+                print(title)
+                for n, i in rows:
+                    flag = "" if usable(n, i, st) is None else "  (not usable: " + usable(n, i, st) + ")"
+                    print(f"  {n:10s} {'bed   ' if i['bed'] else 'accent'}  {i['what']}  [{i.get('license') or '?'}]{flag}")
+        on = online(st)
+        print("From the internet: " + (f"allowed ({', '.join(on['sources'])}; licences {', '.join(on['licenses'])}): "
+                                       "sfx.py . search \"<words>\" then sfx.py . get <ref> --name … --what …" if on["enabled"] else "not used by this channel") + ".")
         return
     if a.cmd == "list":
         for c in all_cues(p, st):
@@ -546,8 +633,89 @@ def main():
         sys.exit(1 if any(h for h, _ in probs) else 0)
     if a.cmd == "state":
         own = {k: v for k, v in st.items() if k != "active" and not k.startswith("_")}
-        print(json.dumps({"active": st["active"], "style": own, "sounds": catalog(), "cues": all_cues(p, st),
+        reg = registry(p)
+        files = [{"name": n, "bed": i["bed"], "what": i["what"], "kind": i["kind"], "license": i.get("license"),
+                  "credit": i.get("credit") or "", "title": i.get("title") or "", "page": i.get("page") or "",
+                  "source": i.get("source") or ""} for n, i in reg.items() if i["kind"] != "made"]
+        print(json.dumps({"active": st["active"], "style": own, "sounds": catalog() + files, "cues": all_cues(p, st, reg),
                           "problems": [{"hard": h, "text": t} for h, t in problems(p, st)]}, ensure_ascii=False))
+        return
+    if a.cmd == "credits":
+        reg = registry(p)
+        used = {c["sound"] for c in all_cues(p, st, reg) if not c.get("muted")} if st["active"] else set()
+        lines = sorted({reg[n]["credit"] for n in used if n in reg and reg[n].get("credit")})
+        print("\n".join(lines) if lines else "(no sound needs a credit)")
+        return
+    if a.cmd == "search":
+        on = online(st)
+        if not on["enabled"]:
+            die("the channel uses no sounds from the internet (channel/style/style.json sfx.online)")
+        sources = on["sources"] if a.source == "all" else [a.source]
+        if a.source != "all" and a.source not in on["sources"]:
+            die(f"the channel does not use {a.source} (sfx.online.sources: {', '.join(on['sources'])})")
+        max_dur = a.max_dur or (None if a.bed else 8)
+        shown = 0
+        for src in sources:
+            try:
+                res = sfxlib.search_commons(a.query, a.n) if src == "commons" else sfxlib.search_freesound(a.query, a.n, max_dur)
+            except RuntimeError as e:
+                print(f"{src}: {e}")
+                continue
+            for x in res:
+                if x["license"] not in on["licenses"]:
+                    continue           # unclear, non-commercial or not one the channel accepts: never offered
+                if max_dur and x.get("duration") and float(x["duration"]) > max_dur and not a.bed:
+                    continue
+                shown += 1
+                d = f"{float(x['duration']):.1f}s" if x.get("duration") else "?s"
+                print(f"{x['ref']}\n    {x['title'][:70]} · {d} · {sfxlib.LICENSE_LABEL.get(x['license'], x['license'])}"
+                      f" · {x['author'][:40]}{(' · ' + x['what'][:90]) if x.get('what') else ''}")
+        if not shown:
+            print("nothing usable found: other words (English works best), --bed for longer recordings, or a made sound")
+        return
+    if a.cmd == "get":
+        on = online(st)
+        if not on["enabled"]:
+            die("the channel uses no sounds from the internet (channel/style/style.json sfx.online)")
+        try:
+            x = sfxlib.lookup(a.ref)
+        except RuntimeError as e:
+            die(str(e))
+        if x["source"] not in on["sources"]:
+            die(f"the channel does not use {x['source']}")
+        if x["license"] not in on["licenses"]:
+            die(f"licence {x.get('license_name') or '?'} is not one the channel accepts ({', '.join(on['licenses'])}): not fetched")
+        if not x.get("url"):
+            die("no downloadable file for this sound")
+        hold_lock(p, "sfx", wait=30)
+        d = sfxlib.download_dir(p.root)
+        d.mkdir(parents=True, exist_ok=True)
+        lib = read_json(d / "library.json", None) or {"sounds": []}
+        if any(e.get("ref") == a.ref for e in lib["sounds"]):
+            e = next(e for e in lib["sounds"] if e.get("ref") == a.ref)
+            print(f"already fetched: dl:{e['id']}")
+            return
+        n = 1
+        while any(e["id"] == str(n) for e in lib["sounds"]):
+            n += 1
+        ext = (os.path.splitext(urllib_path(x["url"]))[1] or ".mp3").lower()[:6]
+        f = d / f"dl_{n}{ext}"
+        part = f.with_name(f.name + ".part")
+        try:
+            part.write_bytes(sfxlib.http(x["url"]))
+            sfxlib.decode(str(part), 1.0)           # it is audio ffmpeg can read
+        except Exception as e:  # noqa: BLE001
+            part.unlink(missing_ok=True)
+            die(f"could not fetch {a.ref}: {e}")
+        replace_file(part, f)
+        e = {"id": str(n), "name": a.name, "what": a.what, "bed": bool(a.bed), "file": f.name, "source": x["source"],
+             "ref": a.ref, "title": x["title"], "author": x["author"], "license": x["license"],
+             "license_name": x.get("license_name", ""), "url": x["url"], "page": x.get("page"), "at": time.time()}
+        lib["sounds"].append(e)
+        write_json(d / "library.json", lib)
+        emit("sfx_fetched", id=f"dl:{n}", source=x["source"], license=x["license"])
+        print(f"fetched dl:{n} ({sfxlib.LICENSE_LABEL.get(x['license'])}, {sfxlib.length(str(f)):.1f}s): use it as --sound dl:{n}"
+              + (" — needs a credit in the description (sfx.py . credits)" if sfxlib.credit(e) else ""))
         return
     if a.cmd == "render":
         plan = read_json(p.work / "plan.json", None) or die("run plan.py first")
@@ -559,13 +727,13 @@ def main():
     hold_lock(p, "sfx", wait=30)
     d = load(p)
     if a.cmd == "add":
-        if a.sound not in SOUNDS:
+        reg = registry(p)
+        if a.sound not in reg:
             die(f"unknown sound {a.sound}; sfx.py . sounds")
-        bed = SOUNDS[a.sound][0]
-        if by == "agent" and a.sound not in (st.get("sounds") or []):
-            die(f"{a.sound} is not one of the channel's sounds: sfx.py . sounds")
-        if by == "agent" and bed and not st.get("ambience"):
-            die("the channel uses no ambience beds (channel/style/style.json sfx.ambience)")
+        bed = reg[a.sound]["bed"]
+        why = usable(a.sound, reg[a.sound], st) if by == "agent" else None
+        if why:
+            die(why + " (sfx.py . sounds)")
         if bed and not a.dur:
             die(f"{a.sound} is a bed: give --dur (seconds)")
         n = 1
@@ -583,7 +751,7 @@ def main():
             if v is not None:
                 c[k] = round(v, 3) if isinstance(v, float) else v
         if a.sound:
-            if a.sound not in SOUNDS:
+            if a.sound not in registry(p):
                 die(f"unknown sound {a.sound}")
             c["sound"] = a.sound
         if a.lock or a.unlock:
