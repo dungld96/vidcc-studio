@@ -140,6 +140,40 @@ export interface ChannelSummary extends ChannelConfig {
   /** the channel signed in to Google with its own account (else the shared one is used) */
   googleOwn: boolean
 }
+/** <channel>/style/style.json (toolkit/styles/<template>, 1.9): the channel's production style. The keys the app edits
+ * are typed, the rest pass through; how to use them is in guide.md next to it. */
+export interface ChannelStyle {
+  template?: string
+  name?: string
+  look?: {
+    grade?: { saturation?: number; contrast?: number; tint?: [number, number, number] }
+    vignette?: number
+    zoom?: [number, number]
+    card_dim?: number
+    fonts?: { card?: 'serif' | 'sans'; label?: 'serif' | 'sans'; subtitle?: 'serif' | 'sans' }
+    colors?: Record<string, string>
+    label_opacity?: number
+    [k: string]: unknown
+  }
+  music?: { palette?: string; moods?: MusicMood[]; [k: string]: unknown }
+  sfx?: SfxStyle
+  [k: string]: unknown
+}
+/** The channel's sound effects (style.json "sfx"). */
+export interface SfxStyle {
+  enabled: boolean
+  /** what plays on each kind of moment (a sound name, null = nothing) */
+  accents: { opening?: string | null; chapter?: string | null; map?: string | null; label?: string | null }
+  max_per_minute: number
+  ambience: boolean
+  /** the sounds the agent may use */
+  sounds: string[]
+  accent_db: number
+  ambience_db: number
+  [k: string]: unknown
+}
+export interface StyleTemplate { id: string; name: string }
+
 /** <channel>/thumbnail/style.json (skills/yt-thumbnail/profiles/*): the keys the app edits are typed, the rest pass through. */
 export interface ThumbStyle {
   channel?: string                       // the brand mark drawn on every thumbnail ('' = none)

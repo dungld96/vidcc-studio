@@ -119,6 +119,20 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [x] Giữ ảnh gốc; render dùng bản làm nét qua trường `enhanced`; app: nhãn mờ/✨, nút làm nét, so sánh trước/sau, dùng lại ảnh gốc
 - [x] "Dùng ảnh gốc" được nhớ (`enhance_reverted`): lần làm nét sau không làm nét lại ảnh đó
 
+### 1.9 Bản sắc riêng của từng kênh `[~]`
+App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của kênh (bắt đầu từ mẫu theo thể loại, chép vào từng dự án).
+Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử Nhật):
+- [ ] Hồ sơ phong cách kênh `<kênh>/style/` (`style.json` + `guide.md`), mẫu theo thể loại (tài liệu lịch sử, vui tươi);
+      kênh cũ nhận mẫu tài liệu lịch sử (ra video như trước); chép vào dự án, "Cập nhật theo kênh"
+- [ ] Playbook trung tính: nguồn tư liệu, tiêu chí loại ảnh, chọn mood nhạc, mô tả/credit theo `guide.md` của kênh
+- [ ] Diện mạo video: chỉnh màu (ngả sepia), vignette, hạt nhiễu, Ken Burns, màu/font thẻ chương, nhãn tên, phụ đề
+- [ ] Nhạc nền: bảng âm (piano + dây cho tài liệu; bảng tươi sáng cho kênh vui), mood theo kênh
+- [ ] Sound effect: nhấn chuyển cảnh + âm không khí, mật độ/loại/độ to theo kênh, agent chọn theo nội dung
+- [ ] Trợ lý kênh soạn cả hồ sơ phong cách; giao diện tab "Phong cách" trong trang kênh
+- [ ] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…`, câu mặc định "a Japanese history documentary channel" của prompt ảnh AI
+- **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng
+  văn mà không sửa code; kênh cũ ra video giống hệt trước.
+
 ### 1.6 Đồ hoạ tạo thêm `[ ]`
 - [ ] Dòng thời gian, thẻ số liệu, bản đồ động (đường di chuyển, vùng lan rộng)
 - **Xong khi:** agent dùng được ít nhất 3 loại đồ hoạ mới thay cho ảnh trùng lặp.

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -91,7 +91,7 @@ const api = {
     list: () => inv<ChannelSummary[]>('channels:list'),
     /** profileFrom: start the thumbnail profile from that channel's instead of the language's template; assistant /
      * manual: a draft channel filled by the channel assistant or by hand, activated after review (3.5 step 5) */
-    create: (i: { name: string; language: string; profileFrom?: string | null;
+    create: (i: { name: string; language: string; profileFrom?: string | null; template?: string;
       assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) =>
       inv<ChannelConfig>('channels:create', i),
     update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
@@ -111,6 +111,13 @@ const api = {
     proposal: (cid: string, field: DraftField, accept: boolean) => inv<void>('assistant:proposal', cid, field, accept),
     preview: (cid: string) => inv<void>('assistant:preview', cid),
     apply: (cid: string) => inv<void>('assistant:apply', cid)
+  },
+  /** a channel's production style (<channel>/style/, 1.9): look, music, sound effects + the guide the agent follows */
+  style: {
+    templates: () => inv<StyleTemplate[]>('style:templates'),
+    get: (cid: string) => inv<{ style: ChannelStyle; guide: string }>('style:get', cid),
+    save: (cid: string, st: ChannelStyle, guide: string) => inv<void>('style:save', cid, st, guide),
+    reset: (cid: string, template: string) => inv<void>('style:reset', cid, template)
   },
   /** a channel's thumbnail profile (<channel>/thumbnail/) */
   thumbProfile: {

@@ -4,10 +4,11 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelStyle, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
+import { copyStyleToProject } from './style'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -126,6 +127,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
   const source = resolveSource(input.source)
   const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
   copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
+  copyStyleToProject(channels.channelDir(input.channelId), dir)     // ... and of the production style (1.9)
   channels.applyDefaultsToProject(dir, input.channelId)              // render/audio settings, the agent notes
   // delivered to the input's Drive folder, else (if asked) to the channel's
   const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId }
@@ -506,9 +508,10 @@ function registerIpc() {
   // channels (3.5)
   h('channels:list', () => channels.listChannels())
   // a new channel is a draft, filled by the assistant ("Tạo với trợ lý") or by hand ("Tự điền"), and activated after review
-  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null;
+  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null; template?: string;
     assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) => {
-    const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, draft: !!(input.assistant || input.manual) })
+    const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, template: input.template,
+      draft: !!(input.assistant || input.manual) })
     if (input.assistant) assistant.startAssistant(c.id, input.assistant)
     else if (input.manual) assistant.startManual(c.id)
     return c
@@ -526,6 +529,10 @@ function registerIpc() {
   h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
   h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
+  h('style:templates', () => channels.styleTemplates())
+  h('style:get', (cid: string) => channels.readStyle(cid))
+  h('style:save', (cid: string, st: ChannelStyle, guide: string) => channels.saveStyle(cid, st, guide))
+  h('style:reset', (cid: string, template: string) => channels.resetStyle(cid, template))
   h('thumbProfile:get', (cid: string) => channels.readThumbProfile(cid))
   h('thumbProfile:save', (cid: string, style: ThumbStyle, guide: string) => channels.saveThumbProfile(cid, style, guide))
   h('thumbProfile:reset', (cid: string) => channels.resetThumbProfile(cid))

@@ -49,6 +49,11 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   Anything that changes a thumbnail's pixels must show in `skills/yt-thumbnail/tests/golden.py` (run it with the
   venv; `--update` only for an intended change). A picture from another image AI enters only through
   `make.py --background` (text and brand are always ours).
+- Channels have their own identity: the app holds the mechanism and the technical limits (loudness, YouTube rules,
+  licensing, the human's edits winning); taste lives in the channel's profiles, started from a template per genre and
+  copied into each project (`channel/`), never in code or the playbook. A feature that has a look, a sound, a tone or a
+  "how much" asks "what does the channel decide?" first: its numbers in a profile's JSON, the rest as the profile's
+  `guide.md`, which the agent follows. Templates' defaults keep existing channels' output unchanged.
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
 - Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing. Python pins live in

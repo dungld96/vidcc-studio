@@ -1,0 +1,35 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file. This template is what every channel had before channels had styles: changing a value here changes existing channels' videos.",
+ "template": "history-doc",
+ "name": "Tài liệu lịch sử",
+ "look": {
+  "_comment": "render.py: the picture's grade, the frame, the cards, name tags and subtitles",
+  "grade": {"saturation": 0.7, "contrast": 1.06, "tint": [1.04, 1.0, 0.92]},
+  "vignette": 0.55,
+  "zoom": [0.10, 0.17],
+  "card_dim": 0.28,
+  "fonts": {"card": "serif", "label": "serif", "subtitle": "sans"},
+  "colors": {
+   "title": "#F5E8C8", "subtitle": "#D7B46E",
+   "chapter_number": "#CDA055", "chapter_title": "#F8F0DE", "chapter_rule": "#CDA055",
+   "label_bg": "#0A0806", "label_bar": "#C4A05A", "label_text": "#F5EBD2",
+   "sub_text": "#FFFFFF", "sub_stroke": "#000000"
+  },
+  "label_opacity": 0.67
+ },
+ "music": {
+  "_comment": "music.py: palette = the instruments and pulse of the generated score; moods = the ones the agent may pick",
+  "palette": "chamber",
+  "moods": ["somber", "tense", "hopeful", "calm"]
+ },
+ "sfx": {
+  "_comment": "sfx.py: sound effects. accents = what plays on each kind of moment (null = nothing); max_per_minute counts accents; ambience = beds under scenes, picked by the agent from the allowed sounds",
+  "enabled": true,
+  "accents": {"opening": "boom", "chapter": "whoosh", "map": null, "label": null},
+  "max_per_minute": 2,
+  "ambience": true,
+  "sounds": ["whoosh", "boom", "riser", "tick", "heartbeat", "wind", "rain", "sea", "fire", "rumble", "drone"],
+  "accent_db": -16,
+  "ambience_db": -28
+ }
+}
