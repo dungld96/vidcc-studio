@@ -1,25 +1,35 @@
 ---
 name: yt-thumbnail
-description: Make YouTube thumbnails for the 時代の断面 channel in its brand style — one clear subject made to stand out, a short concrete headline as the biggest text, the topic as a small label, mood grading — and verify them against YouTube's requirements and the channel's click principles. Use whenever a video needs a thumbnail or A/B variants.
+description: Make YouTube thumbnails in the channel's own style (its thumbnail profile) — one clear subject made to stand out, a short concrete headline as the biggest text, the topic as a small label, mood grading — and verify them against YouTube's requirements and the channel's click principles. Use whenever a video needs a thumbnail or A/B variants.
 ---
 
-# YouTube thumbnail — 時代の断面
+# YouTube thumbnail
 
 A thumbnail is built by `scripts/make.py` from a small JSON spec and must pass
-`scripts/check.py`. The look (colours, fonts, moods, limits) lives in `style.json`;
-never hand-edit images or restyle in code.
+`scripts/check.py`. Never hand-edit images or restyle in code.
+
+**The channel's profile.** Every channel has its own: `channel/thumbnail/` in the project (the
+app's copy of the channel's profile; read it, never change it):
+- `style.json`: the look (colours, fonts, moods, the brand mark), the layouts the channel uses,
+  and how much text fits (`text`: counted in characters or in words, with the limits).
+- `guide.md`: **read it first.** How this channel writes its headlines and labels, in its
+  language: examples, the phrases it never uses, what its pictures show and avoid.
+- `examples/` (if any): the channel's own thumbnails.
+
+`make.py` and `check.py` find the profile by themselves (or take `--style`); outside a project
+they fall back to the Japanese template in `profiles/ja/` without a brand mark. Write every word
+on the thumbnail in the channel's language (`style.json` → `language`).
 
 ## What a good thumbnail is here
 
 1. **One message.** One subject, one surprise, one topic. If you need two ideas, it is two variants.
 2. **A concrete headline, not the topic.** The biggest text says what is surprising in THIS video:
-   a number, a person, an image (「敵兵6000人が / 温泉に!?」, 「選挙の6日後 / クーデター」). The
-   event's name (日露戦争, 二・二六事件) is only a small label: almost every competing video
-   shows it too, so it gives nobody a reason to click.
+   a number, a person, an image. The event's name is only a small label: almost every competing
+   video shows it too, so it gives nobody a reason to click (examples in `guide.md`).
 3. **A subject you recognise at 168 px**: a face, a figure, a ship firing — not a crowd or a landscape.
 4. **Bright, not dark**: the subject bright and warm; the frame stays light; only the area right
    behind the text is shaded (the script does this, and darkens it more only if the text needs it).
-5. **Few words**: headline ≤ 16 readable characters on 1–2 lines, label ≤ 12.
+5. **Few words**: the headline on 1–2 lines and the label within the profile's `text` limits.
 6. **The picture tells the story**; the text adds the surprise the picture cannot show.
 7. **Emotion** through the subject's face/action, the mood and the angle of the headline.
 8. **Hierarchy**: subject → headline → label. Nothing else competes.
@@ -39,27 +49,23 @@ never hand-edit images or restyle in code.
    - `left` / `right`: text on that side, subject on the other (subject facing the text is best).
      The usual choice: the face stays large and the headline has room.
    - `split`: a story by juxtaposition — subject panel (left) against a context panel (right, the
-     text sits on it), separated by the gold diagonal. E.g. victorious admiral ↔ angry crowd.
+     text sits on it), meeting along a diagonal edge. E.g. victorious admiral ↔ angry crowd.
      Give the context image its own `subject2` and usually the opposite mood.
    - `center`: the subject above, the headline across the bottom (a single dramatic moment).
      In the older style it is title-only, with no hook line.
-5. **Choose the mood** from `style.json` → `image.moods`: `tragic` (loss, death, defeat),
+5. **Choose the mood** from the profile's `style.json` → `image.moods`: `tragic` (loss, death, defeat),
    `victory` (triumph), `mystery` (hidden truth), `fear` (threat, crisis), `neutral` (overview).
-6. **Write the words** (Japanese):
-   - `headline`: 1–2 lines, ≤ 9 characters each, ≤ 16 in all (punctuation not counted). Line 1
-     sets the scene, line 2 is the **punch** (yellow, the biggest text). One line is fine when it
-     says it all.
-   - It must hold **one concrete thing from this video**: a number (6000人, 6日後), a person
-     (乃木, 小村), or an image (東京が燃えた, 温泉). Never the event's name alone.
+6. **Write the words**, in the channel's language, the way `guide.md` says:
+   - `headline`: 1–2 lines within the profile's limits. Line 1 sets the scene, line 2 is the
+     **punch** (yellow, the biggest text). One line is fine when it says it all.
+   - It must hold **one concrete thing from this video**: a number, a person or an image. Never
+     the event's name alone.
    - Write from the video's **emotional angle**: pride, humanity between enemies, a person's
-     fate, a paradox. A plain statement of the surprise usually beats a bare question
-     (「なぜ？」 alone tells nothing).
-   - Avoid stock phrases every channel in the niche uses (「勝ったのに…」, 「…の真実」,
-     「…は本当か」, 「知られざる…」); use a detail only this script has.
-   - `label`: the topic and year, ≤ 12 characters (「日露戦争・1905」).
+     fate, a paradox. Avoid the niche's stock phrases (`guide.md` lists the channel's).
+   - `label`: the topic and year, within the profile's limit.
    - `facts`: every number and every person's name in the headline, written **as the subtitles
-     or script say it**, with the cue it comes from: `{"text": "六日後", "cue": 4}`. `check.py`
-     finds each fact in `input/` (「六千人」, 「6,000人」 and 「６０００人」 all match 6000人) and
+     or script say it**, with the cue it comes from: `{"text": "…", "cue": 4}`. `check.py`
+     finds each fact in `input/` (numbers match however the channel's language writes them) and
      flags any number in the headline that has no fact. Never put a number you cannot trace.
    - Write the thumbnail and the **YouTube title** together (step 8 of the playbook): they
      complete each other and never repeat the same words.
@@ -74,7 +80,8 @@ never hand-edit images or restyle in code.
    ```
    `$SKILL` is this folder (in a VidCC project: `.claude/skills/yt-thumbnail`). Fix every ✗ and !
    by changing the spec — tighter subject box, other layout, shorter words, another image — and
-   re-run. Never deliver with a ✗ or !.
+   re-run. Never deliver with a ✗ or !. A "Font có đủ ký tự" ! means the channel's font cannot
+   draw a character: rewrite the words, and tell the human (the font is set in the channel's profile).
 9. **Look at `<name>.preview.png`** (real sizes on light/dark UI + a blurred "squint" view).
    In the squint view the subject and the headline must be the first two things you see, and
    the headline must be readable at 168 px. If the eye lands on background or on the label
@@ -91,15 +98,15 @@ never hand-edit images or restyle in code.
   "image": "../work/assets/import/togo_02628451.jpg",
   "subject": [0.12, 0.02, 0.92, 0.62],
   "mood": "victory",
-  "headline": ["東京が燃えた", "賠償金ゼロ"],
-  "label": "日露戦争・1905",
-  "facts": [{"text": "賠償金", "cue": 212}]
+  "headline": ["Tokyo Burned", "Nothing Won"],
+  "label": "Russo-Japanese War · 1905",
+  "facts": [{"text": "reparations", "cue": 212}]
 }
 ```
 Paths are relative to the spec file. `split` adds `image2`, `subject2`, `mood2` (a context
 panel; the text sits on it). The older style (`hook` + `title` + `title_accent`, topic huge)
-still renders, for a control variant. More: `examples/` (`headline_*` are the current style;
-`examples/src/` holds their pictures, so they can be re-made).
+still renders, for a control variant. More: the channel's `examples/`, and `profiles/ja/examples/`
+(`headline_*` are the current style; `examples/src/` holds their pictures).
 
 `ai` (English, factual, one line each) names what the photos show, for `prompt.py`:
 ```json
@@ -107,6 +114,10 @@ still renders, for a control variant. More: `examples/` (`headline_*` are the cu
        "context": "the angry crowd of the Hibiya riot, Tokyo, September 1905",
        "scene": "the victorious admiral against the furious crowd his victory left behind"}
 ```
+Always write `context`, in every layout: it is the place the picture is set in (a hospital ward
+in Matsuyama, the harbour at Port Arthur at dusk), not only the split's second panel. The image
+AI paints it behind the subject and, in soft focus, under the text; without it the text side
+comes back as a blank wall.
 
 ## Re-making the picture with another AI (optional, human's choice)
 
@@ -114,7 +125,7 @@ Your thumbnail stays the default. If the human wants a more striking picture, th
 `scripts/prompt.py <spec> --thumb output/thumbnail.jpg` → `output/thumbnail_prompt/`
 (`prompt.txt` without text, `prompt_with_text.txt`, reference images to attach: the source
 photos and a plain layout sketch — not the current thumbnail, which would pull the new picture
-back to the old look; the channel's painting style and things to avoid are in `style.json` → `ai`).
+back to the old look; the channel's painting style, wording and things to avoid are in `style.json` → `ai`).
 The human takes these to an image AI, or, if they set one up, the app sends them to an
 OpenAI-compatible image API itself; you never call an image API. The picture that comes back goes
 through `make.py` and `check.py`, so text, brand and YouTube rules stay the channel's: the app
@@ -136,6 +147,6 @@ your own thumbnail when the human brings one back.
 
 - 1280×720, 16:9, JPG/PNG/GIF/BMP, ≤ 2 MB (`make.py` writes JPEG under the limit).
 - Community Guidelines and thumbnail policy: no sexual content, no graphic violence or gore,
-  no hate, not misleading — the image and words must match what the video shows. For war
-  history: soldiers, leaders, ships, prints, maps; never bodies or wounds.
+  no hate, not misleading — the image and words must match what the video shows. Never bodies
+  or wounds (the channel's `guide.md` says what its pictures show).
 - Nothing in the bottom-right corner (YouTube's duration badge); no links or QR codes.

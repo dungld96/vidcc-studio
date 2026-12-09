@@ -3,12 +3,18 @@ import { createReadStream, existsSync, linkSync, mkdirSync, readdirSync, realpat
 import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
-import type { AudioConfig, ChannelClipRef, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, ShotEdit, StockKind, ThumbImport } from '@shared/types'
-import { addStock, getStock, listStock, removeStock, renameStock } from './stock'
+import { snapshotOf } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import * as channels from './channels'
+import * as assistant from './assistant'
+import { copyProfileToProject } from './thumbprofile'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
-import { runChecks, setupToolkit, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
+import * as remote from './remote'
+import * as slack from './slack'
+import * as telegram from './telegram'
+import { runChecks, setupToolkit, TOOLKIT_MISSING, toolEnv, toolkitDir, toolkitPython, toolkitReady } from './env'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as google from './google'
@@ -17,9 +23,9 @@ import { alreadyThere, copyFiles, folderFiles } from './copy'
 import { stat } from 'node:fs/promises'
 import { generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt } from './thumbs'
 import {
-  answerApproval, resolveOrphan, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
-  setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, watchProject, writeJson,
-  readAudioConfig, saveAudioConfig, importMusicTrack
+  answerApproval, resolveOrphan, channelIdOfDir, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
+  setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, unwatchProject, watchProject, writeJson,
+  readAudioConfig, saveAudioConfig, importMusicTrack, readJson
 } from './projects'
 import { push } from './bus'
 import { LockBusyError, liveLocks, lockInfo } from './locks'
@@ -49,8 +55,14 @@ function handleProtocol(req: Request): Response {
   const u = new URL(req.url)
   const [, projectId, ...rest] = decodeURIComponent(u.pathname).split('/')
   let file: string
+  if (u.hostname === 'c') {   // a channel's files (thumbnail preview): vidcc://c/<channelId>/<path>
+    try {
+      const f = safeJoin(channels.channelDir(projectId), rest.join('/'))
+      return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
+    } catch { return new Response('forbidden', { status: 403 }) }
+  }
   if (u.hostname === 'stock') {
-    const c = getStock(projectId)
+    const c = channels.getClip(projectId)
     if (!c || !existsSync(c.path)) return new Response('not found', { status: 404 })
     return serveFile(c.path, req)
   }
@@ -105,21 +117,22 @@ function createWindow() {
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
-function clipRef(id: string | null | undefined): ChannelClipRef | null {
-  const c = getStock(id)
-  return c ? { id: c.id, name: c.name, path: c.path } : null
-}
-
 // ------------------------------------------------------------------ project creation
 /** Create the project folder and return at once; the inputs are imported by a background job
  * (a large folder used to freeze the app while it was copied). */
 async function createProject(input: NewProjectInput): Promise<string> {
-  const { id, dir } = createProjectDir(input.name)
+  const channel = channels.getChannel(input.channelId)
+  if (channel.status === 'draft') throw new Error(`Kênh “${channel.name}” còn là bản nháp: duyệt và kích hoạt kênh trước khi tạo dự án.`)
   const source = resolveSource(input.source)
-  const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId } : null
+  const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
+  copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
+  channels.applyDefaultsToProject(dir, input.channelId)              // render/audio settings, the agent notes
+  // delivered to the input's Drive folder, else (if asked) to the channel's
+  const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId }
+    : input.deliverToChannelFolder && channel.driveFolder ? { kind: 'drive', folderId: channel.driveFolder.folderId } : null
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
-    intro: clipRef(input.intro), outro: clipRef(input.outro), autoStart: input.autoStart || input.mode === 'auto',
+    intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel), autoStart: input.autoStart || input.mode === 'auto',
     mode: input.mode === 'auto' ? 'auto' : 'guided',
     import: { status: 'running', at: Date.now() }
   }
@@ -148,12 +161,13 @@ async function createBatch(input: QueueBatchInput): Promise<{ added: string[]; r
       } else {
         const folderId = google.parseFolderId(src.url.trim())
         if (!folderId) throw new Error('link thư mục Google Drive không hợp lệ')
-        name ||= await google.folderName(folderId).catch(() => `Drive ${folderId.slice(0, 8)}`)
+        name ||= await google.folderName(folderId, google.accountFor(input.channelId)).catch(() => `Drive ${folderId.slice(0, 8)}`)
         source = { kind: 'drive', url: src.url }
       }
       ids.push(await createProject({
         name, brief: input.brief, source, deliverToSourceFolder: input.deliverToSourceFolder, light: input.light,
-        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided'
+        intro: input.intro, outro: input.outro, autoStart: false, mode: 'guided', channelId: input.channelId,
+        deliverToChannelFolder: input.deliverToChannelFolder
       }))
     } catch (e) {
       refused.push(`${where}: ${(e as Error).message}`)
@@ -227,7 +241,8 @@ async function importInputs(id: string, again: boolean): Promise<void> {
       for (const it of items) if (again && await alreadyThere(it.dest, it.size)) kept++
       got = await copyFiles(items, signal, (d, t, name) => updateJob(id, job, { progress: t ? d / t : 1, message: `${name} · ${mb(d)} / ${mb(t)}` }), again)
     } else {
-      const files = (await google.listFolder(meta.source.folderId)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
+      const account = google.accountFor(channelIdOfDir(dir))   // the channel's own Google account, if it has one
+      const files = (await google.listFolder(meta.source.folderId, account)).filter((f) => f.mimeType !== 'application/vnd.google-apps.folder')
       const total = files.reduce((a, f) => a + Number(f.size || 0), 0)
       let before = 0
       for (const f of files) {
@@ -235,7 +250,7 @@ async function importInputs(id: string, again: boolean): Promise<void> {
         if (again && f.size && await alreadyThere(google.driveDest(f, inputDir), Number(f.size))) { kept++; before += Number(f.size); continue }
         await google.downloadFile(f, inputDir, (n) => updateJob(id, job, {
           progress: total ? (before + n) / total : undefined, message: `Tải ${f.name} · ${mb(before + n)}${total ? ' / ' + mb(total) : ''}`
-        }), signal)
+        }), signal, account)
         before += Number(f.size || 0)
         got.push(f.name)
       }
@@ -252,6 +267,7 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     updateJob(id, job, { status: 'failed', message: msg })
     setImport(id, { status: cancelled ? 'cancelled' : 'failed', at: Date.now(), message: msg })
     agent.record(id, { type: 'error', text: `Nhập đầu vào ${cancelled ? 'đã bị huỷ' : 'thất bại: ' + msg}. Bấm “Nhập lại từ nguồn” ở tab Đầu vào để thử lại.` })
+    remote.importFailed(id, msg)
   } finally {
     end()
     importing.delete(id)
@@ -303,6 +319,22 @@ async function addInputs(id: string, files: string[]): Promise<void> {
   }
 }
 
+/** A project left outside any channel (3.5) goes into one: only while nothing works on it, since its
+ * folder is renamed. The agent's next message starts a session briefed from the project files. */
+function moveToChannel(id: string, cid: string): void {
+  const dir = projectDir(id)
+  if (channelIdOfDir(dir)) throw new Error('Dự án đã thuộc một kênh')
+  if (agent.agentAlive(id) || busy(id) || importing.has(id) || Object.keys(liveLocks(dir)).length) {
+    throw new Error('Đang có việc chạy trên dự án này (agent, tác vụ hoặc nhập đầu vào). Dừng agent và chờ các việc xong rồi chuyển.')
+  }
+  if (queue.inQueue(id)) throw new Error('Dự án đang trong hàng đợi. Bỏ khỏi hàng đợi trước khi chuyển.')
+  channels.moveProjectInto(dir, cid)
+  unwatchProject(id)
+  channels.relinkClips()
+  push({ kind: 'projects-changed' })
+  push({ kind: 'channels-changed' })
+}
+
 // ------------------------------------------------------------------ IPC
 /** music.py --status (quick, read-only). null when there is no plan yet. */
 async function musicStatus(id: string): Promise<MusicStatus | null> {
@@ -315,6 +347,24 @@ async function musicStatus(id: string): Promise<MusicStatus | null> {
   } catch {
     return null
   }
+}
+
+/** "Chọn" / "Lưu" on the title card (3.7): the human's title, through title.py so the agent's checks and the
+ * file contract stay in one place. It is theirs from then on (by: human): the agent never replaces it. */
+async function pickTitle(id: string, choice: { index?: number; text?: string }): Promise<void> {
+  if (!toolkitReady()) throw new Error(TOOLKIT_MISSING)
+  const dir = projectDir(id)
+  const args = choice.text !== undefined ? ['--text', choice.text] : [String((choice.index ?? -1) + 1)]
+  try {
+    await pexec(toolkitPython(), [join(toolkitDir(), 'title.py'), dir, 'pick', ...args, '--by', 'human'],
+      { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true, timeout: 60000 })
+  } catch (e) {
+    const x = e as { code?: number; stdout?: string; stderr?: string; message: string }
+    if (x.code !== 1) throw new Error((x.stderr || x.stdout || x.message).trim().split('\n').pop())   // 1: saved, a check fails
+  }
+  const t = readJson<TitleFile | null>(join(dir, 'output', 'titles.json'), null)
+  push({ kind: 'project-changed', projectId: id, what: ['outputs'] })
+  if (t) agent.notifyAgent(id, `Người dùng đã ${choice.text !== undefined ? 'sửa' : 'chọn'} tiêu đề YouTube: “${t.title}” (output/title.txt, by: human). Giữ nguyên tiêu đề này; title.py set chỉ cập nhật các phương án.`)
 }
 
 /** Someone else (usually the agent's toolkit run) owns the file: say so, never write over it. */
@@ -348,24 +398,36 @@ function registerIpc() {
   h('settings:get', () => getSettings())
   h('settings:save', (p: Partial<Settings>) => {
     const r = saveSettings(p)
-    if (p.gitBashPath !== undefined) agent.releaseWaiting(listProjects().map((m) => m.id))
+    if (p.gitBashPath !== undefined) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
+    if (p.telegramEnabled !== undefined || p.telegramBotToken !== undefined) telegram.reconfigure()
+    if (p.slackEnabled !== undefined || p.slackBotToken !== undefined || p.slackAppToken !== undefined) slack.reconfigure()
     return r
   })
+  // remote control bots (3.6): pairing, test message; the switches and the tokens are settings
+  const botOf = (via: BotVia) => (via === 'slack' ? slack : telegram)
+  h('bot:status', (via: BotVia) => botOf(via).getStatus())
+  h('bot:pair', (via: BotVia) => botOf(via).startPairing())
+  h('bot:unpair', (via: BotVia) => botOf(via).unpair())
+  h('bot:test', (via: BotVia) => botOf(via).sendTest())
+  h('bot:slackManifest', () => JSON.stringify(slack.MANIFEST, null, 2))
   h('checks:run', async () => {
     const r = await runChecks()   // looks for Git Bash afresh
-    agent.releaseWaiting(listProjects().map((m) => m.id))
+    agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     return r
   })
   h('toolkit:setup', async () => {
     const log: string[] = []
     const ok = await setupToolkit((l) => { log.push(l); push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: 'running', message: l, startedAt: Date.now() } }) })
     push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: ok ? 'done' : 'failed', message: log.slice(-3).join('\n'), startedAt: Date.now() } })
-    if (ok) agent.releaseWaiting(listProjects().map((m) => m.id))
+    if (ok) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     return { ok, log: log.slice(-40).join('\n') }
   })
-  h('google:status', () => ({ configured: !!getSettings().googleClientId, connected: google.isConnected() }))
-  h('google:connect', () => google.connect())
-  h('google:disconnect', () => google.disconnect())
+  // the shared account (no channel id) or a channel's own (3.5)
+  h('google:status', (cid?: string | null) => ({
+    configured: !!getSettings().googleClientId, connected: google.isConnected(), own: cid ? google.isConnected(cid) : false
+  }))
+  h('google:connect', async (cid?: string | null) => { await google.connect(cid ?? null); push({ kind: 'channels-changed' }) })
+  h('google:disconnect', (cid?: string | null) => { google.disconnect(cid ?? null); push({ kind: 'channels-changed' }) })
 
   // "Gói lỗi" (0.4): read-only, so it works during an autonomous run too
   h('bundle:make', async (id: string | null): Promise<string | null> => {
@@ -426,20 +488,62 @@ function registerIpc() {
     setAssetStatus(id, ids, status, reason))
   hp('assets:revertEnhance', (id: string, ids: string[]) => revertEnhanced(id, ids))
   hp('plan:save', (id: string, edits: ShotEdit[]) => savePlanEdits(id, edits))
+  hp('title:pick', (id: string, choice: { index?: number; text?: string }) => pickTitle(id, choice))
   hp('plan:resolveOrphan', (id: string, oid: string, apply: boolean) => resolveOrphan(id, oid, apply))
 
-  h('stock:list', () => listStock())
-  h('stock:add', async (kind: StockKind) => {
-    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] })
-    return r.filePaths[0] ? await addStock(kind, r.filePaths[0]) : null
+  // channels (3.5)
+  h('channels:list', () => channels.listChannels())
+  // a new channel is a draft, filled by the assistant ("Tạo với trợ lý") or by hand ("Tự điền"), and activated after review
+  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null;
+    assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) => {
+    const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, draft: !!(input.assistant || input.manual) })
+    if (input.assistant) assistant.startAssistant(c.id, input.assistant)
+    else if (input.manual) assistant.startManual(c.id)
+    return c
   })
-  h('stock:rename', (clipId: string, name: string) => renameStock(clipId, name))
-  h('stock:remove', (clipId: string) => removeStock(clipId))
+  h('assistant:start', (cid: string, opts: { idea: string; autoDecide?: boolean; model?: string }) => assistant.startAssistant(cid, opts))
+  h('assistant:manual', (cid: string) => assistant.startManual(cid))
+  h('assistant:id', (cid: string) => assistant.assistantId(cid))
+  h('assistant:draft', (cid: string) => assistant.draftView(cid))
+  h('assistant:saveField', (cid: string, field: DraftField, value: unknown) => assistant.saveDraftField(cid, field, value))
+  h('assistant:confirmField', (cid: string, field: DraftField) => assistant.confirmDraftField(cid, field))
+  h('assistant:proposal', (cid: string, field: DraftField, accept: boolean) => assistant.resolveProposal(cid, field, accept))
+  h('assistant:preview', (cid: string) => assistant.previewDraft(cid))
+  h('assistant:apply', (cid: string) => assistant.applyDraft(cid))
+  h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
+  h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
+  h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
+  h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
+  h('thumbProfile:get', (cid: string) => channels.readThumbProfile(cid))
+  h('thumbProfile:save', (cid: string, style: ThumbStyle, guide: string) => channels.saveThumbProfile(cid, style, guide))
+  h('thumbProfile:reset', (cid: string) => channels.resetThumbProfile(cid))
+  h('thumbProfile:preview', (cid: string) => channels.previewThumbProfile(cid))
+  h('thumbProfile:addFont', async (cid: string) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Font', extensions: ['ttf', 'otf', 'ttc'] }] })
+    return r.filePaths[0] ? channels.addThumbFont(cid, r.filePaths[0]) : null
+  })
+  h('stock:list', (cid: string) => channels.listClips(cid))
+  h('stock:add', async (cid: string, kind: StockKind) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] })
+    return r.filePaths[0] ? await channels.addClip(cid, kind, r.filePaths[0]) : null
+  })
+  h('stock:rename', (clipId: string, name: string) => channels.renameClip(clipId, name))
+  h('stock:remove', (clipId: string) => channels.removeClip(clipId))
   hp('project:setClip', (id: string, kind: StockKind, clipId: string | null) => {
     const dir = projectDir(id)
-    writeJson(join(dir, 'project.json'), { ...readMeta(dir), [kind]: clipRef(clipId) })
+    writeJson(join(dir, 'project.json'), { ...readMeta(dir), [kind]: channels.clipRef(clipId) })
     push({ kind: 'projects-changed' })
   })
+  hp('project:refreshChannel', (id: string) => {
+    const dir = projectDir(id)
+    const cid = channelIdOfDir(dir)
+    if (!cid) throw new Error('Dự án chưa thuộc kênh nào')
+    channels.refreshProjectChannel(dir, cid)
+    push({ kind: 'projects-changed' })
+    const c = channels.getChannel(cid)
+    agent.notifyAgent(id, `Người dùng đã cập nhật dự án theo kênh “${c.name}” (project.json "channel": ngôn ngữ ${c.language}; hồ sơ thumbnail mới trong channel/thumbnail/: đọc lại guide.md trước khi làm thumbnail).`)
+  })
+  hp('project:moveToChannel', (id: string, cid: string) => moveToChannel(id, cid))
 
   h('audio:get', (id: string) => readAudioConfig(id))
   h('audio:musicStatus', (id: string) => musicStatus(id))
@@ -531,6 +635,7 @@ function registerIpc() {
     const dir = projectDir(id)
     const meta = readMeta(dir)!
     const parent = meta.deliverTo?.folderId ?? null
+    const account = google.accountFor(channelIdOfDir(dir))
     const links: string[] = []
     for (const rel of files) {
       const { job, signal, end } = startAbortableJob(id, 'upload', `Tải lên Drive: ${rel}`)
@@ -538,10 +643,10 @@ function registerIpc() {
       const snap = uploadSnapshot(dir, src)
       try {
         const r = await google.uploadFile(snap.path, `${meta.name}_${rel.split('/').pop()}`, parent,
-          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal)
+          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal, account)
         const changed = snap.changed()
         if (changed && !snap.linked) {   // read in place and the file moved under us: not trustworthy
-          await google.deleteFile(r.id).catch(() => {})
+          await google.deleteFile(r.id, account).catch(() => {})
           throw new Error(`${rel} đã được ghép lại trong lúc tải lên; đã xoá bản tải dở trên Drive. Hãy tải lại.`)
         }
         const note = changed ? ` (bản lúc bắt đầu tải; ${rel} đã được ghép lại sau đó, bản mới chưa tải lên)` : ''
@@ -592,7 +697,19 @@ app.whenReady().then(() => {
   onJobEnd(settleStages)
   agent.onTurnEnd(auto.onTurnEnd)
   queue.init()
-  void recoverAfterRestart()
+  remote.init({
+    createProject, importing: () => [...importing],
+    // the bots ask only while nothing runs; never with the quit confirmation, which nobody would answer
+    restartToUpdate: () => {
+      if (busyList().length || !updateReady() || shutdown.started) return false
+      requestQuit(BrowserWindow.getAllWindows()[0], true)
+      return true
+    }
+  })
+  // the bots start once what the last run left is settled (they refuse new work while anything runs)
+  void recoverAfterRestart().finally(() => {
+    for (const b of [telegram, slack]) { try { b.reconfigure() } catch (e) { console.error('starting a remote bot failed', e) } }
+  })
   initUpdater()
 })
 
@@ -602,12 +719,23 @@ app.whenReady().then(() => {
 // (render, assemble and fetch_assets skip finished work and clear half-written files).
 async function recoverAfterRestart(): Promise<void> {
   let ids: string[] = []
-  try { ids = listProjects().map((p) => p.id) } catch { return }
+  try { ids = listProjects({ assistants: true }).map((p) => p.id) } catch { return }
   for (const id of ids) {
     try { await stopOrphanJobs(projectDir(id)) } catch { /* keep going */ }
   }
+  let stopped = new Set<string>()
+  try { stopped = await agent.stopOrphans(ids) } catch (e) { console.error('stopping orphans failed', e) }
+  // 3.5: once, the projects from before channels go into a channel (nothing runs on them yet: this is the place)
+  try {
+    const m = channels.migrateToChannels()
+    if (m?.failed.length) console.warn('not moved into the channel:', m.failed)
+    if (m?.moved.length) unwatchAll()   // watchers of the old folders: the next snapshot watches the new ones
+  } catch (e) { console.error('channel migration failed', e) }
+  try { channels.relinkClips() } catch (e) { console.error('relinking clips failed', e) }
+  try { channels.ensureProjectProfiles() } catch (e) { console.error('thumbnail profiles failed', e) }
+  try { ids = listProjects({ assistants: true }).map((p) => p.id) } catch { return }   // the channel assistants resume too
   let resumed: string[] = []
-  try { resumed = await agent.resumeInterrupted(ids) } catch (e) { console.error('resume failed', e) }
+  try { resumed = await agent.resumeInterrupted(ids, stopped) } catch (e) { console.error('resume failed', e) }
   try { auto.afterRestart(ids, resumed) } catch (e) { console.error('auto after restart failed', e) }
   try { queue.afterRestart() } catch (e) { console.error('queue after restart failed', e) }
   for (const id of ids) {
@@ -654,6 +782,8 @@ function requestQuit(win?: BrowserWindow, update = false): void {
     if (choice !== 0) return
   }
   shutdown.started = true
+  telegram.stop()
+  slack.stop()
   Promise.all([agent.stopAll(), cancelAllJobs()]).catch(() => undefined).finally(() => {
     unwatchAll()
     shutdown.done = true

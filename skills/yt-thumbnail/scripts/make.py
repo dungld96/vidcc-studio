@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render a channel-styled YouTube thumbnail from a small JSON spec.
 
-  python make.py <spec.json> [--out thumbnail.jpg] [--style ../style.json]
+  python make.py <spec.json> [--out thumbnail.jpg] [--style <channel profile>/style.json]
   python make.py <spec.json> --background ai.png --out thumbnail_ai_1.jpg
 
 Spec (paths relative to the spec file; boxes are fractions of the source image):
@@ -24,6 +24,9 @@ text is shaded, more if the text would not stand out (style.json "headline"). Te
 from real ink boxes, shrinks instead of colliding, and never enters YouTube's duration corner.
 Writes the JPEG (under the size limit) and <out>.layout.json for check.py.
 
+The look, the fonts and the brand mark come from the channel's profile (thumbprofile.py: --style, else the
+project's channel/thumbnail/style.json, else the skill's ja template without a brand mark).
+
 --background (or "background" in the spec): the picture was made elsewhere (an image-generation
 AI, from prompt.py's prompt, which asks for the subject inside AI_BOXES). It is cover-fitted as
 is, and the same shade, text and brand mark are drawn on top, so the result is still in the
@@ -36,42 +39,22 @@ from __future__ import annotations
 import argparse
 import io
 import json
-import os
 import sys
+import unicodedata
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
-FONT_CANDIDATES = {
-    "serif": [os.environ.get("VIDCC_FONT_SERIF", ""), "{toolkit}/fonts/NotoSerifJP-Bold.ttf", "{toolkit}/fonts/NotoSerifJP-Bold.otf",
-              "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc", "C:/Windows/Fonts/NotoSerifJP-Bold.otf",
-              "C:/Windows/Fonts/yumindb.ttf", "C:/Windows/Fonts/YuMincho.ttc", "C:/Windows/Fonts/msmincho.ttc",
-              "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc"],
-    "sans": [os.environ.get("VIDCC_FONT_SANS", ""), "{toolkit}/fonts/NotoSansJP-Bold.ttf", "{toolkit}/fonts/NotoSansJP-Bold.otf",
-             "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "C:/Windows/Fonts/NotoSansJP-Bold.otf",
-             "C:/Windows/Fonts/YuGothB.ttc", "C:/Windows/Fonts/meiryob.ttc", "C:/Windows/Fonts/msgothic.ttc",
-             "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc"],
-}
+sys.path.insert(0, str(HERE))
+import thumbprofile as P  # noqa: E402
+
+ST: dict = {}   # the channel's profile (thumbprofile.load), set by main()
 
 
 def font(role: str, size: int) -> ImageFont.FreeTypeFont:
-    tk = os.environ.get("VIDCC_TOOLKIT", str(HERE.parent.parent.parent / "toolkit"))
-    for cand in FONT_CANDIDATES[role]:
-        path = cand.replace("{toolkit}", tk)
-        if not path or not Path(path).exists():
-            continue
-        if path.endswith(".ttc"):  # pick the Japanese face of a collection
-            for i in range(16):
-                try:
-                    f = ImageFont.truetype(path, size, index=i)
-                except OSError:
-                    break
-                if "JP" in f.getname()[0]:
-                    return f
-        return ImageFont.truetype(path, size)
-    sys.exit(f"no {role} font found; set VIDCC_FONT_{role.upper()} to a Japanese font file")
+    return P.font(ST, role, size)
 
 
 def rgb(h: str) -> tuple[int, int, int]:
@@ -305,17 +288,27 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
     ap.add_argument("--out")
-    ap.add_argument("--style", default=str(HERE.parent / "style.json"))
+    ap.add_argument("--style", help="the channel's profile (default: the project's channel/thumbnail/style.json)")
     ap.add_argument("--background", help="full-frame picture made elsewhere (AI); text and brand go on top")
     a = ap.parse_args()
     spec_path = Path(a.spec).resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    st = json.loads(Path(a.style).read_text(encoding="utf-8"))
+    for k in ("headline", "label", "hook", "title", "title_accent"):   # one spelling of every accented letter
+        v = spec.get(k)
+        if isinstance(v, str):
+            spec[k] = unicodedata.normalize("NFC", v)
+        elif isinstance(v, list):
+            spec[k] = [unicodedata.normalize("NFC", x) if isinstance(x, str) else x for x in v]
+    st = P.load(P.find(spec_path, a.style))
+    ST.clear()
+    ST.update(st)
     C, S, G, R = st["colors"], st["sizes"], st["image"], st["rules"]
     W, H = st["canvas"]
     layout = spec.get("layout", "left")
-    if layout not in ("left", "right", "center", "split"):
+    if layout not in P.LAYOUTS:
         sys.exit(f"unknown layout {layout}")
+    if layout not in st["layouts"]:
+        sys.exit(f"the channel does not use the {layout} layout; choose from {', '.join(st['layouts'])}")
     background = a.background or spec.get("background")
     headline = headline_lines(spec)
     text_key = "headline" if headline else "title"
@@ -360,7 +353,7 @@ def main():
         context = [px(AI_BOXES[layout]["context"])] if "context" in AI_BOXES[layout] else []
     elif layout == "split":
         # Story by juxtaposition: the subject panel (left) against a context panel (right) that
-        # carries the text. A gold diagonal — the channel's "cut" — separates them.
+        # carries the text, meeting along a diagonal (no line drawn on it: 3.5).
         left, b1 = render_panel(img1, spec["subject"], mood, (W * 0.02, H * 0.04, W * 0.46, H * 0.96), W, H, G)
         right, b2 = render_panel((spec_path.parent / spec["image2"]).resolve(), spec["subject2"],
                                  spec.get("mood2", mood), (W * 0.50, H * 0.04, W * 0.98, H * 0.96), W, H, G)
@@ -394,27 +387,23 @@ def main():
         boxes: list[dict] = []
         canvas = draw_headline_text(canvas, spec, headline, layout, st, margin, boxes)
         d = ImageDraw.Draw(canvas)
-        if layout == "split":
-            d.line([(W * cut[0], 0), (W * cut[1], H)], fill=rgb(C["cut_line"]), width=8)
-        fb = font(st["fonts"]["brand"], S["brand"])
-        bw = fb.getlength(st["channel"])
-        # bottom of the text side, never the bottom-right duration corner
-        bx, by = (margin, H - margin - S["brand"] - 8)
-        if layout == "right":
-            bx, by = W - margin - bw, int(H * 0.055) + S["label"] + 40
-        d.text((bx, by), st["channel"], font=fb, fill=rgb(C["brand"]), stroke_width=3, stroke_fill=(0, 0, 0))
-        bb = d.textbbox((bx, by), st["channel"], font=fb, stroke_width=3)
-        boxes.append({"kind": "brand", "text": st["channel"], "box": [bb[0] / W, bb[1] / H, bb[2] / W, bb[3] / H],
-                      "fill": C["brand"].lower(), "stroke": True, "stroke_color": "#000000"})
-        save(canvas, out, st, {"spec": str(spec_path), "background": str(background) if background else None,
+        if st["channel"]:
+            fb = font(st["fonts"]["brand"], S["brand"])
+            bw = fb.getlength(st["channel"])
+            # bottom of the text side, never the bottom-right duration corner
+            bx, by = (margin, H - margin - S["brand"] - 8)
+            if layout == "right":
+                bx, by = W - margin - bw, int(H * 0.055) + S["label"] + 40
+            d.text((bx, by), st["channel"], font=fb, fill=rgb(C["brand"]), stroke_width=3, stroke_fill=(0, 0, 0))
+            bb = d.textbbox((bx, by), st["channel"], font=fb, stroke_width=3)
+            boxes.append({"kind": "brand", "text": st["channel"], "box": [bb[0] / W, bb[1] / H, bb[2] / W, bb[3] / H],
+                          "fill": C["brand"].lower(), "stroke": True, "stroke_color": "#000000"})
+        save(canvas, out, st, {"spec": str(spec_path), "profile": st["_path"], "profile_digest": st["_digest"], "channel": st["channel"], "background": str(background) if background else None,
                                "layout": layout, "mood": mood, "style": "headline", "canvas": [W, H],
                                "subject_source": subject_source,
                                "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],
                                "context": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in context], "boxes": boxes})
         return
-    if layout == "split":
-        d.line([(W * cut[0], 0), (W * cut[1], H)], fill=rgb(C["cut_line"]), width=8)
-
     boxes = []
     text_w = W * {"left": 0.56, "right": 0.56, "split": 0.44, "center": 0.84}[layout]
 
@@ -452,13 +441,15 @@ def main():
     if hook:
         fh = font(st["fonts"]["hook"], fit(hook, st["fonts"]["hook"], text_w, S["hook"], 40, 0.09))
         bb = draw_line(hook, fh, int(H * 0.06), rgb(C["hook_accent"]), max(4, fh.size // 11), (0, 0, 0), "hook")
-        lw = int(W * 0.14)
-        lx = ax(lw)
-        ly = bb[3] + int(H * 0.018)
-        d.rectangle([lx, ly, lx + lw, ly + 4], fill=rgb(C["cut_line"]))
-        boxes.append({"kind": "cut_line", "text": "", "box": [lx / W, ly / H, (lx + lw) / W, (ly + 4) / H],
-                      "fill": C["cut_line"].lower(), "stroke": False, "stroke_color": None})
-        hook_bottom = ly + 4
+        hook_bottom = bb[3]
+        if st["motif"]["underline"]:
+            lw = int(W * 0.14)
+            lx = ax(lw)
+            ly = bb[3] + int(H * 0.018)
+            d.rectangle([lx, ly, lx + lw, ly + 4], fill=rgb(C["cut_line"]))
+            boxes.append({"kind": "cut_line", "text": "", "box": [lx / W, ly / H, (lx + lw) / W, (ly + 4) / H],
+                          "fill": C["cut_line"].lower(), "stroke": False, "stroke_color": None})
+            hook_bottom = ly + 4
 
     # ---- title block: biggest element, ends above the duration corner, shrinks before colliding
     title, acc = spec["title"], spec.get("title_accent") or ""
@@ -483,15 +474,16 @@ def main():
         draw_line(acc, fa, y_acc, rgb(C["title_accent"]), sw_a, rgb(C["title_accent_stroke"]), "title_accent")
 
     # ---- brand mark: top corner away from the hook (never bottom-right)
-    fb = font(st["fonts"]["brand"], S["brand"])
-    bw = fb.getlength(st["channel"])
-    bx = margin if layout == "right" else W - margin - bw
-    by = int(H * 0.055)
-    if layout in ("center", "split"):  # top is taken by the hook / subject: mark goes bottom-left
-        bx, by = margin, H - margin - S["brand"] - 8
-    draw_text(st["channel"], fb, (bx, by), rgb(C["brand"]), 3, (0, 0, 0), "brand")
+    if st["channel"]:
+        fb = font(st["fonts"]["brand"], S["brand"])
+        bw = fb.getlength(st["channel"])
+        bx = margin if layout == "right" else W - margin - bw
+        by = int(H * 0.055)
+        if layout in ("center", "split"):  # top is taken by the hook / subject: mark goes bottom-left
+            bx, by = margin, H - margin - S["brand"] - 8
+        draw_text(st["channel"], fb, (bx, by), rgb(C["brand"]), 3, (0, 0, 0), "brand")
 
-    save(canvas, out, st, {"spec": str(spec_path), "background": str(background) if background else None,
+    save(canvas, out, st, {"spec": str(spec_path), "profile": st["_path"], "profile_digest": st["_digest"], "channel": st["channel"], "background": str(background) if background else None,
                            "layout": layout, "mood": mood, "style": "classic", "canvas": [W, H],
                            "subject_source": subject_source,
                            "subjects": [[b[0] / W, b[1] / H, b[2] / W, b[3] / H] for b in subjects],

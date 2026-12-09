@@ -63,7 +63,9 @@ def project_from_argv(argv: list[str] | None = None) -> Project:
     argv = argv if argv is not None else sys.argv
     if len(argv) < 2:
         die("usage: <script> <project_dir> [...]")
-    return Project(Path(argv[1]).resolve()).ensure()
+    p = Project(Path(argv[1]).resolve()).ensure()
+    use_project_fonts(p.root)
+    return p
 
 
 def die(msg: str, code: int = 2):
@@ -217,6 +219,7 @@ def project_lock(project: "Project", name: str, wait: float = 0.0):
 
 LOCK_WHAT = {"plan": "work/plan.json", "manifest": "work/assets/manifest.json",
              "approvals": ".vidcc/approvals.json", "audio": "work/audio.json", "qa": "work/qa.json",
+             "title": "output/titles.json",
              "render": "rendering / assembling (work/segments, work/audio, output)"}
 _HELD_ENV = "VIDCC_HELD_LOCKS"   # "name:pid,..." — locks held by an ancestor process
 
@@ -434,20 +437,59 @@ _FONT_CANDIDATES = {
 _font_cache: dict = {}
 
 
+# 3.5: the fonts follow the project's channel. A channel's thumbnail profile names them (project's copy:
+# channel/thumbnail/style.json "font_files": a font the app ships, or "fonts/<file>" of the channel's own), the same
+# for its thumbnails and its videos; else the pair the app ships for the channel's language. A project with no
+# channel (or from before channels) draws with the Japanese pair, as it always did.
+BUNDLED_FONTS = {"noto-serif-jp": "NotoSerifJP-Bold", "noto-sans-jp": "NotoSansJP-Bold",
+                 "noto-serif": "NotoSerif-Bold", "be-vietnam-pro": "BeVietnamPro-ExtraBold"}
+LANGUAGE_FONTS = {"cjk": {"serif": "noto-serif-jp", "sans": "noto-sans-jp"},
+                  "latin": {"serif": "noto-serif", "sans": "be-vietnam-pro"}}
+CJK_LANGUAGES = {"ja": "JP", "zh": "SC", "ko": "KR"}
+_font_profile: dict = {"language": None, "files": {}, "dir": None}
+
+
+def use_project_fonts(root: Path) -> None:
+    """Draw text the way the project's channel does (project.json "channel", channel/thumbnail/style.json)."""
+    meta = read_json(Path(root) / "project.json", {}) or {}
+    lang = (meta.get("channel") or {}).get("language")
+    prof_dir = Path(root) / "channel" / "thumbnail"
+    files = (read_json(prof_dir / "style.json", {}) or {}).get("font_files") or {}
+    new = {"language": lang, "files": files, "dir": prof_dir}
+    if new != _font_profile:
+        _font_profile.clear()
+        _font_profile.update(new)
+        _font_cache.clear()
+
+
+def _font_files(role: str) -> list:
+    """(path, face of a .ttc) to try for a role, best first."""
+    local = Path(__file__).resolve().parent.parent / "fonts"
+    lang = _font_profile.get("language")
+    face = CJK_LANGUAGES.get(lang or "ja")
+    out = [(os.environ.get("VIDCC_FONT_SERIF" if role == "serif" else "VIDCC_FONT_SANS", ""), None)]
+
+    def named(name: str) -> list:
+        if name in BUNDLED_FONTS:
+            return [(str(local / f"{BUNDLED_FONTS[name]}{ext}"), face) for ext in (".ttf", ".otf")]
+        return [(str(_font_profile["dir"] / name), face)] if name and _font_profile.get("dir") else []
+
+    out += named(str((_font_profile.get("files") or {}).get(role, "")))
+    out += named(LANGUAGE_FONTS["cjk" if lang is None or lang in CJK_LANGUAGES else "latin"][role])
+    if lang is None or lang in CJK_LANGUAGES:   # system fonts: Japanese ones, as before channels
+        out += [(pth, f and face) for pth, f in _FONT_CANDIDATES[role] + _FONT_CANDIDATES["sans" if role == "serif" else "serif"]]
+    return out
+
+
 def font(role: str, size: int):
-    """Return a PIL font for role 'serif' or 'sans': VIDCC_FONT_SERIF / VIDCC_FONT_SANS if set,
-    else the fonts shipped in <toolkit>/fonts (Noto Serif/Sans JP Bold, copied there by
-    `npm install`: the same look on every machine), else what the system has."""
+    """Return a PIL font for role 'serif' or 'sans': VIDCC_FONT_SERIF / VIDCC_FONT_SANS if set, else the channel's
+    (use_project_fonts), else the pair shipped in <toolkit>/fonts for its language (copied there by `npm install`:
+    the same look on every machine), else what the system has."""
     from PIL import ImageFont
     key = (role, size)
     if key in _font_cache:
         return _font_cache[key]
-    local = Path(__file__).resolve().parent.parent / "fonts"
-    env = os.environ.get("VIDCC_FONT_SERIF" if role == "serif" else "VIDCC_FONT_SANS", "")
-    cands = [(env, None)] + [(str(p), None) for p in sorted(local.glob(f"*{'Serif' if role == 'serif' else 'Sans'}*"))
-                             if p.suffix.lower() in (".otf", ".ttf", ".ttc")]
-    cands += _FONT_CANDIDATES[role] + _FONT_CANDIDATES["sans" if role == "serif" else "serif"]
-    for path, face in cands:
+    for path, face in _font_files(role):
         if not path or not Path(path).exists():
             continue
         try:

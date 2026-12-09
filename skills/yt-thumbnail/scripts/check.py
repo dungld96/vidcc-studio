@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Check a thumbnail against YouTube's requirements and the channel rules in style.json.
+"""Check a thumbnail against YouTube's requirements and the rules of the channel's profile.
 
-  python check.py <thumbnail.jpg> [--style ../style.json]
+  python check.py <thumbnail.jpg> [--style <channel profile>/style.json]
+
+The profile is the one make.py drew the thumbnail with (named in <thumbnail>.layout.json), unless
+--style names another; text is counted in the channel's unit (characters or words, thumbprofile.py).
 
 ✗ = YouTube hard requirement (1280x720 16:9, JPG/PNG/GIF/BMP, ≤ 2 MB) — exit code 1.
 ! = channel rule: text (headline: 1-2 lines, the biggest text, few characters, standing out
@@ -26,6 +29,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import thumbprofile as P  # noqa: E402
 
 
 def lum(rgb):
@@ -42,34 +47,7 @@ def hexrgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float64)
 
 
-KANJI_DIGIT = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-KANJI_UNIT = {"十": 10, "百": 100, "千": 1000}
-
-
-def kanji_number(run: str) -> str:
-    """六 → 6, 六千 → 6000, 二十六 → 26, 一万二千 → 12000 (numbers written in kanji)."""
-    total, block, digit = 0, 0, None
-    for ch in run:
-        if ch in KANJI_DIGIT:
-            digit = KANJI_DIGIT[ch] if digit is None else digit * 10 + KANJI_DIGIT[ch]
-        elif ch in KANJI_UNIT:
-            block += (1 if digit is None else digit) * KANJI_UNIT[ch]
-            digit = None
-        elif ch == "万":
-            total += (block + (digit or 0) or 1) * 10000
-            block, digit = 0, None
-    return str(total + block + (digit or 0))
-
-
-def norm(t: str) -> str:
-    """For comparing facts: full-width to ASCII, numbers in kanji to digits, no spaces or
-    thousands separators, so 「六千人」, 「6,000人」 and 「６０００人」 all read 6000人."""
-    t = t.translate({c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)})
-    t = re.sub(r"[\s,，、]", "", t)
-    return re.sub(r"[〇零一二三四五六七八九十百千万]+", lambda m: kanji_number(m.group()), t)
-
-
-def project_text(spec: Path) -> tuple[str, list[str]]:
+def project_text(st: dict, spec: Path) -> tuple[str, list[str]]:
     """Subtitles and script of the project the spec belongs to (input/*.srt|txt|md)."""
     for parent in spec.parents:
         inp = parent / "input"
@@ -81,7 +59,7 @@ def project_text(spec: Path) -> tuple[str, list[str]]:
                     text += f.read_text(encoding="utf-8-sig", errors="ignore") + "\n"
                 except OSError:
                     pass
-            return norm(text), [f.name for f in files]
+            return P.norm(st, text), [f.name for f in files]
     return "", []
 
 
@@ -96,11 +74,18 @@ def ui_font(size):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
-    ap.add_argument("--style", default=str(HERE.parent / "style.json"))
+    ap.add_argument("--style", help="the channel's profile (default: the one make.py used)")
     a = ap.parse_args()
     path = Path(a.image).resolve()
-    st = json.loads(Path(a.style).read_text(encoding="utf-8"))
-    R = st["rules"]
+    lay_path = path.with_suffix(".layout.json")
+    lay = json.loads(lay_path.read_text(encoding="utf-8")) if lay_path.exists() else {}
+    used = lay.get("profile") if lay.get("profile") and Path(lay["profile"]).is_file() else None
+    st = P.load(P.find(path, a.style or used))
+    R, T = st["rules"], st["text"]
+    norm = lambda t: P.norm(st, t)  # noqa: E731
+    unit = P.unit(st)
+    # older hook/title thumbnails: Japanese counts every character, punctuation included (as it always did)
+    n_classic = (lambda t: len(t)) if T["count"] == "chars" else (lambda t: P.count(st, t))  # noqa: E731
     results: list[tuple[str, bool, str, bool]] = []
 
     def check(name, ok, detail, hard=False):
@@ -114,11 +99,11 @@ def main():
     check("Kích thước 1280×720 (16:9)", (W, H) == tuple(st["canvas"]), f"{W}×{H}", True)
     check("Dung lượng ≤ 2 MB", size <= st["max_bytes"], f"{size / 1e6:.2f} MB", True)
 
-    lay_path = path.with_suffix(".layout.json")
-    lay = json.loads(lay_path.read_text(encoding="utf-8")) if lay_path.exists() else {}
     boxes = lay.get("boxes", [])
     if not lay:
         check("Bố cục", False, "không có .layout.json (ảnh không dựng bằng make.py)")
+    elif lay.get("profile_digest") and not a.style and lay["profile_digest"] != st["_digest"]:
+        check("Dựng theo hồ sơ thumbnail hiện tại", False, "hồ sơ của kênh đã đổi sau khi dựng ảnh này: chạy lại make.py với spec của nó")
     arr = np.asarray(im.convert("RGB")).astype(np.float64)
     L = lum(arr)
     m, tz = R["safe_margin_ratio"], R["timestamp_zone"]
@@ -147,25 +132,32 @@ def main():
     clash = [f"{p['kind']}×{q['kind']}" for i, p in enumerate(boxes) for q in boxes[i + 1:]
              if inter(p["box"], q["box"]) and {p["kind"], q["kind"]} != {"title", "title_accent"}]
     check("Không có chữ chồng nhau", not clash, ", ".join(clash) or "các khối tách biệt")
-    punct = set(" 　、。，．,.!?！？…・「」『』（）()―ー-")
+    if texts:   # 3.5: a font without a glyph draws a box (or drops a Vietnamese tone mark)
+        lost: dict[str, str] = {}
+        for b in texts:
+            role = st["fonts"].get(b["kind"])
+            for ch in (P.missing_glyphs(st, role, b["text"]) if role else []):
+                lost.setdefault(ch, b["kind"])
+        check("Font có đủ ký tự", not lost, "mọi ký tự đều có trong font" if not lost else
+              "font thiếu: " + " ".join(f"“{c}” ({k})" for c, k in lost.items()) + " — đổi font trong hồ sơ thumbnail của kênh")
     headline_style = lay.get("style") == "headline"
     if headline_style:
         hl = [b for b in texts if b["kind"] == "headline"]
         labels = [b for b in texts if b["kind"] == "label"]
         check("Headline 1–2 dòng", 1 <= len(hl) <= R["headline_max_lines"], f"{len(hl)} dòng")
         for b in hl:
-            n = sum(ch not in punct for ch in b["text"])
-            check(f"Dòng {b.get('line', '?')} ngắn", n <= R["headline_line_max_chars"], f"{n} ký tự (≤ {R['headline_line_max_chars']})")
-        total = sum(sum(ch not in punct for ch in b["text"]) for b in hl)
-        check("Ít chữ (một thông điệp)", total <= R["headline_max_chars"], f"headline {total} ký tự (≤ {R['headline_max_chars']})")
+            n = P.count(st, b["text"])
+            check(f"Dòng {b.get('line', '?')} ngắn", n <= T["line_max"], f"{n} {unit} (≤ {T['line_max']})")
+        total = sum(P.count(st, b["text"]) for b in hl)
+        check("Ít chữ (một thông điệp)", total <= T["headline_max"], f"headline {total} {unit} (≤ {T['headline_max']})")
         punch = [b for b in hl if b.get("punch")]
         for b in punch:
             h = b["box"][3] - b["box"][1]
             check("Dòng chốt là chữ lớn nhất, đọc được ở 168 px", h >= R["min_headline_height_ratio"]
                   and all(h >= (o["box"][3] - o["box"][1]) - 1e-6 for o in texts), f"cao {h:.0%} khung")
         for b in labels:
-            n = sum(ch not in punct for ch in b["text"])
-            check("Nhãn chủ đề ngắn", n <= R["label_max_chars"], f"{n} ký tự (≤ {R['label_max_chars']})")
+            n = P.count(st, b["text"])
+            check("Nhãn chủ đề ngắn", n <= T["label_max"], f"{n} {unit} (≤ {T['label_max']})")
         # facts: numbers in the headline must come from the video, not from memory
         spec_path = Path(lay.get("spec") or "")
         spec = {}
@@ -180,7 +172,7 @@ def main():
         check("Con số trong headline có nguồn (facts)", not missing,
               "mọi con số có trong facts" if not missing else "thiếu nguồn cho " + "、".join(missing))
         if facts:
-            corpus, files = project_text(spec_path) if spec_path.is_file() else ("", [])
+            corpus, files = project_text(st, spec_path) if spec_path.is_file() else ("", [])
             if not files:
                 check("Facts có trong phụ đề/kịch bản", False, "không tìm thấy input/ của dự án để đối chiếu")
             else:
@@ -191,18 +183,21 @@ def main():
     if not headline_style:
         check("Một dòng hook", len(by["hook"]) <= 1, f"{len(by['hook'])} dòng")
     for b in by["hook"]:
-        check("Hook ngắn", len(b["text"]) <= R["hook_max_chars"], f"{len(b['text'])} ký tự (≤ {R['hook_max_chars']})")
+        n = n_classic(b["text"])
+        check("Hook ngắn", n <= T["hook_max"], f"{n} {unit} (≤ {T['hook_max']})")
         h = b["box"][3] - b["box"][1]
         check("Hook đọc được trên điện thoại", h >= R["min_hook_height_ratio"], f"cao {h:.0%} khung")
     for b in by["title"]:
-        check("Tiêu đề ngắn", len(b["text"]) <= R["title_max_chars"], f"{len(b['text'])} ký tự (≤ {R['title_max_chars']})")
+        n = n_classic(b["text"])
+        check("Tiêu đề ngắn", n <= T["title_max"], f"{n} {unit} (≤ {T['title_max']})")
         h = b["box"][3] - b["box"][1]
         check("Tiêu đề là chữ lớn nhất, đọc được ở 168 px", h >= R["min_title_height_ratio"], f"cao {h:.0%} khung")
     for b in by["title_accent"]:
-        check("Phần nhấn ngắn", len(b["text"]) <= R["title_accent_max_chars"], f"{len(b['text'])} ký tự")
+        n = n_classic(b["text"])
+        check("Phần nhấn ngắn", n <= T["title_accent_max"], f"{n} {unit}")
     if not headline_style:
-        readable = sum(sum(ch not in punct for ch in b["text"]) for k in by for b in by[k])
-        check("Ít chữ (một thông điệp)", readable <= R["readable_max_chars"], f"{readable} ký tự cần đọc (≤ {R['readable_max_chars']})")
+        readable = sum(P.count(st, b["text"]) for k in by for b in by[k])
+        check("Ít chữ (một thông điệp)", readable <= T["readable_max"], f"{readable} {unit} cần đọc (≤ {T['readable_max']})")
 
     # ---- picture: one large subject that stands out
     subs = lay.get("subjects", [])

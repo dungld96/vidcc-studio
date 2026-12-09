@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { CheckResult, Settings } from '@shared/types'
+import type { BotStatus, BotVia, CheckResult, Settings } from '@shared/types'
 import { api, errMsg } from '../lib'
 import { ErrorBundleButton } from '../components/ErrorBundle'
-import StockLibrary from '../components/StockLibrary'
 import { UpdateCard } from '../components/UpdateCard'
 
-// Intro/outro defaults are saved by StockLibrary itself; never overwrite them with this page's stale copy.
-const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, ...rest }: Settings) => (void _i, void _o, rest)
+// The channel the app shows is saved by the channel switcher; never overwrite it with this page's stale copy
+// (nor the old intro/outro defaults the channel migration reads).
+const withoutDefaults = ({ defaultIntro: _i, defaultOutro: _o, currentChannel: _c, ...rest }: Settings) => (void _i, void _o, void _c, rest)
 
 // Claude Code's model aliases (always the latest of each family); anything else goes under "Khác…".
 const MODELS: [string, string][] = [
@@ -23,12 +23,17 @@ export default function SettingsPage() {
   const [installing, setInstalling] = useState(false)
   const [g, setG] = useState({ configured: false, connected: false })
   const [msg, setMsg] = useState('')
+  const [bots, setBots] = useState<Partial<Record<BotVia, BotStatus>>>({})
 
   const recheck = () => { setChecks(null); api.checks().then(setChecks); api.google.status().then(setG) }
   useEffect(() => {
     api.settings.get().then((v) => { setS(v); setCustomModel(!isAlias(v.model)) })
     recheck()
-    return api.onPush((ev) => { if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000)) })
+    for (const via of ['telegram', 'slack'] as const) api.bots.status(via).then((b) => setBots((x) => ({ ...x, [via]: b }))).catch(() => {})
+    return api.onPush((ev) => {
+      if (ev.kind === 'job' && ev.projectId === '_setup' && ev.job.message) setSetupLog((l) => (l + '\n' + ev.job.message).slice(-6000))
+      if (ev.kind === 'bot') setBots((x) => ({ ...x, [ev.via]: ev.status }))
+    })
   }, [])
 
   if (!s) return null
@@ -104,17 +109,18 @@ export default function SettingsPage() {
       <section className="card">
         <h2>Python & dự án</h2>
         <label className="field"><span>Python để tạo môi trường (py / python / đường dẫn python.exe)</span><input value={s.pythonPath} onChange={(e) => set({ pythonPath: e.target.value })} /></label>
-        <label className="field"><span>Thư mục chứa dự án</span>
+        <label className="field"><span>Thư mục chứa các kênh và dự án (mỗi kênh một thư mục con)</span>
           <div className="row"><input className="grow" value={s.projectsRoot} onChange={(e) => set({ projectsRoot: e.target.value })} />
             <button onClick={async () => { const p = await api.pickFolder(); if (p) set({ projectsRoot: p }) }}>Chọn…</button></div>
         </label>
         <label className="field inline"><span>Số tiến trình render (0 = tự động)</span><input type="number" min={0} max={16} value={s.renderJobs} onChange={(e) => set({ renderJobs: Number(e.target.value) })} /></label>
       </section>
 
-      <StockLibrary />
+      <p className="small muted">Intro / outro nằm trong cài đặt của từng kênh (nút “⚙ Kênh” trên thanh trên cùng).</p>
 
       <section className="card">
-        <h2>Google Drive</h2>
+        <h2>Google Drive (tài khoản chung)</h2>
+        <p className="small muted">Các kênh dùng tài khoản này, trừ kênh đăng nhập tài khoản riêng ở ⚙ Kênh → Google Drive của kênh.</p>
         <p className="small muted">
           Tạo OAuth client loại <b>Desktop app</b> trong Google Cloud Console (APIs &amp; Services → Credentials), bật Google Drive API, rồi dán Client ID / Client secret vào đây. Token được mã hoá và chỉ app dùng.
         </p>
@@ -153,10 +159,112 @@ export default function SettingsPage() {
         </>}
       </section>
 
+      <BotCard via="telegram" s={s} set={set} status={bots.telegram ?? null} onStatus={(b) => setBots((x) => ({ ...x, telegram: b }))} />
+      <BotCard via="slack" s={s} set={set} status={bots.slack ?? null} onStatus={(b) => setBots((x) => ({ ...x, slack: b }))} />
+
       <div className="row sticky-save">
         <button className="primary" onClick={save}>Lưu cài đặt</button>
         {msg && <span className="small">{msg}</span>}
       </div>
     </div>
+  )
+}
+
+const BOT_STATE: Record<BotStatus['state'], string> = {
+  off: 'Đang tắt', 'no-token': 'Chưa có token', starting: 'Đang kết nối…', running: 'Đang chạy',
+  retrying: 'Mất kết nối, đang thử lại', stopped: 'Đã dừng'
+}
+
+const WHAT_BOTS_DO = <>
+  Điều khiển app từ điện thoại khi không ngồi ở máy: tạo một dự án <b>Tự động hoàn toàn</b> từ link Google Drive và chạy ngay,
+  xem dự án đang chạy, dừng dự án, nhận thông báo khi bắt đầu, khi hết hạn mức và khi kết thúc. Mỗi lần chỉ một dự án; không tạo
+  được khi đang có việc chạy. Duyệt, sửa và tải lên Drive vẫn làm trên máy này. App phải mở và máy không được ngủ.
+</>
+
+/** A remote control bot (3.6): the switch and the tokens are settings (saved with "Lưu cài đặt"); pairing and the test
+ * message act at once. Telegram and Slack can be on together; notes go to both. */
+function BotCard(p: { via: BotVia; s: Settings; set: (x: Partial<Settings>) => void; status: BotStatus | null; onStatus: (b: BotStatus) => void }) {
+  const { s, status: b, via } = p
+  const [msg, setMsg] = useState('')
+  const slack = via === 'slack'
+  const on = slack ? s.slackEnabled : s.telegramEnabled
+  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+    setMsg('')
+    try { await fn(); if (ok) setMsg(ok) } catch (e) { setMsg(errMsg(e)) }
+  }
+  const live = b?.state === 'running'
+  const pairText = slack ? `ghepnoi ${b?.pairing?.code ?? ''}` : `/start ${b?.pairing?.code ?? ''}`
+  const link = !slack && b?.bot && b.pairing ? `https://t.me/${b.bot}?start=${b.pairing.code}` : ''
+  const label = slack ? 'Kết nối Slack bot' : 'Kết nối Telegram bot'
+  return (
+    <section className="card">
+      <div className="row">
+        <h2 className="grow">{slack ? 'Slack bot' : 'Telegram bot'}</h2>
+        <span className="small">{label}</span>
+        <label className="switch" title={label}>
+          <input type="checkbox" checked={on} onChange={(e) => p.set(slack ? { slackEnabled: e.target.checked } : { telegramEnabled: e.target.checked })} />
+          <span className="slider" />
+        </label>
+      </div>
+      <p className="small muted">{WHAT_BOTS_DO}{slack ? ' Bật được cùng lúc với Telegram bot.' : ''}</p>
+      {on && <>
+        {slack ? <>
+          <ol className="small muted">
+            <li>Mở <a href="https://api.slack.com/apps">api.slack.com/apps</a> → <b>Create New App</b> → <b>From a manifest</b> → chọn workspace → dán manifest (nút bên dưới, tab JSON) → <b>Create</b>.</li>
+            <li><b>Install to Workspace</b>, rồi copy <b>Bot User OAuth Token</b> (<code>xoxb-…</code>) ở <b>OAuth &amp; Permissions</b>.</li>
+            <li>Ở <b>Basic Information → App-Level Tokens</b>: <b>Generate Token and Scopes</b>, thêm quyền <code>connections:write</code>, copy token (<code>xapp-…</code>).</li>
+            <li>Dán 2 token vào đây, bấm <b>Lưu cài đặt</b>, rồi <b>Ghép nối</b>. Bot chỉ nghe đúng tài khoản Slack đã ghép, trong tin nhắn riêng với bot; lệnh gõ không có dấu <code>/</code>: <code>moi</code>, <code>trangthai</code>, <code>dung</code>, <code>huy</code>.</li>
+          </ol>
+          <div className="row">
+            <button onClick={() => act(async () => navigator.clipboard.writeText(await api.bots.slackManifest()), 'Đã copy manifest')}>Copy manifest</button>
+            <span className="small muted">Token được mã hoá, chỉ app dùng, agent không thấy.</span>
+          </div>
+          <div className="grid2">
+            <label className="field"><span>Bot token</span>
+              <input type="password" value={s.slackBotToken} onChange={(e) => p.set({ slackBotToken: e.target.value.trim() })} placeholder="xoxb-…" />
+            </label>
+            <label className="field"><span>App-level token</span>
+              <input type="password" value={s.slackAppToken} onChange={(e) => p.set({ slackAppToken: e.target.value.trim() })} placeholder="xapp-…" />
+            </label>
+          </div>
+        </> : <>
+          <p className="small muted">
+            Trên Telegram, nhắn <b>@BotFather</b> → <code>/newbot</code> → đặt tên, rồi dán token vào đây và bấm <b>Lưu cài đặt</b>.
+            Token được mã hoá, chỉ app dùng, agent không thấy. Sau đó bấm <b>Ghép nối</b>: bot chỉ nghe đúng tài khoản Telegram đã ghép.
+          </p>
+          <label className="field"><span>Bot token</span>
+            <input type="password" value={s.telegramBotToken} onChange={(e) => p.set({ telegramBotToken: e.target.value.trim() })} placeholder="123456789:AA…" />
+          </label>
+        </>}
+        {b && <div className="row">
+          <span className={b.state === 'running' ? 'ok' : b.state === 'stopped' || b.state === 'retrying' ? 'bad' : 'muted'}>
+            {BOT_STATE[b.state]}{b.bot ? ` · ${slack ? '' : '@'}${b.bot}` : ''}
+          </span>
+          {b.reason && <span className="small muted grow">{b.reason}</span>}
+        </div>}
+        {b?.paired ? (
+          <div className="row">
+            <span className="ok grow">✓ Đã ghép với {b.paired.name}</span>
+            <button disabled={!live} onClick={() => act(() => api.bots.test(via), 'Đã gửi tin nhắn thử')}>Gửi thử</button>
+            <button onClick={() => act(async () => p.onStatus(await api.bots.unpair(via)))}>Huỷ ghép nối</button>
+          </div>
+        ) : b?.pairing ? (
+          <div className="field">
+            <span>{slack ? 'Trong Slack, mở tin nhắn riêng với app (mục Apps → VidCC Studio) và gửi' : `Trên Telegram, mở bot @${b.bot} và gửi`} (mã dùng được tới {new Date(b.pairing.until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}):</span>
+            <div className="row">
+              <code className="grow">{pairText}</code>
+              {link && <button onClick={() => api.openExternal(link)}>Mở Telegram</button>}
+            </div>
+          </div>
+        ) : (
+          <div className="row">
+            <button disabled={!live} onClick={() => act(async () => p.onStatus(await api.bots.pair(via)))}>Ghép nối</button>
+            {!live && <span className="small muted">{b?.state === 'retrying' || b?.state === 'starting'
+              ? `Ghép nối được khi bot đã kết nối ${slack ? 'Slack' : 'Telegram'}.` : 'Lưu cài đặt với token để bot chạy, rồi ghép nối.'}</span>}
+          </div>
+        )}
+        {msg && <p className="small">{msg}</p>}
+      </>}
+    </section>
   )
 }

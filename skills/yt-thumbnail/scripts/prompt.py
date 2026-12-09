@@ -7,7 +7,7 @@ with an image-generation AI. Optional: the thumbnail from make.py stays the defa
 Writes into --out:
   prompt.txt            picture only, NO text: paste it, generate, then bring the image back
                         and let make.py add text + brand (make.py <spec> --background <img>)
-  prompt_with_text.txt  the same, asking the AI to write the Japanese text itself
+  prompt_with_text.txt  the same, asking the AI to write the text itself, in the channel's language
                         (for use without the app; check every character)
   1_subject.jpg, 2_context.jpg (split), N_layout.jpg   images to attach, in this order
   prompt.json           what was used (spec, references), read by the app
@@ -20,6 +20,9 @@ Optional spec block, written by whoever makes the thumbnail (English):
   "ai": {"subject": "Admiral Tōgō Heihachirō, 1905 portrait in naval uniform",
          "context": "angry crowd at Hibiya Park, Tokyo, September 1905",
          "scene": "the victorious admiral against the riot his victory caused"}
+"context" is the right-hand panel of a split layout and, in every other layout, the setting
+painted behind the subject and under the text. Without it the image AI is left to fill the
+text side on its own and paints a blank wall.
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from make import AI_BOXES, SPLIT_CUT, headline_lines  # noqa: E402
+import thumbprofile as P  # noqa: E402
 
 # Where the text goes in a headline thumbnail (fractions of the frame), for the sketch and prompt
 TEXT_ZONES = {
@@ -43,7 +47,7 @@ TEXT_ZONES = {
 LAYOUT_TEXT = {
     "left": "the LEFT 48% of the frame",
     "right": "the RIGHT 48% of the frame",
-    "split": "the right-hand panel (right of the diagonal)",
+    "split": "the right-hand panel (right of the diagonal edge)",
     "center": "the bottom 35% of the frame",
 }
 
@@ -97,7 +101,7 @@ def sketch(layout: str, st: dict, headline: bool):
     t = TEXT_ZONES[layout] if headline else {"left": [0.035, 0.05, 0.56, 0.84], "right": [0.44, 0.05, 0.965, 0.84],
                                             "split": [0.53, 0.05, 0.965, 0.84], "center": [0.08, 0.62, 0.92, 0.84]}[layout]
     d.rectangle([t[0] * W, t[1] * H, t[2] * W, t[3] * H], outline=(230, 230, 230), width=4)
-    d.text((t[0] * W + 20, t[1] * H + 20), "TEXT AREA\n(simple background,\nno faces)", font=f, fill=(245, 245, 245))
+    d.text((t[0] * W + 20, t[1] * H + 20), "TEXT AREA\n(the scene goes on here,\nsoft focus, no faces)", font=f, fill=(245, 245, 245))
     tz = st["rules"]["timestamp_zone"]
     d.rectangle([tz[0] * W, tz[1] * H, W - 1, H - 1], fill=(110, 110, 110))
     d.text((tz[0] * W + 10, tz[1] * H + 20), "keep empty", font=f, fill=(230, 230, 230))
@@ -113,9 +117,14 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
     att = "; ".join(f"image {i + 1} = {what}" for i, (_, what) in enumerate(refs))
     boxes = AI_BOXES[layout]
     subject = ai.get("subject") or "the main subject of image 1"
+    # What fills the text side: a real place with depth, never a backdrop. A bare "keep it simple"
+    # makes image AIs paint a flat wall there.
+    setting = ai.get("context") or ("the real place and period of this story" + (" (see the idea above)" if ai.get("scene") else ""))
+    A = st["ai"]
+    q0, q1 = A["quotes"]
+    lang = f"{A['language']} " if A["language"] else ""
     L = [
-        f"Create a YouTube thumbnail picture, exactly {W}×{H} px (16:9), for a Japanese history "
-        f"documentary channel. Style: {st['ai']['style']}.",
+        f"Create a YouTube thumbnail picture, exactly {W}×{H} px (16:9), for {A['channel']}. Style: {A['style']}.",
         "",
         f"Attached: {att}.",
         "Use the attached photographs as the factual reference: paint the same people, faces, "
@@ -130,7 +139,7 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
         x_top, x_bot = SPLIT_CUT
         L += [
             f"- Two panels divided by a straight diagonal from {pct(x_top)} of the width at the top "
-            f"to {pct(x_bot)} at the bottom (leave the dividing line itself plain; a gold line is added later).",
+            f"to {pct(x_bot)} at the bottom: the two panels simply meet along it, with no line, border or frame.",
             f"- Left panel: {subject}, large, {box_text(boxes['subject'])}, head and shoulders, the face "
             f"in the upper third, looking into the frame. Mood \"{mood}\" ({moods[mood]['use']}): "
             f"shadows {moods[mood]['shadow']}, highlights {moods[mood]['highlight']}. Brightest, sharpest, "
@@ -147,18 +156,24 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
             f"- Mood \"{mood}\" ({moods[mood]['use']}): shadows {moods[mood]['shadow']}, highlights "
             f"{moods[mood]['highlight']}"
             + ("." if headline_lines(spec) else "; the surroundings darker and desaturated, soft vignette."),
+            f"- Setting: {setting}. The subject stands inside it, and it fills the whole frame behind "
+            "and beside the subject with real depth: a foreground, a middle distance and a far view or "
+            "an opening (a window, a doorway, a street, the sky), lit by a clear source of light.",
         ]
     if headline_lines(spec):
         L += [
             f"- {LAYOUT_TEXT[layout][0].upper() + LAYOUT_TEXT[layout][1:]} carries two lines of very large text, "
-            "so keep it simple and uncluttered there (sky, sea, a wall, a softly lit street), with no "
-            "faces or important detail. It does NOT need to be dark: the text gets its own shading.",
+            "so the setting continues there seen further away, in soft focus (shallow depth of field, a "
+            "little atmospheric haze): large soft shapes, light and colour that still say where we are, "
+            "with no faces and no sharp small detail. Never an empty backdrop there: no blank wall, plain "
+            "studio background or flat colour. It does NOT need to be dark: the text gets its own shading.",
             "- Natural, bright colours and warm daylight or firelight on faces; no heavy vignette, no "
             "black areas, no overall dark grading.",
         ]
     else:
         L += [
-            f"- Keep {LAYOUT_TEXT[layout]} dark, calm and low in detail: big text goes there"
+            f"- Keep {LAYOUT_TEXT[layout]} dark, calm and soft (the setting in shadow and soft focus, "
+            "not an empty backdrop or blank wall): big text goes there"
             + (" (a short line at the top, a huge title at the bottom)." if layout != "center" else "."),
         ]
     L += [
@@ -177,19 +192,20 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
         L += ["Text (spell every character exactly as written; no other text anywhere):"]
         n = 1
         if label:
-            L += [f"{n}. Small label at the top {side}: 「{label}」 in white bold sans-serif on a solid red "
+            L += [f"{n}. Small label at the top {side}: {q0}{label}{q1} in white bold sans-serif on a solid red "
                   f"({C['label_band']}) band, about 5% of the image height."]
             n += 1
         for i, t in enumerate(lines):
             last = i == len(lines) - 1
             L += [f"{n}. {'Last' if last else 'First'} headline line, {side}, the {'BIGGEST' if last else 'second biggest'} "
-                  f"text, very bold Japanese sans-serif (Gothic), about {24 if last else 18}% of the image height: "
-                  f"「{t}」 in {'yellow ' + C['headline_punch'] if last else 'white ' + C['headline']} with a thick black outline and a soft shadow."]
+                  f"text, {A['headline_font']}, about {24 if last else 18}% of the image height: "
+                  f"{q0}{t}{q1} in {'yellow ' + C['headline_punch'] if last else 'white ' + C['headline']} with a thick black outline and a soft shadow."]
             n += 1
         where = "at the top right, just under the label" if layout == "right" else "at the bottom left"  # as make.py
-        L += [f"{n}. Small channel name 「{st['channel']}」 in gold {C['brand']} serif {where} "
-              "(never bottom-right). Text never covers a face. A soft dark shade right behind the headline is fine; no big black box.",
-              "Before finishing, compare every Japanese character with: " + " / ".join([label] * bool(label) + lines),
+        if st["channel"]:
+            L += [f"{n}. Small channel name {q0}{st['channel']}{q1} in gold {C['brand']} serif {where} (never bottom-right)."]
+        L += ["Text never covers a face. A soft dark shade right behind the headline is fine; no big black box.",
+              f"Before finishing, compare every {lang}character with: " + " / ".join([label] * bool(label) + lines),
               ""]
     elif with_text:
         avoid = [a for a in avoid if not a.startswith("any text")]
@@ -198,17 +214,18 @@ def build(spec: dict, st: dict, refs: list[tuple[str, str]], with_text: bool) ->
         side = {"left": "left", "right": "right", "split": "right", "center": "centre"}[layout]
         L += ["Text (spell every character exactly as written; no other text anywhere):"]
         if hook:
+            under = f", with a short gold ({C['cut_line']}) underline" if st["motif"]["underline"] else ""
             L += [f"1. Short line at the top {side}, bold sans-serif, yellow {C['hook_accent']} with a thin "
-                  f"black outline, with a short gold ({C['cut_line']}) underline: {hook}"]
-        L += [f"{2 if hook else 1}. Title at the bottom {side}, very large bold Japanese serif (Mincho), "
-              f"about 20% of the image height: 「{title}」 in white {C['title']} with a thick "
+                  f"black outline{under}: {hook}"]
+        L += [f"{2 if hook else 1}. Title at the bottom {side}, {A['title_font']}, "
+              f"about 20% of the image height: {q0}{title}{q1} in white {C['title']} with a thick "
               f"{C['title_stroke']} outline"
-              + (f", followed directly by 「{acc}」 at {round(S['title_accent_ratio'] * 100)}% of that size "
-                 f"in red {C['title_accent']} with a white outline." if acc else "."),
-              f"Small channel name 「{st['channel']}」 in gold {C['brand']} serif in a top corner "
-              "(never bottom-right). Text never covers a face.",
-              "Before finishing, compare every Japanese character with: "
-              + " / ".join(t for t in (hook, title, acc) if t),
+              + (f", followed directly by {q0}{acc}{q1} at {round(S['title_accent_ratio'] * 100)}% of that size "
+                 f"in red {C['title_accent']} with a white outline." if acc else ".")]
+        if st["channel"]:
+            L += [f"Small channel name {q0}{st['channel']}{q1} in gold {C['brand']} serif in a top corner (never bottom-right)."]
+        L += ["Text never covers a face.",
+              f"Before finishing, compare every {lang}character with: " + " / ".join(t for t in (hook, title, acc) if t),
               ""]
     L += ["Avoid: " + "; ".join(avoid) + "."]
     if not with_text:
@@ -221,11 +238,11 @@ def main():
     ap.add_argument("spec")
     ap.add_argument("--thumb", help="accepted for compatibility; no longer attached (a layout sketch is)")
     ap.add_argument("--out")
-    ap.add_argument("--style", default=str(HERE.parent / "style.json"))
+    ap.add_argument("--style", help="the channel's profile (default: the project's channel/thumbnail/style.json)")
     a = ap.parse_args()
     spec_path = Path(a.spec).resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    st = json.loads(Path(a.style).read_text(encoding="utf-8"))
+    st = P.load(P.find(spec_path, a.style))
     layout = spec.get("layout", "left")
     if layout not in AI_BOXES:
         sys.exit(f"unknown layout {layout}")

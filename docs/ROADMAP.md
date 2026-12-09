@@ -94,6 +94,7 @@ việc không còn người duyệt.
 - **Xong khi:** đề tài lịch sử Nhật có ≥ 30% ảnh từ nguồn Nhật.
 
 ### 1.4 Mẫu phong cách theo kênh `[ ]`
+Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] `work/render.json` mở rộng thành preset: font, màu, thẻ chương, phụ đề, grade, chuyển cảnh
 - [ ] Thư viện preset trong app; chọn khi tạo dự án
 - [ ] "Giống kênh X": agent phân tích vài khung hình mẫu do người dùng cung cấp rồi đề xuất preset
@@ -171,18 +172,185 @@ việc không còn người duyệt.
 - [ ] Đọc lượt xem / tỉ lệ giữ chân (YouTube Analytics), gợi ý điều chỉnh preset
 - **Xong khi:** dashboard dự án hiện số liệu 7 ngày đầu.
 
-### 3.5 Nhiều kênh: hồ sơ kênh dùng chung một skill thumbnail `[ ]`
-Đã chốt hướng: **một skill `yt-thumbnail` dùng chung, mỗi kênh một hồ sơ** (không nhân bản skill).
-Hiện skill gắn cứng với 時代の断面 ở `style.json`, nội dung `SKILL.md`, mô-típ nhát cắt vàng,
-cách đếm chữ theo ký tự (chỉ đúng với tiếng Nhật) và danh sách font Nhật.
-- [ ] `skills/yt-thumbnail/styles/<channel>.json`: tên kênh, màu, font, cỡ chữ, tông cảm xúc, mô-típ
-      (bật/tắt nhát cắt), **ngôn ngữ** và cách đếm chữ (`chars` cho ja/zh, `words` cho vi/en: 2–5 từ),
-      cộng một đoạn mô tả ngắn: giọng văn hook, chủ đề nhạy cảm cần tránh
-- [ ] `make.py` / `check.py` nhận `"channel"` trong spec; font chọn theo ngôn ngữ (font tiếng Việt phải đủ dấu)
-- [ ] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, quy định YouTube); phần riêng đọc từ hồ sơ kênh
-- [ ] App: mỗi dự án chọn kênh khi tạo (như intro/outro); kênh mang theo intro/outro mặc định (1.7) và mẫu phong cách video (1.4)
-- [ ] Chuyển 時代の断面 thành hồ sơ đầu tiên; thumbnail đã làm cho kênh này phải ra giống hệt trước khi đổi
-- **Xong khi:** thêm một kênh mới (ví dụ kênh tiếng Việt) chỉ bằng một file hồ sơ, không sửa code, và thumbnail của kênh đó đạt `check.py`.
+### 3.7 Tiêu đề video theo kênh `[x]`
+- [x] Tiêu đề YouTube là mục bàn giao riêng: `output/title.txt` (chỉ tiêu đề) + `output/titles.json` (các phương án kèm lý do,
+      phương án đang dùng, ai chọn, kết quả kiểm tra); `description.txt` không còn dòng tiêu đề (copy thẳng vào ô mô tả)
+- [x] Cấu hình kênh "Tiêu đề video": hướng dẫn tạo / chọn tiêu đề (prompt), độ dài tối thiểu – tối đa, số phương án
+      (mặc định theo ngôn ngữ: 30–40 ký tự cho ja/zh/ko, 45–70 cho ngôn ngữ khác); dự án chép sang `channel/title.json`,
+      theo "Cập nhật theo kênh"; trợ lý kênh điền mục `title` từ phần tìm hiểu kiểu tiêu đề của mảng nội dung
+- [x] `toolkit/title.py` (rules / set / pick / check, khoá `title`): độ dài, tối đa 100 ký tự, không `<` `>`, một dòng;
+      cảnh báo thẻ 【…】 mở đầu, trùng chữ thumbnail, thiếu phương án. Chế độ tự động chỉ bàn giao khi tiêu đề đạt
+- [x] Tab Bàn giao: thẻ "Tiêu đề YouTube" (Copy, số ký tự, các phương án, Chọn / Sửa); lựa chọn của người được giữ
+      (`by: human`, agent không thay); bot báo bàn giao kèm tiêu đề
+- **Xong khi:** một video bàn giao có `title.txt` đạt kiểm tra theo cấu hình của kênh, chọn lại / sửa được ở tab Bàn giao.
+
+### 3.6 Điều khiển từ xa qua Telegram bot / Slack bot `[~]`
+- [x] Cài đặt: nút gạt "Kết nối Telegram bot", token mã hoá, ghép nối bằng mã một lần (5 phút), gửi thử, trạng thái bot
+      (`src/main/telegram.ts`; long polling, không mở cổng; chỉ nghe một tài khoản, chat riêng; người lạ không được trả lời;
+      ghép nối và vị trí đã đọc ở `<userData>/telegram.json`; đổi sang bot khác thì ghép lại, token gõ sai thì giữ ghép nối)
+- [x] `/moi` chỉ tạo dự án **Tự động hoàn toàn** từ link Drive (kiểm tra thư mục có audio + `.srt`), mỗi lần một dự án:
+      từ chối khi có bất cứ việc gì chạy (dự án tự động, agent làm việc hoặc chờ hạn mức, hàng đợi, nhập đầu vào, tác vụ);
+      `/trangthai`, `/dung` (xác nhận, `auto.handover`), `/huy`; nút bấm dùng một lần, phiên `/moi` hết hạn sau 10 phút
+- [x] Thông báo cho mọi lượt chạy tự động: bắt đầu / không chạy được, hết hạn mức, kết thúc; không nhập được đầu vào
+- [x] Lỗi mạng thử lại giãn dần, 429 chờ theo Telegram, 401 / 409 lặp lại thì dừng và báo trong Cài đặt; không ghi token vào log
+      (gọi Telegram bằng `net.fetch` của Electron nên đi theo proxy / VPN của Windows như trình duyệt; kết nối không được thì gợi ý bật VPN)
+- [x] Slack bot (Socket Mode, không mở cổng): cùng lệnh và thông báo với Telegram (`src/main/remote.ts` dùng chung,
+      `src/main/slack.ts` lo kết nối), bật được cùng lúc, thông báo tới cả hai
+      (2 token mã hoá; app Slack tạo từ manifest có sẵn; báo nhận mọi envelope ngay, bỏ sự kiện trùng, mở socket mới khi Slack
+      ngắt hoặc máy thức dậy, Socket Mode bị tắt / token sai thì dừng và báo; chỉ nghe một người, trong tin nhắn riêng)
+- [x] Cập nhật app từ bot: lệnh `capnhat` (phiên bản, kiểm tra bản mới), thông báo khi bản mới tải xong, nút
+      "Khởi động lại để cập nhật" (xác nhận một lần, chỉ khi không có việc gì chạy, không bao giờ hiện hộp thoại thoát trên PC);
+      sau khi mở lại, bot báo đã lên bản mới hay chưa (`<userData>/remote-update.json`). Cần cài kiểu "chỉ mình tôi" (không có UAC)
+- [ ] Chạy thật với một bot Telegram trên Windows
+- [ ] Chạy thật với một app Slack trên Windows
+- Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ bot.
+- **Xong khi:** từ điện thoại tạo một dự án bằng link Drive, nhận thông báo bắt đầu và bàn giao, không chạm vào máy tính.
+
+### 3.5 Kênh: tầng workspace giữa app và dự án `[x]`
+Đã chốt hướng: thêm tầng **Kênh** giữa app và dự án. Mọi thứ riêng của một kênh nằm trong cấu hình kênh,
+không gắn cứng trong code hay skill. Hiện skill thumbnail gắn cứng với 時代の断面 (`style.json`, nội dung `SKILL.md`,
+mô-típ nhát cắt vàng, cách đếm chữ theo ký tự chỉ đúng với tiếng Nhật, danh sách font Nhật), intro/outro mặc định
+nằm trong Cài đặt chung, font phụ đề chỉ có bản JP.
+
+**Đã chốt:**
+- **Ba tầng.** App (máy, tài khoản Claude): đường dẫn Claude/Python/Git Bash, model, effort, số luồng render, API tạo ảnh,
+  Google OAuth client, hàng đợi. Kênh: tên, ngôn ngữ, hồ sơ thumbnail, font, thư viện intro/outro và mặc định, mẫu phong cách
+  video (1.4), nhạc/preset âm thanh, brief mặc định, ghi chú cho agent, thư mục Drive giao bài, đăng nhập Google/YouTube.
+  Dự án: đầu vào, brief riêng, những gì chỉnh đè lên mặc định của kênh.
+- **Một kênh = một ngôn ngữ.** Ngôn ngữ, font và cách đếm chữ là thuộc tính của kênh. Bản tiếng khác của một video (3.3)
+  là một dự án mới ở kênh khác, tạo từ dự án gốc.
+- **Thư mục:** `<projectsRoot>/<kênh>/channel.json` + file của kênh (font, logo, intro/outro, ảnh mẫu thumbnail) + các thư mục
+  dự án của kênh. File là nguồn sự thật; mang cả kênh sang máy khác bằng cách chép một thư mục.
+- **Dự án chép cấu hình kênh, không trỏ thẳng vào kênh.** Lúc tạo dự án, phần cấu hình kênh được chép vào dự án (như
+  intro/outro đang chép vào `project.json`). Sửa kênh chỉ áp dụng cho dự án mới; dự án cũ đổi theo khi người dùng bấm
+  "Cập nhật theo kênh". Nhờ vậy render lại video cũ không âm thầm đổi hình và cache theo hash không vỡ.
+- **Agent chỉ đọc bản sao trong dự án,** không được ghi vào cấu hình kênh (deny rule + `guard.py`). Playbook vẫn chung cho mọi
+  kênh; kênh chỉ thêm một đoạn ghi chú ngắn (giọng văn, chủ đề nhạy cảm cần tránh, nguồn tư liệu ưu tiên), không đổi cách agent làm việc.
+- **Mỗi kênh một đăng nhập Google/YouTube.** OAuth client chung ở tầng app; token theo kênh, mã hoá (safeStorage) trong
+  `<userData>/channels/<id>/`, không bao giờ nằm trong thư mục kênh hay dự án; gói lỗi (`bundle.ts`) bỏ qua. Kênh chưa đăng nhập
+  riêng thì dùng tài khoản chung.
+- **Một hàng đợi chung** (giới hạn gói Pro/Max tính chung cả tài khoản): mỗi mục hiện tên kênh, có bộ lọc theo kênh, tạo hàng
+  loạt chọn kênh.
+
+**Bước 1 — Tầng Kênh trong app và trên đĩa**
+- [x] `channel.json` (`ChannelConfig` trong `src/shared/types.ts`), tạo / đổi tên / sửa kênh trong app; chọn kênh đang làm việc
+- [x] Dự án tạo trong thư mục kênh; `project.json` có `channel` (id + bản sao cấu hình); nút "Cập nhật theo kênh"
+- [x] Thư viện intro/outro và mặc định chuyển từ Cài đặt chung sang kênh
+- [x] Hàng đợi: tên kênh ở từng mục, bộ lọc, tạo hàng loạt theo kênh
+- [x] Chuyển dữ liệu cũ: tạo kênh 時代の断面, chuyển các dự án hiện có vào thư mục của nó; dự án mở lại được, phiên agent
+      khởi động lại từ file dự án (`recoveryPrompt`), render không phải làm lại (cache theo nội dung)
+- **Xong khi:** hai kênh song song trong app, mỗi kênh có dự án và intro/outro riêng; dự án cũ chạy tiếp bình thường trong kênh 時代の断面.
+
+**Bước 2 — Hồ sơ thumbnail theo kênh**
+
+Đã chốt:
+- **Hồ sơ nằm trong thư mục kênh:** `<kênh>/thumbnail/` gồm `style.json` (như hiện nay + `language`, `font_files`, `layouts`,
+  `text`, `motif`, `ai.channel` / `ai.headline_font` / `ai.title_font`), `guide.md` (phần viết riêng của kênh: headline mẫu,
+  câu sáo cần tránh, cách viết nhãn, đề tài cần tránh), `fonts/` (tuỳ chọn) và `examples/`. Dự án chép nó vào
+  `channel/thumbnail/` (agent chỉ đọc).
+- **Script tìm hồ sơ theo thứ tự:** `--style` → đi ngược từ file spec tìm `channel/thumbnail/style.json` → hồ sơ mặc định
+  kèm skill (mẫu `ja`, không in tên kênh). Script vẫn chạy độc lập; `thumbs.ts` đi cùng đường này. `.layout.json` ghi kênh + hash hồ sơ
+  (`check.py` báo khi hồ sơ đã đổi sau lúc dựng ảnh).
+- **4 bố cục (`left`, `right`, `split`, `center`) dùng chung cho mọi kênh,** không có nhánh code theo kênh. Hồ sơ chỉ chọn
+  bố cục được dùng, màu, font, cỡ chữ và bật/tắt gạch chân. **`split` bỏ hẳn đường chéo vàng, cho mọi kênh.**
+- **Mẫu mặc định theo ngôn ngữ:** `ja` (giữ nguyên như 時代の断面: đếm ký tự, headline ≤ 16, dòng ≤ 9, nhãn ≤ 12) và `en`
+  (đếm từ: headline ≤ 5 từ, dòng ≤ 3, nhãn ≤ 5; năm tính một từ, dấu câu không tính). Ngôn ngữ khác (kể cả tiếng Việt)
+  bắt đầu từ mẫu gần nhất rồi chỉnh trong hồ sơ.
+
+Việc cần làm:
+- [x] Ảnh chuẩn: dựng toàn bộ spec trong `examples/` bằng code hiện tại trước khi sửa, giữ làm bài kiểm tra
+      (`skills/yt-thumbnail/tests/golden.py`: mọi bố cục, kiểu cũ và mới, ảnh AI, tiếng Nhật/Anh/Việt; so pixel, bố cục, kết quả `check.py`)
+- [x] `make.py`: font từ hồ sơ (tên font đóng kèm hoặc file trong `thumbnail/fonts/`), mặt chữ của `.ttc` chọn theo `language`
+      (bỏ chọn "JP" viết cứng); gạch chân theo `motif`; bỏ đường chéo của `split`
+- [x] `check.py`: đếm theo `text.count` (`chars` / `words`), bộ dấu câu theo ngôn ngữ; đọc số theo ngôn ngữ
+      (ja: số kanji, chữ số toàn khổ; en: "6,000" = 6000; vi: "6.000" = 6000, "6,5" = 6.5);
+      **kiểm tra mới:** font có glyph cho mọi ký tự trong chữ (không ô vuông, không mất dấu)
+- [x] `prompt.py`: mô tả kênh, ngôn ngữ và kiểu font lấy từ `ai` của hồ sơ, không viết cứng "Japanese"
+- [x] `prompt.py`: phía chữ không còn là "nền đơn giản (bầu trời, biển, bức tường…)" (ảnh AI ra toàn tường trống) mà là
+      bối cảnh thật (`ai.context`, giờ dùng cho mọi bố cục) nhìn xa, mờ nét, có chiều sâu; cấm nền trống / tường phẳng
+- [x] `SKILL.md` viết chung cho mọi kênh (10 nguyên tắc, quy trình, spec, quy định YouTube), mở đầu bằng "đọc
+      `channel/thumbnail/guide.md`"; phần tiếng Nhật chuyển sang `guide.md` của 時代の断面
+- [x] Mẫu hồ sơ `ja` và `en`; 時代の断面 thành hồ sơ đầu tiên (từ `style.json` + phần riêng của `SKILL.md` + `examples/`)
+- [x] App: thẻ "Thumbnail" trong trang kênh (màu, font có sẵn hoặc tải lên, giới hạn chữ, gạch chân, sửa `guide.md`,
+      xem trước bằng một spec mẫu); kênh mới bắt đầu từ mẫu theo ngôn ngữ hoặc sao chép hồ sơ kênh khác
+- [x] Cập nhật `CLAUDE.md` (phong cách kênh nằm trong hồ sơ kênh, không còn ở `style.json` của skill)
+- **Xong khi:** `left` / `right` / `center` của 時代の断面 ra giống hệt từng pixel và `check.py` cho kết quả như cũ; `split`
+  chỉ khác ở chỗ mất đường chéo; thêm một kênh tiếng Anh chỉ bằng hồ sơ, không sửa code, và thumbnail của nó đạt `check.py`.
+
+**Bước 3 — Font và chữ trong video theo ngôn ngữ kênh**
+- [x] App kèm một cặp font sans + serif phủ Latin và tiếng Việt đủ dấu (ví dụ Be Vietnam Pro + Noto Serif, OFL) qua
+      `scripts/fonts.mjs`, cạnh bộ Noto JP; kênh nào muốn font riêng thì tải lên thư mục kênh
+      (làm cùng bước 2: Be Vietnam Pro ExtraBold + Noto Serif Bold; thumbnail đã dùng, phụ đề / thẻ chương chưa)
+- [x] Font phụ đề / thẻ chương / thẻ chữ lấy từ kênh; font vào hash đoạn (`font_signature`)
+      (`use_project_fonts` trong `vidcc/common.py`: `font_files` của hồ sơ kênh, một bộ font cho cả thumbnail và video;
+      không có thì cặp font đóng kèm theo ngôn ngữ kênh; dự án chưa có kênh vẫn dùng font Nhật như trước)
+- [x] Ngắt dòng, nhận đề mục chương (`plan.py`) theo ngôn ngữ kênh thay vì đoán
+      (đề mục chương theo ngôn ngữ kênh: ja 第N章/序章/終章, en Chapter/Part/Prologue/Epilogue, vi Chương/Phần/Mở đầu/Kết luận.
+      Ngắt dòng giữ cách nhận từng dòng chữ: dòng có chữ Nhật/Trung ngắt theo ký tự, còn lại theo dấu cách; đúng với cả dòng
+      chữ Latin trong video tiếng Nhật, và không đổi pixel của video cũ)
+- [x] Video của 時代の断面 render lại giống hệt (hash đoạn không đổi)
+      (`font_signature` của dự án kênh ja và dự án chưa có kênh giống hệt trước; không phải tăng `"v"`)
+- **Xong khi:** một video tiếng Anh và một video tiếng Việt ra đúng chữ, đủ dấu ở phụ đề, thẻ chương và thumbnail.
+
+**Bước 4 — Phần còn lại theo kênh**
+- [x] Mẫu phong cách video (1.4) và preset âm thanh là mặc định của kênh
+      (`ChannelConfig.defaults.render` / `.audio` → `work/render.json` / `work/audio.json` của dự án mới, chỉ các khoá kênh đặt;
+      lấy được từ một dự án của kênh. Thư viện preset và "Giống kênh X" của 1.4 vẫn để ở mục 1.4)
+- [x] Brief mặc định và ghi chú cho agent của kênh
+      (brief, cách làm, bản nhẹ điền sẵn khi tạo dự án; ghi chú → `channel/notes.md` của dự án, agent đọc từ lời mở đầu /
+      playbook, đi theo "Cập nhật theo kênh")
+- [x] Thư mục Drive giao bài và đăng nhập Google theo kênh; đăng YouTube (3.2) dùng tài khoản của kênh
+      (token riêng `<userData>/channels/<id>/google-token.bin`, không có thì dùng tài khoản chung; nhập, tải lên dùng tài khoản
+      của kênh. Đăng YouTube chưa có (3.2): khi làm thì dùng cùng tài khoản này)
+- **Xong khi:** tạo dự án mới ở một kênh không phải chọn lại gì ngoài đầu vào.
+
+**Bước 5 — Trợ lý tạo kênh, duyệt và sửa tay**
+
+Đã chốt:
+- **Luồng:** ý tưởng → trợ lý hỏi và research → bản nháp đầy đủ → người dùng duyệt và sửa → kích hoạt. Trợ lý là **tuỳ chọn**:
+  hộp tạo kênh mặc định "Tạo với trợ lý", bên cạnh "Tự điền" (từ mẫu theo ngôn ngữ hoặc sao chép kênh khác). Cả hai lối
+  đi qua cùng một màn hình duyệt và cùng một script kiểm tra.
+- **Trợ lý** là một phiên Claude Code trong thư mục kênh, playbook riêng `playbook/CHANNEL.md` (hành vi sản phẩm như
+  `AGENT.md`), dùng model và effort của Cài đặt chung, hộp tạo kênh cho chọn model khác.
+  - Hỏi người dùng từng câu kèm phương án và khuyến nghị, những gì chỉ họ biết: tên kênh, ngôn ngữ, khán giả, chủ đề,
+    giọng điệu, kênh họ thích, điều muốn tránh, logo / màu có sẵn, intro/outro. Câu nào cũng có "Không chắc, trợ lý quyết".
+  - Tự research phần còn lại: kênh cùng thể loại, kiểu tiêu đề và thumbnail phổ biến, câu sáo nên tránh, màu và font hợp
+    ngôn ngữ, đề tài nhạy cảm. Chỉ dựa trên thông tin công khai (không xem được video, không có số liệu của kênh khác);
+    thumbnail kênh khác chỉ để phân tích phong cách, không sao chép.
+  - **Tự quyết là một lựa chọn** ("Để trợ lý tự quyết", bật từ đầu hoặc giữa chừng): trợ lý điền hết, mọi mục nó tự chọn
+    được đánh dấu là giả định; tên kênh và ngôn ngữ vẫn phải hỏi.
+  - Ghi thẳng vào file cấu hình kênh; UI đọc file, không lấy trạng thái từ chat. "Đủ" do script kiểm tra quyết định
+    (`channel.py check`: mục trống, sai kiểu, font thiếu glyph cho ngôn ngữ…), trợ lý hỏi tiếp theo những gì script báo thiếu.
+  - Dựng 2–3 thumbnail mẫu bằng hồ sơ nháp (ảnh tư liệu nó tự tải) để người dùng thấy diện mạo kênh và góp ý.
+- **Màn hình duyệt** gom theo nhóm (Nhận diện, Ngôn ngữ, Thumbnail, Nội dung và giọng văn, Video, Âm thanh, Tài khoản).
+  Mỗi mục ghi **nguồn**: người dùng trả lời / trợ lý research (kèm lý do ngắn) / **trợ lý giả định** (tô nổi). Thumbnail
+  mẫu nằm ngay trong màn hình. Kênh có hai trạng thái **nháp** và **đang dùng**; chỉ người dùng bấm "Kích hoạt kênh",
+  và chỉ khi script kiểm tra đạt.
+- **Sửa tay mọi cấu hình:** ô nhập theo loại (màu, font có sẵn hoặc tải lên, số, công tắc, soạn thảo `guide.md` / brief) và
+  chế độ sửa JSON. Nháp lưu được cả khi chưa hợp lệ; sửa xong thumbnail mẫu dựng lại ngay.
+- **Người sửa tay thì thắng:** mục người dùng sửa được đánh dấu của người dùng (như `status_by: "human"` / `locked`); trợ lý
+  không ghi đè mà đề xuất để người dùng nhận hoặc bỏ. Trợ lý biết người dùng vừa sửa gì qua ghi chú (`notifyAgent`).
+- **Một người ghi một lúc:** cấu hình kênh có khoá (`withLock` / `hold_lock`); agent đang ghi thì form chỉ đọc, và ngược lại.
+- **Sửa kênh đang dùng** vẫn được, kèm lời nhắc chỉ áp dụng cho dự án mới; mỗi lần lưu giữ bản trước (kèm thời điểm) để
+  quay lại. Gọi lại trợ lý được bất cứ lúc nào ("Nhờ trợ lý chỉnh kênh").
+
+Việc cần làm:
+- [x] `channel.py check` (toolkit, độc lập, `@@vidcc` như các script khác): kiểm tra đủ và hợp lệ, báo từng mục thiếu
+      (`toolkit/channel.py`: show / set / keep / check / preview trên bản nháp `<kênh>/assistant/draft/`; đủ = mọi mục có giá trị
+      và nguồn, hồ sơ hợp lệ, font vẽ được tên kênh và chữ mẫu, thumbnail mẫu dựng từ hồ sơ hiện tại và đạt `check.py`)
+- [x] Nguồn của từng mục (người dùng / research / giả định / sửa tay) lưu cạnh cấu hình kênh; trạng thái nháp / đang dùng
+      (`draft/sources.json`; `human.json` do app ghi; kênh mới là `draft`, không tạo được dự án cho tới khi kích hoạt)
+- [x] `playbook/CHANNEL.md` + chạy trợ lý trong thư mục kênh (dùng lại `agent.ts`), deny rule + `guard.py` như agent sản xuất
+      (`<kênh>/assistant/` là thư mục kiểu dự án `kind: 'channel-assistant'`; câu hỏi qua `state.py approval`; agent không sửa
+      thẳng bản nháp, chỉ qua `channel.py`)
+- [x] Hộp tạo kênh: "Tạo với trợ lý" / "Tự điền", ý tưởng ban đầu, chọn model, công tắc "Để trợ lý tự quyết"
+- [x] Màn hình duyệt theo nhóm, nguồn từng mục, thumbnail mẫu, nút "Kích hoạt kênh"
+- [x] Form sửa tay + chế độ JSON, khoá ghi, đề xuất của trợ lý cho mục người dùng đã sửa, giữ bản trước khi lưu
+      (khoá `draft`; form chỉ xem khi trợ lý đang làm; "Giữ nguyên" từng mục; bản cũ của kênh vào `<kênh>/versions/` trước mỗi lần
+      lưu / áp dụng, giữ 20 bản. Đã chạy thật với trợ lý (Sonnet, tự quyết): từ một câu ý tưởng ra bản nháp đạt check; sửa tay
+      brief và màu, nhờ trợ lý đổi chúng thì thành đề xuất, mục khác vẫn đổi; kích hoạt rồi tạo được dự án)
+- **Xong khi:** từ một câu ý tưởng, trợ lý ra bản nháp đạt `channel.py check` và thumbnail mẫu đạt `check.py`; người dùng sửa
+  vài mục bằng tay, gọi lại trợ lý mà các mục đó không bị đổi, rồi kích hoạt và tạo dự án đầu tiên trong kênh.
 
 ## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
 

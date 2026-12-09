@@ -3,7 +3,7 @@ import type { ProjectSummary } from '@shared/types'
 import { api, errMsg } from '../lib'
 
 /** "Đổi nguồn…" in the Inputs tab: point the project at another local folder or Drive link and import from it. */
-export default function ChangeSource({ id, current, close }: { id: string; current: ProjectSummary['source']; close: () => void }) {
+export default function ChangeSource({ id, current, close, channelId }: { id: string; current: ProjectSummary['source']; close: () => void; channelId?: string | null }) {
   const [kind, setKind] = useState<'local' | 'drive'>(current.kind)
   const [path, setPath] = useState(current.kind === 'local' ? current.path : '')
   const [url, setUrl] = useState(current.kind === 'drive' ? current.url : '')
@@ -11,7 +11,7 @@ export default function ChangeSource({ id, current, close }: { id: string; curre
   const [drive, setDrive] = useState({ configured: false, connected: false })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.google.status().then(setDrive) }, [])
+  useEffect(() => { api.google.status(channelId).then((g) => setDrive({ ...g, connected: g.connected || g.own })) }, [channelId])
 
   const pick = async () => { const p = await api.pickFolder(); if (p) setPath(p) }
   const ok = async () => {

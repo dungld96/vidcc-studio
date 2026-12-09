@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, FeedEvent, JobInfo, ProjectSnapshot, ShotEdit } from '@shared/types'
 import { autoRunning } from '@shared/types'
-import { agentRendering, api, fmtBytes } from '../lib'
+import { agentRendering, api, errMsg, fmtBytes } from '../lib'
 import Activity from '../components/Activity'
 import AutoBanner from '../components/AutoBanner'
 import Approvals from '../components/Approvals'
@@ -13,11 +13,15 @@ import Shots from '../components/Shots'
 import StageBoard from '../components/StageBoard'
 import ChangeSource from '../components/ChangeSource'
 import { agentLabel } from './Home'
+import { useChannels } from '../channels'
+import { languageName } from '@shared/types'
 
 type Tab = 'activity' | 'approvals' | 'assets' | 'shots' | 'audio' | 'preview' | 'delivery' | 'inputs'
 
 export default function ProjectView({ id }: { id: string }) {
   const [snap, setSnap] = useState<ProjectSnapshot | null>(null)
+  const channels = useChannels()
+  const [chanErr, setChanErr] = useState('')
   const [feed, setFeed] = useState<FeedEvent[]>([])
   const [status, setStatus] = useState<AgentStatus>('stopped')
   const [jobs, setJobs] = useState<JobInfo[]>([])
@@ -84,12 +88,35 @@ export default function ProjectView({ id }: { id: string }) {
     ['inputs', importProblem ? 'Đầu vào ⚠' : 'Đầu vào']
   ]
 
+  // 3.5: the project's copy of its channel, and whether the channel changed since
+  function channelLine() {
+    const s = snap!.summary
+    const ch = channels?.find((c) => c.id === s.channelId)
+    if (!s.channelId) return <div className="small warn-text">Chưa thuộc kênh nào: chuyển vào một kênh ở trang Dự án.</div>
+    if (!ch) return null
+    const copy = s.channel
+    const behind = !copy || copy.id !== ch.id || copy.rev !== ch.rev
+    return (
+      <div className="small row">
+        <span className="muted">Kênh: {copy?.name ?? ch.name} · {languageName(copy?.language ?? ch.language)}</span>
+        {behind && (
+          <button className="ghost small" disabled={autoRunning(s)} title={`Kênh đã đổi (${ch.name} · ${languageName(ch.language)}). Dự án giữ thông tin cũ tới khi bạn cập nhật.`}
+            onClick={() => { setChanErr(''); api.project.refreshChannel(id).catch((e) => setChanErr(errMsg(e))) }}>
+            ⟳ Cập nhật theo kênh
+          </button>
+        )}
+        {chanErr && <span className="bad">{chanErr}</span>}
+      </div>
+    )
+  }
+
   return (
     <div className="project">
       <div className="project-head">
         <div className="grow">
           <h1 className="ellipsis">{snap.summary.name}</h1>
           <div className="small muted ellipsis">{snap.summary.dir}</div>
+          {channelLine()}
         </div>
         <span className={`pill agent-${status}`}>{agentLabel(status)}</span>
         <button className="ghost" onClick={() => api.openPath(id, '.')}>Mở thư mục</button>
@@ -151,7 +178,7 @@ export default function ProjectView({ id }: { id: string }) {
                   {' '}<button className="small" onClick={() => setChangingSource(true)}>Đổi nguồn…</button>
                 </div>
               )}
-              {changingSource && !locked && <ChangeSource id={id} current={snap.summary.source} close={() => setChangingSource(false)} />}
+              {changingSource && !locked && <ChangeSource id={id} current={snap.summary.source} channelId={snap.summary.channelId} close={() => setChangingSource(false)} />}
               {snap.inputs.map((f) => <div key={f.name} className="file"><span className="grow">{f.name}</span><span className="muted small">{fmtBytes(f.size)}</span></div>)}
               <h3>Yêu cầu ban đầu</h3>
               <pre className="desc">{snap.summary.brief || '(trống)'}</pre>
