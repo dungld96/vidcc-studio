@@ -167,7 +167,7 @@ const endListeners: RunEnd[] = []
 /** Called once a run has ended and the project is back in guided mode (the production queue, 3.1). */
 export function onRunEnd(cb: RunEnd): void { endListeners.push(cb) }
 
-/** The production queue starts a project: autonomous mode with a fresh run (a project that ran
+/** The production queue (and the bots' "tieptuc") starts a project: autonomous mode with a fresh run (a project that ran
  * before goes on from where it is), then the usual pre-flight and kickoff. Returns how it went:
  * 'running', or 'blocked' with the pre-flight's reason. */
 export function startFromQueue(id: string): { started: boolean; reason?: string } {

@@ -213,7 +213,7 @@ function BotCard(p: { via: BotVia; s: Settings; set: (x: Partial<Settings>) => v
             <li>Mở <a href="https://api.slack.com/apps">api.slack.com/apps</a> → <b>Create New App</b> → <b>From a manifest</b> → chọn workspace → dán manifest (nút bên dưới, tab JSON) → <b>Create</b>.</li>
             <li><b>Install to Workspace</b>, rồi copy <b>Bot User OAuth Token</b> (<code>xoxb-…</code>) ở <b>OAuth &amp; Permissions</b>.</li>
             <li>Ở <b>Basic Information → App-Level Tokens</b>: <b>Generate Token and Scopes</b>, thêm quyền <code>connections:write</code>, copy token (<code>xapp-…</code>).</li>
-            <li>Dán 2 token vào đây, bấm <b>Lưu cài đặt</b>, rồi <b>Ghép nối</b>. Bot chỉ nghe đúng tài khoản Slack đã ghép, trong tin nhắn riêng với bot; lệnh gõ không có dấu <code>/</code>: <code>moi</code>, <code>trangthai</code>, <code>dung</code>, <code>huy</code>.</li>
+            <li>Dán 2 token vào đây, bấm <b>Lưu cài đặt</b>, rồi <b>Ghép nối</b>. Bot chỉ nghe đúng tài khoản Slack đã ghép, trong tin nhắn riêng với bot; lệnh gõ không có dấu <code>/</code>: <code>moi</code>, <code>trangthai</code>, <code>dung</code>, <code>tieptuc</code>, <code>huy</code>.</li>
           </ol>
           <div className="row">
             <button onClick={() => act(async () => navigator.clipboard.writeText(await api.bots.slackManifest()), 'Đã copy manifest')}>Copy manifest</button>
