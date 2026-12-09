@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { ChannelSummary } from '@shared/types'
+import type { ChannelSummary, StyleTemplate } from '@shared/types'
 import { LANGUAGES, languageName } from '@shared/types'
 import { api, errMsg } from '../lib'
 import StockLibrary from '../components/StockLibrary'
 import ThumbProfileEditor from '../components/ThumbProfileEditor'
+import StyleEditor from '../components/StyleEditor'
 import { ChannelDefaultsEditor, ChannelDrive } from '../components/ChannelDefaults'
 import ChannelAssistantPanel from '../components/ChannelReview'
 
@@ -28,6 +29,9 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
   const [model, setModel] = useState('')
   const [autoDecide, setAutoDecide] = useState(false)
   const [from, setFrom] = useState('')
+  const [template, setTemplate] = useState('')
+  const [templates, setTemplates] = useState<StyleTemplate[]>([])
+  useEffect(() => { api.style.templates().then((t) => { setTemplates(t); setTemplate((x) => x || t[0]?.id || '') }).catch(() => {}) }, [])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const taken = new Set((props.channels ?? []).map((c) => c.name.trim().toLowerCase()))
@@ -39,9 +43,9 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
     setBusy(true)
     try {
       const c = await api.channels.create(how === 'assistant'
-        ? { name: name.trim() || placeholder(), language: language || 'en', profileFrom: from || null,
+        ? { name: name.trim() || placeholder(), language: language || 'en', profileFrom: from || null, template: template || undefined,
             assistant: { idea: idea.trim(), autoDecide, model: model || undefined, given: { name: !!name.trim(), language: !!language } } }
-        : { name: name.trim(), language, profileFrom: from || null, manual: true })
+        : { name: name.trim(), language, profileFrom: from || null, template: template || undefined, manual: true })
       props.onCreated(c.id)
     } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
@@ -82,7 +86,14 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
           </label>
         </div>
       </>}
-      <label className="field"><span>Hồ sơ thumbnail bắt đầu từ</span>
+      {!from && templates.length > 0 && (
+        <label className="field"><span>Phong cách sản xuất (hình, nhạc, sound effect, hướng dẫn agent) bắt đầu từ mẫu</span>
+          <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+            {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="field"><span>Hồ sơ thumbnail {from ? 'và phong cách sản xuất ' : ''}bắt đầu từ</span>
         <select value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">Mẫu theo ngôn ngữ kênh</option>
           {(props.channels ?? []).filter((c) => c.status === 'active').map((c) => <option key={c.id} value={c.id}>Sao chép từ kênh {c.name} ({languageName(c.language)})</option>)}
@@ -159,6 +170,7 @@ export default function ChannelPage(props: { id: string; channels: ChannelSummar
       </section>}
       {ch.status === 'active' && <AskAssistant channel={ch} onStarted={() => setHasAssistant(true)} />}
       {ch.status === 'active' && <ChannelDefaultsEditor channel={ch} />}
+      {ch.status === 'active' && <StyleEditor channel={ch} />}
       {ch.status === 'active' && <ThumbProfileEditor channel={ch} />}
       <StockLibrary channel={ch} />
       <ChannelDrive channel={ch} />

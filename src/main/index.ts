@@ -4,11 +4,12 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelStyle, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
 import { copyStyleToProject } from './style'
+import * as sfx from './sfx'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -566,6 +567,16 @@ function registerIpc() {
 
   h('audio:get', (id: string) => readAudioConfig(id))
   h('audio:musicStatus', (id: string) => musicStatus(id))
+  h('project:style', (id: string) => sfx.projectStyle(id))
+  h('sfx:catalog', () => sfx.catalog())
+  h('sfx:state', (id: string) => sfx.state(id))
+  hp('sfx:edit', async (id: string, e: SfxEdit) => {
+    const st = await sfx.edit(id, e)
+    const what = e.op === 'add' ? `thêm ${e.sound} lúc ${e.at.toFixed(1)} s` : e.op === 'remove' ? `xoá ${e.cue}`
+      : e.op === 'mute' ? `tắt âm nhấn tự động ${e.cue}` : e.op === 'unmute' ? `bật lại ${e.cue}` : `sửa ${e.cue}`
+    agent.notifyAgent(id, `Người dùng đã sửa sound effect trong app (${what}; work/sfx.json). Cue người dùng thêm/sửa/khoá là của họ: giữ nguyên.`)
+    return st
+  })
   hp('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))
   hp('audio:pickTrack', async (id: string) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }] })

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, SfxEdit, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -137,6 +137,11 @@ const api = {
   setProjectClip: (id: string, kind: StockKind, clipId: string | null) => inv<void>('project:setClip', id, kind, clipId),
   audio: {
     get: (id: string) => inv<AudioConfig>('audio:get', id),
+    /** the project's copy of its channel's style (null: a project from before styles) */
+    style: (id: string) => inv<ChannelStyle | null>('project:style', id),
+    sfxCatalog: () => inv<SfxSound[]>('sfx:catalog'),
+    sfx: (id: string) => inv<SfxState>('sfx:state', id),
+    sfxEdit: (id: string, e: SfxEdit) => inv<SfxState>('sfx:edit', id, e),
     save: (id: string, p: Partial<AudioConfig>) => inv<AudioConfig>('audio:save', id, p),
     pickTrack: (id: string) => inv<string | null>('audio:pickTrack', id),
     musicStatus: (id: string) => inv<MusicStatus | null>('audio:musicStatus', id)

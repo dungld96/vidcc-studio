@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
-import type { AudioConfig, JobInfo, MusicMood, MusicStatus, ProjectSnapshot } from '@shared/types'
+import type { AudioConfig, ChannelStyle, JobInfo, MusicMood, MusicStatus, ProjectSnapshot } from '@shared/types'
 import { agentRendering, ago, api, errMsg, fileUrl, fmtTime } from '../lib'
 import ConfirmModal, { type ConfirmState, introOutroWarning } from './ConfirmModal'
+import SfxPanel from './SfxPanel'
 
-const MOODS: [MusicMood, string, string][] = [
-  ['somber', 'Trầm buồn', 'Rê thứ, piano mộc và dàn dây, giai điệu thưa. Hợp lịch sử, chiến tranh, mất mát.'],
-  ['tense', 'Căng thẳng', 'Đô thứ, tối hơn, nốt piano trầm lặp lại. Hợp đoạn xung đột, khủng hoảng.'],
-  ['hopeful', 'Hy vọng', 'Fa trưởng, sáng, giai điệu piano dày hơn. Hợp phát triển, đổi mới.'],
-  ['calm', 'Êm dịu', 'La thứ, rất thưa và nhẹ. Hợp kể chuyện, nghe lúc làm việc / ngủ.']
-]
+// The moods of each palette (the channel picks the palette and which moods it uses: channel/style/style.json "music")
+const MOODS: Record<string, [MusicMood, string, string][]> = {
+  chamber: [
+    ['somber', 'Trầm buồn', 'Rê thứ, piano mộc và dàn dây, giai điệu thưa: mất mát, chiến tranh, chuyện buồn.'],
+    ['tense', 'Căng thẳng', 'Đô thứ, tối hơn, nốt piano trầm lặp lại: xung đột, khủng hoảng.'],
+    ['hopeful', 'Hy vọng', 'Fa trưởng, sáng, giai điệu piano dày hơn: phát triển, đổi mới.'],
+    ['calm', 'Êm dịu', 'La thứ, rất thưa và nhẹ: kể chuyện, nghe lúc làm việc / ngủ.']
+  ],
+  bright: [
+    ['hopeful', 'Vui tươi', 'Fa trưởng, marimba rải nhanh, bass gảy, shaker: mặc định của kênh vui.'],
+    ['calm', 'Nhẹ nhàng', 'La thứ, nhịp chậm hơn, thưa: đoạn kể nhẹ.'],
+    ['tense', 'Gay cấn', 'Đô thứ, nhịp nhanh nhất: một bước ngoặt.'],
+    ['somber', 'Lắng', 'Rê thứ, chậm: đoạn trầm hiếm hoi.']
+  ]
+}
 
 export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs: JobInfo[] }) {
   const id = snap.summary.id
@@ -21,7 +31,8 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
   const agentRun = !!agentRendering(snap.locks)
 
   const [musicSt, setMusicSt] = useState<MusicStatus | null>(null)
-  useEffect(() => { api.audio.get(id).then(setCfg) }, [id])
+  const [style, setStyle] = useState<ChannelStyle | null>(null)
+  useEffect(() => { api.audio.get(id).then(setCfg); api.audio.style(id).then(setStyle).catch(() => setStyle(null)) }, [id, snap.summary.channel?.rev])
   // work/audio.json changed on disk (the agent set a mood, or another tab saved): follow it
   const diskKey = JSON.stringify(snap.audio)
   useEffect(() => { setCfg(snap.audio) }, [diskKey])
@@ -40,10 +51,13 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
     setErr('')
     try { return await fn() } catch (e) { setErr(errMsg(e)); return null }
   }
-  const listen = async () => {
-    const rel = (await run(() => api.runTool(id, 'preview', start))) as string | null
-    if (rel) setPreview({ src: fileUrl(id, rel, Date.now()), start })
+  const listen = async (from = start) => {
+    const rel = (await run(() => api.runTool(id, 'preview', from))) as string | null
+    if (rel) setPreview({ src: fileUrl(id, rel, Date.now()), start: from })
   }
+  const palette = String(style?.music?.palette ?? 'chamber')
+  const allowed = style?.music?.moods
+  const moods = (MOODS[palette] ?? MOODS.chamber).filter(([k]) => !allowed || allowed.includes(k) || cfg.mood === k)
   const chapters = snap.plan?.chapters ?? []
 
   return (
@@ -64,13 +78,13 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
             {cfg.source === 'generated' ? (
               <>
                 <div className="moods">
-                  {MOODS.map(([k, label, desc]) => (
+                  {moods.map(([k, label, desc]) => (
                     <button key={k} className={`mood ${cfg.mood === k ? 'on' : ''}`} onClick={() => save({ mood: k })}>
                       <strong>{label}</strong><span className="small muted">{desc}</span>
                     </button>
                   ))}
                 </div>
-                <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> Câu piano ngắn và dàn dây dâng nhẹ ở đầu mỗi chương</label>
+                <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> {palette === 'bright' ? 'Câu marimba ngắn và nhạc dâng nhẹ ở đầu mỗi chương' : 'Câu piano ngắn và dàn dây dâng nhẹ ở đầu mỗi chương'}</label>
                 <p className="small muted">Nhạc được soạn riêng cho video này bằng thuật toán (không dùng nhạc có sẵn) nên không lo bản quyền hay Content ID. Đổi tâm trạng xong, nhạc tự soạn lại khi nghe thử hoặc ghép video.</p>
                 {musicSt && <MusicLine st={musicSt} />}
               </>
@@ -108,7 +122,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
             <option value={0}>Nghe thử từ đầu</option>
             {chapters.map((c) => <option key={c.s} value={Math.max(0, Math.floor(c.s - 3))}>Từ {fmtTime(c.s)} · {c.num} {c.title}</option>)}
           </select>
-          <button disabled={running || !snap.plan} onClick={listen}>▶ Nghe thử 75 giây</button>
+          <button disabled={running || !snap.plan} onClick={() => listen()}>▶ Nghe thử 75 giây</button>
           <div className="grow" />
           <button className="primary" disabled={running || agentRun || !snap.plan} onClick={() => {
             const go = () => run(() => api.runTool(id, 'assemble'))
@@ -125,6 +139,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
           </div>
         )}
       </div>
+      {snap.plan && <SfxPanel snap={snap} cfg={cfg} save={save} busy={running} listen={(at) => { setStart(at); listen(at) }} />}
       <p className="small muted">Khi ghép video (tab Bàn giao hoặc nút trên), âm thanh luôn đi qua bước trộn: nhạc tự hạ khi có lời, toàn bộ chuẩn hoá về {cfg.target_lufs} LUFS theo mức YouTube. Phần hình không phải render lại.</p>
       <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </div>
@@ -139,7 +154,7 @@ const WHY: Record<MusicStatus['changed'][number], string> = {
 /** Which score is in work/audio/music.wav, and whether it still matches the settings. */
 function MusicLine({ st }: { st: MusicStatus }) {
   if (st.fresh && st.have) {
-    const label = MOODS.find(([k]) => k === st.have!.mood)?.[1] ?? st.have.mood
+    const label = (MOODS[st.have.palette ?? 'chamber'] ?? MOODS.chamber).find(([k]) => k === st.have!.mood)?.[1] ?? st.have.mood
     return <p className="small">♪ Đang dùng: <strong>{label}</strong>, {st.have.seed === 1905 ? 'bản mặc định' : `biến tấu #${st.have.seed}`}
       {st.have.composedAt ? `, soạn ${ago(st.have.composedAt * 1000)}` : ''}.</p>
   }

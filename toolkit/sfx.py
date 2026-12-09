@@ -9,6 +9,8 @@
   python sfx.py <project> mute <auto cue> | unmute <auto cue>     (the app's: --by human)
   python sfx.py <project> check                       density, overlaps, sounds the channel does not use (exit 1)
   python sfx.py <project> render [--if-stale]          work/audio/sfx_accents.wav + sfx_ambience.wav (mix.py runs it)
+  python sfx.py <project> state                       all of the above as one JSON line (the app's Audio tab)
+  python sfx.py --catalog                             every sound as JSON (the app's channel page)
 
 The channel decides (channel/style/style.json "sfx"): enabled, which sound plays on each kind of moment
 ("accents": opening, chapter, map, label), how many accents a minute at most, whether ambience beds are used, the
@@ -475,13 +477,21 @@ def theirs(c: dict, by: str) -> None:
         sys.exit(3)
 
 
+def catalog() -> list[dict]:
+    return [{"name": n, "bed": bed, "what": what} for n, (bed, what, _) in SOUNDS.items()]
+
+
 def main():
+    if sys.argv[1:] == ["--catalog"]:
+        print(json.dumps(catalog(), ensure_ascii=False))
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("sounds")
     sub.add_parser("list")
     sub.add_parser("check")
+    sub.add_parser("state")
     r = sub.add_parser("render")
     r.add_argument("--if-stale", action="store_true")
     ad = sub.add_parser("add")
@@ -534,6 +544,11 @@ def main():
         n = len([c for c in all_cues(p, st) if not c.get("muted")])
         print(f"{n} cues, sound effects {'on' if st['active'] else 'off'}")
         sys.exit(1 if any(h for h, _ in probs) else 0)
+    if a.cmd == "state":
+        own = {k: v for k, v in st.items() if k != "active" and not k.startswith("_")}
+        print(json.dumps({"active": st["active"], "style": own, "sounds": catalog(), "cues": all_cues(p, st),
+                          "problems": [{"hard": h, "text": t} for h, t in problems(p, st)]}, ensure_ascii=False))
+        return
     if a.cmd == "render":
         plan = read_json(p.work / "plan.json", None) or die("run plan.py first")
         acc, amb = build(p, float(plan["duration"]), if_stale=a.if_stale)

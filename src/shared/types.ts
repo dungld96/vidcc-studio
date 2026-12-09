@@ -548,6 +548,11 @@ export interface SfxCue {
   note?: string
 }
 export interface SfxSound { name: string; bed: boolean; what: string }
+/** One edit by the human in the Audio tab (sfx.py … --by human). */
+export type SfxEdit =
+  | { op: 'add'; sound: string; at: number; dur?: number | null; gain?: number }
+  | { op: 'set'; cue: string; at?: number; dur?: number | null; gain?: number; sound?: string; lock?: boolean }
+  | { op: 'remove' | 'mute' | 'unmute'; cue: string }
 /** What the Audio tab shows: the channel's settings, the cues, sfx.py check. */
 export interface SfxState {
   active: boolean

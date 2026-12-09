@@ -135,7 +135,9 @@ Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử 
       mỗi phút, có dùng nền không, âm được dùng, độ to; agent thêm theo `guide.md`, `sfx.py check` giữ giới hạn. `mix.py`: âm nhấn
       theo mức lời đọc, nền tự giảm khi có lời như nhạc; không có sound effect thì bản mix giống hệt trước. Kênh cũ: tắt sẵn
 - [ ] Thư viện sound effect riêng của kênh (file âm của người dùng), nguồn trên mạng (Freesound CC0, Wikimedia)
-- [ ] Trợ lý kênh soạn cả hồ sơ phong cách; giao diện tab "Phong cách" trong trang kênh
+- [x] Giao diện: "Phong cách sản xuất" trong trang kênh (đổi mẫu, hình, nhạc, sound effect, guide.md), chọn mẫu khi tạo kênh;
+      tab Âm thanh: mood theo bảng âm của kênh, danh sách sound effect (tắt âm tự động, thêm, chỉnh to nhỏ, khoá, xoá, nghe thử)
+- [ ] Trợ lý kênh soạn cả hồ sơ phong cách
 - [ ] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…`, câu mặc định "a Japanese history documentary channel" của prompt ảnh AI
 - **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng
   văn mà không sửa code; kênh cũ ra video giống hệt trước.
