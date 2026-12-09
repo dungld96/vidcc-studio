@@ -132,7 +132,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
 }
 
 const WHY: Record<MusicStatus['changed'][number], string> = {
-  missing: 'chưa soạn', v: 'có thuật toán nhạc mới', mood: 'đã đổi tâm trạng', seed: 'đã đổi biến tấu',
+  missing: 'chưa soạn', v: 'có thuật toán nhạc mới', palette: 'kênh đã đổi bảng âm', mood: 'đã đổi tâm trạng', seed: 'đã đổi biến tấu',
   accents: 'đã bật/tắt câu mở chương', duration: 'thời lượng video đã đổi', chapters: 'mốc chương đã đổi'
 }
 

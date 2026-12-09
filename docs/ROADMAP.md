@@ -127,7 +127,8 @@ Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử 
 - [x] Playbook trung tính: nguồn tư liệu, tiêu chí loại ảnh, chọn mood nhạc, mô tả/credit theo `guide.md` của kênh
 - [x] Diện mạo video: chỉnh màu (ngả sepia), vignette, Ken Burns, màu/font thẻ chương, nhãn tên, phụ đề theo `look` của kênh
       (mẫu tài liệu lịch sử cho đúng từng pixel và đúng hash như trước: không render lại; hạt nhiễu vẫn ở `render.json`)
-- [ ] Nhạc nền: bảng âm (piano + dây cho tài liệu; bảng tươi sáng cho kênh vui), mood theo kênh
+- [x] Nhạc nền: bảng âm theo kênh (`music.palette`: `chamber` = piano + dây như trước, file nhạc cũ vẫn hợp lệ;
+      `bright` = marimba rải, bass gảy, pad mỏng, shaker, nhịp nhanh), mood theo kênh (`music.moods`)
 - [ ] Sound effect: nhấn chuyển cảnh + âm không khí, mật độ/loại/độ to theo kênh, agent chọn theo nội dung
 - [ ] Trợ lý kênh soạn cả hồ sơ phong cách; giao diện tab "Phong cách" trong trang kênh
 - [ ] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…`, câu mặc định "a Japanese history documentary channel" của prompt ảnh AI

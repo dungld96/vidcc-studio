@@ -17,6 +17,7 @@ booms), no vibrato or chorus wobble, a top end rolled off well below the voice's
 presence range, and no random pings. A sparse piano phrase recurs every few chords;
 at each chapter card the progression restarts with a short piano motif and a gentle
 string swell. "somber" ends on a major chord under the last chapter.
+That is the "chamber" palette; the channel may pick "bright" instead (channel/style/style.json "music.palette").
 Memory use is constant: events are rendered into a rolling buffer.
 """
 from __future__ import annotations
@@ -31,8 +32,8 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (audio_config, ffmpeg_bin, hold_lock, project_from_argv, read_json, replace_file,  # noqa: E402
-                          update_stage, write_json)
+from vidcc.common import (audio_config, channel_style, ffmpeg_bin, hold_lock, project_from_argv, read_json,  # noqa: E402
+                          replace_file, update_stage, write_json)
 
 SR = 32000
 WINDOW = 30.0
@@ -144,8 +145,101 @@ def piano_note(m, vel, n):
     return _cache[key]
 
 
-def schedule(mood, dur, chapters, accents, rng):
+# ----------------------------------------------------------------------------- palettes (1.9)
+# The channel picks the palette (channel/style/style.json "music.palette"): "chamber" is the felt piano and strings
+# every video had before; "bright" is a lighter, quicker score for lively channels: a marimba-like mallet arpeggio,
+# a plucked bass on the beat, a thin pad and a soft shaker, on the same progressions.
+PALETTES = ("chamber", "bright")
+BRIGHT_BEAT = {"hopeful": 0.5, "calm": 0.7, "tense": 0.42, "somber": 0.62}   # seconds per beat
+
+
+def mallet_note(m, vel, n):
+    """Marimba-like: a fundamental and its 4th partial, quick decay, soft attack. Cached."""
+    import numpy as np
+    vq = round(vel * 20) / 20
+    key = ("m", m, vq, n)
+    if key not in _cache:
+        t = np.arange(n) / SR
+        f = hz(m)
+        sig = (np.sin(2 * np.pi * f * t) * np.exp(-t * 3.2) + 0.28 * np.sin(2 * np.pi * f * 3.93 * t) * np.exp(-t * 11)
+               + 0.05 * np.sin(2 * np.pi * f * 9.2 * t) * np.exp(-t * 24))
+        sig *= np.minimum(1, t / 0.003) * vq
+        _cache[key] = filt(sig, hi=4500, order=1)
+    return _cache[key]
+
+
+def pluck_note(m, n):
+    """A soft plucked bass: decaying fundamental + octave."""
+    import numpy as np
+    key = ("b", m, n)
+    if key not in _cache:
+        t = np.arange(n) / SR
+        f = hz(m)
+        sig = (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(4 * np.pi * f * t) * np.exp(-t * 4)) * np.exp(-t * 2.2)
+        _cache[key] = sig * np.minimum(1, t / 0.006) * 0.09
+    return _cache[key]
+
+
+def shaker(n, seed):
+    import numpy as np
+    key = ("sh", seed % 4, n)
+    if key not in _cache:
+        rng = np.random.default_rng(seed % 4)
+        t = np.arange(n) / SR
+        _cache[key] = filt(rng.normal(0, 1, n), hi=7000, lo=3500) * np.exp(-t * 45) * np.minimum(1, t / 0.01) * 0.012
+    return _cache[key]
+
+
+ARP = [0, 1, 2, 1, 3, 1, 2, 1]      # triad positions per eighth note; 3 = the root an octave up
+
+
+def schedule_bright(mood, dur, chapters, accents, rng):
+    """The "bright" palette: two bars per chord, a mallet arpeggio in eighths, bass on beats 1 and 3, shaker on the
+    off-beats, a thin pad. Chapters restart the progression with a rising mallet motif."""
+    m = MOODS[mood]
+    beat = BRIGHT_BEAT[mood]
+    L = beat * 8                                  # two bars of 4/4 per chord
+    events = []
+    ending_start = dur - len(m["ending"]) * L - 6
+    marks = sorted(c for c in chapters if 0 < c < ending_start - L) if accents else []
+    t, i = 0.0, 0
+    while t < dur - 2:
+        if marks and t >= marks[0] - L / 2:
+            t, i = max(t, marks.pop(0)), 0
+            for dt, note, v in m["motif"]:
+                events.append((t + dt * 0.6, "mallet", {"m": note + 12, "v": v + 0.1, "pan": 0.6}))
+            events.append((t, "swell", {}))
+            while marks and marks[0] < t + L:
+                marks.pop(0)
+        if t >= ending_start:
+            name, root = m["ending"][min(int((t - ending_start) // L), len(m["ending"]) - 1)]
+        else:
+            name, root = m["prog"][i % len(m["prog"])]
+        notes = TRIADS[name]
+        tones = [notes[0], notes[1], notes[2], notes[0] + 12]
+        quiet = t >= ending_start
+        events.append((t, "strings", {"notes": notes, "len": L, "g": m["strings"] * 0.45}))
+        for b in range(8):                        # beats in two bars
+            bt = t + b * beat
+            if b % 2 == 0:
+                events.append((bt, "pluck", {"m": max(40, root)}))
+            if not quiet:
+                events.append((bt + beat / 2, "shaker", {"seed": i * 8 + b}))
+            for e in range(2):                    # eighths
+                k = (b * 2 + e) % len(ARP)
+                v = (0.16 if e == 0 else 0.11) + 0.03 * float(rng.random())
+                events.append((bt + e * beat / 2, "mallet", {"m": tones[ARP[k]] + 12, "v": v * (0.6 if quiet else 1),
+                                                             "pan": 0.35 + 0.3 * (k % 3) / 2}))
+        t += L
+        i += 1
+    events.sort(key=lambda e: e[0])
+    return events
+
+
+def schedule(mood, dur, chapters, accents, rng, palette="chamber"):
     """Events: (start s, kind, params). Chapters restart the progression (with a motif)."""
+    if palette == "bright":
+        return schedule_bright(mood, dur, chapters, accents, rng)
     m = MOODS[mood]
     L = m["chord_len"]
     events = []
@@ -206,6 +300,15 @@ def render(kind, p):
     if kind == "piano":
         sig = piano_note(p["m"], p["v"], int(6.5 * SR)) * 0.9
         return sig * (1 - p["pan"]), sig * p["pan"]
+    if kind == "mallet":
+        sig = mallet_note(p["m"], p["v"], int(2.0 * SR))
+        return sig * (1 - p["pan"]), sig * p["pan"]
+    if kind == "pluck":
+        sig = pluck_note(p["m"], int(1.6 * SR))
+        return sig, sig
+    if kind == "shaker":
+        sig = shaker(int(0.15 * SR), p["seed"])
+        return sig * 0.6, sig * 0.4
     raise ValueError(kind)
 
 
@@ -222,7 +325,11 @@ def wanted(p, mood: str | None = None, seed: int | None = None) -> dict:
     mood = mood or cfg["mood"]
     if mood not in MOODS:
         sys.exit(f"unknown mood {mood}; choose from {', '.join(MOODS)}")
-    return {"v": MUSIC_V, "mood": mood,
+    palette = str((channel_style(p.root).get("music") or {}).get("palette") or "chamber")
+    if palette not in PALETTES:
+        sys.exit(f"unknown music palette {palette} in channel/style/style.json; one of {', '.join(PALETTES)}")
+    extra = {} if palette == "chamber" else {"palette": palette}   # chamber: the music.json files from before stay fresh
+    return {**extra, "v": MUSIC_V, "mood": mood,
             "seed": int(seed if seed is not None else (cfg.get("seed") if cfg.get("seed") is not None else DEFAULT_SEED)),
             "duration": round(float(plan["duration"]), 3),
             "chapters": [round(s["s"], 3) for s in plan["shots"] if s["kind"] == "chapter"],
@@ -234,7 +341,7 @@ def status(p, want: dict) -> dict:
     have = read_json(p.work / "audio" / "music.json", None) if (p.work / "audio" / "music.wav").exists() else None
     if not have:
         return {"exists": (p.work / "audio" / "music.wav").exists(), "fresh": False, "changed": ["missing"], "have": None, "want": want}
-    changed = [k for k in ("v", "mood", "seed", "accents", "duration", "chapters") if have.get(k) != want[k]]
+    changed = [k for k in ("v", "palette", "mood", "seed", "accents", "duration", "chapters") if have.get(k) != want.get(k)]
     return {"exists": True, "fresh": not changed, "changed": changed, "have": have, "want": want}
 
 
@@ -261,7 +368,8 @@ def main():
     stage = update_stage if in_assemble else (lambda *_a, **_k: None)
     hold_lock(p, "render", wait=0)
     mood, dur, chapters, accents = want["mood"], want["duration"], want["chapters"], want["accents"]
-    events = schedule(mood, dur, chapters, accents, np.random.default_rng(want["seed"]))
+    palette = want.get("palette", "chamber")
+    events = schedule(mood, dur, chapters, accents, np.random.default_rng(want["seed"]), palette)
     swells = [t for t, k, _ in events if k == "swell"]
     events = [e for e in events if e[1] != "swell"]
     out_dir = p.work / "audio"
@@ -276,7 +384,7 @@ def main():
     win, tail = int(WINDOW * SR), int(TAIL * SR)
     buf = np.zeros((2, win + tail))
     ei = 0
-    scale = 0.35                     # fixed (raw peaks reach ~2.0): same treatment for every window, no clipping
+    scale = 0.35 * (4.0 if palette == "bright" else 1.0)   # fixed (chamber peaks reach ~2.0): same for every window, no clipping
     for w0 in range(0, n_total, win):
         w1 = min(n_total, w0 + win)
         while ei < len(events) and events[ei][0] * SR < w1:
@@ -324,7 +432,7 @@ def main():
     replace_file(part, out)
     write_json(out_dir / "music.json", {**want, "composedAt": time.time()})
     dry.unlink(missing_ok=True)
-    print(f"{p.rel(out)}  mood={mood} seed={want['seed']} duration={dur:.1f}s chapters={len(chapters)} accents={accents}")
+    print(f"{p.rel(out)}  palette={palette} mood={mood} seed={want['seed']} duration={dur:.1f}s chapters={len(chapters)} accents={accents}")
 
 
 if __name__ == "__main__":

@@ -533,11 +533,11 @@ export const AUDIO_DEFAULTS: AudioConfig = {
 }
 
 /** toolkit/music.py --status: does work/audio/music.wav match the current settings? */
-export interface MusicSettings { v: number; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
+export interface MusicSettings { v: number; palette?: string; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
 export interface MusicStatus {
   exists: boolean
   fresh: boolean
-  changed: ('missing' | 'v' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
+  changed: ('missing' | 'v' | 'palette' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
   have: MusicSettings | null
   want: MusicSettings
 }
