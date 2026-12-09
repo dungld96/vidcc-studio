@@ -57,7 +57,7 @@ Tab **Secrets**:
 
 | Tên | Giá trị |
 |---|---|
-| `UPDATE_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (S3 của Amazon: bỏ trống) |
+| `UPDATE_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com`, chỉ tới `.com`, **không** kèm `/<tên-bucket>` mà trang R2 hiện phía sau (S3 của Amazon: bỏ trống) |
 | `UPDATE_S3_BUCKET` | `vidcc-updates` |
 | `UPDATE_S3_ACCESS_KEY_ID` | Access Key ID |
 | `UPDATE_S3_SECRET_ACCESS_KEY` | Secret Access Key |
@@ -128,6 +128,7 @@ Nhật ký cập nhật nằm trong `<userData>/logs/main.log` (dòng `updater`)
 
 | App báo | Nguyên nhân thường gặp |
 |---|---|
+| CI báo `Invalid endpoint` | `UPDATE_S3_ENDPOINT` sai dạng: phải là `https://<account-id>.r2.cloudflarestorage.com`, không xuống dòng, không dấu cách |
 | CI báo hết dung lượng artifact (storage) | Chỉ ảnh hưởng bộ cài thử và Cách 2: xoá artifact cũ trong tab Actions, đợi vài giờ để GitHub tính lại |
 | Bản build này không có địa chỉ cập nhật | Build khi chưa đặt `VIDCC_UPDATE_URL`: cài lại bằng một bộ cài build sau khi đặt |
 | Không kết nối được máy chủ cập nhật | Sai địa chỉ, máy không có mạng, hoặc bucket chưa mở công khai |
