@@ -68,7 +68,12 @@ on the thumbnail in the channel's language (`style.json` → `language`).
      finds each fact in `input/` (numbers match however the channel's language writes them) and
      flags any number in the headline that has no fact. Never put a number you cannot trace.
    - Write the thumbnail and the **YouTube title** together (step 8 of the playbook): they
-     complete each other and never repeat the same words.
+     complete each other, and **no word is said twice**: the thumbnail's room is for the curiosity, the
+     title's for what the video is and its search keywords. Only the topic may be on both: the label,
+     and `topic` in the spec: the event, the main person, the place the video is about, as the title
+     names them (`["東郷平八郎"]`). Never put a hook word or number in `topic` to get past the check:
+     a number is excused only by the label (the year). `title.py` refuses an agent's title that
+     repeats the delivered thumbnail's words, and `check.py` flags them once `output/title.txt` exists.
    - **The human's words win.** A spec with `"text_by": "human"` holds words the human typed in the
      app ("Sửa chữ"; the app re-made and re-checked it). Never change its `headline`, `label`, `hook`,
      `title` or `title_accent`, nor remove the mark. If you think other words would do better, or
@@ -105,6 +110,7 @@ on the thumbnail in the channel's language (`style.json` → `language`).
   "mood": "victory",
   "headline": ["Tokyo Burned", "Nothing Won"],
   "label": "Russo-Japanese War · 1905",
+  "topic": ["Tōgō"],
   "facts": [{"text": "reparations", "cue": 212}]
 }
 ```

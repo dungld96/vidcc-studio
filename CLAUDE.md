@@ -123,7 +123,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - YouTube title (3.7, `toolkit/title.py`): `ChannelDefaults.title` (`TitleRules`: guide = the channel's prompt, min/max
   characters, candidates; unset → `titleRulesOf(language)`) is copied into the project's `channel/title.json` at creation and
   by "Cập nhật theo kênh" (it bumps `rev`). `title.py set` writes `output/title.txt` + `output/titles.json` (`TitleFile`,
-  `title` lock) and checks it; the human's pick or typed title (`pickTitle` in `index.ts` → `title.py pick --by human`) is
+  `title` lock) and checks it (no word on both the title and the delivered thumbnail but the topic: `shared_words` /
+  `thumb_words` in the skill's `thumbprofile.py`, also used by `check.py`; hard for the agent's title); the human's pick or typed title (`pickTitle` in `index.ts` → `title.py pick --by human`) is
   `by: "human"` and never replaced. `description.txt` carries no title line. Auto mode delivers only with a title passing
   the hard checks (`missingOutputs`). The channel assistant drafts it as field `title`.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by

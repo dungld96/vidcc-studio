@@ -188,8 +188,13 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    `output/title.txt` and `output/titles.json` and checks it. Fix what it marks ✗ (length out of the
    channel's range, over 100 characters, `<` `>`) and pick or rewrite again; heed its ! warnings unless
    the channel's guide says otherwise. Without a guide: the concrete thing first (a number, a person,
-   a scene from this video), no leading 【…】 tag, not the same words as the thumbnail (the headline
-   gives the surprise, the title says what the video is); phones show only the first ~25 characters.
+   a scene from this video), no leading 【…】 tag; phones show only the first ~25 characters.
+   **No word on both** (the headline gives the surprise, the title says what the video is and carries
+   the search keywords): `title.py` reads the words really drawn on `output/thumbnail.jpg` and refuses
+   (✗) a title that repeats any of them except the topic (the thumbnail's label and its spec's
+   `topic`: the event, the main person, the place). Rewrite the title, or the headline if the title
+   needs that word more; never stretch `topic` to get past it. After you change a thumbnail, run
+   `title.py . check`.
    A title the human picked or typed in the app (`titles.json` `"by": "human"`) stays: `set` only
    updates your candidates (exit 3). Write `output/report.md`: sources, rejected material, known issues.
    Mark `deliver` done and tell the human what's ready. The app handles uploads.

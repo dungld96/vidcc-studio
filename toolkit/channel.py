@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import Project, die, emit, hold_lock, read_json, write_json  # noqa: E402
+from vidcc.common import Project, die, emit, hold_lock, read_json, skill_scripts, write_json  # noqa: E402
 
 FIELDS = {
     # field: (file, path in it, kind)
@@ -72,14 +72,6 @@ AUDIO_KEYS = {"music", "mood", "level_db", "duck_db", "chapter_accents"}
 TITLE_KEYS = {"guide", "min", "max", "candidates"}
 MOODS = ("somber", "tense", "hopeful", "calm")
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-
-
-def skill_scripts() -> Path:
-    for base in (os.environ.get("VIDCC_SKILLS", ""), str(Path(__file__).resolve().parent.parent / "skills")):
-        p = Path(base) / "yt-thumbnail" / "scripts" if base else None
-        if p and (p / "thumbprofile.py").is_file():
-            return p
-    die("the yt-thumbnail skill was not found (VIDCC_SKILLS)")
 
 
 # ----------------------------------------------------------------------------- the draft on disk

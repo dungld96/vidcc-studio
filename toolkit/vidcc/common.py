@@ -73,6 +73,15 @@ def die(msg: str, code: int = 2):
     sys.exit(code)
 
 
+def skill_scripts() -> Path:
+    """The yt-thumbnail skill's scripts (thumbprofile.py: the channel's thumbnail rules and words)."""
+    for base in (os.environ.get("VIDCC_SKILLS", ""), str(Path(__file__).resolve().parent.parent.parent / "skills")):
+        p = Path(base) / "yt-thumbnail" / "scripts" if base else None
+        if p and (p / "thumbprofile.py").is_file():
+            return p
+    die("the yt-thumbnail skill was not found (VIDCC_SKILLS)")
+
+
 # --------------------------------------------------------------------------- json io
 def read_json(path: Path, default=None):
     """Read JSON; a file caught mid-write (the app or another script replacing it)

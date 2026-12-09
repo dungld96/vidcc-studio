@@ -367,6 +367,18 @@ async function pickTitle(id: string, choice: { index?: number; text?: string }):
   if (t) agent.notifyAgent(id, `Người dùng đã ${choice.text !== undefined ? 'sửa' : 'chọn'} tiêu đề YouTube: “${t.title}” (output/title.txt, by: human). Giữ nguyên tiêu đề này; title.py set chỉ cập nhật các phương án.`)
 }
 
+/** The title's checks read the delivered thumbnail's words (no word said twice): after the thumbnail's words or
+ * the delivered thumbnail change, title.py check brings output/titles.json up to date. Quiet when there is no title. */
+async function recheckTitle(id: string): Promise<void> {
+  const dir = projectDir(id)
+  if (!toolkitReady() || !existsSync(join(dir, 'output', 'titles.json'))) return
+  try {
+    await pexec(toolkitPython(), [join(toolkitDir(), 'title.py'), dir, 'check'],
+      { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true, timeout: 60000 })
+  } catch { /* 1: a check fails, shown with the title; anything else: the agent's next title.py run tells */ }
+  push({ kind: 'project-changed', projectId: id, what: ['outputs'] })
+}
+
 /** Someone else (usually the agent's toolkit run) owns the file: say so, never write over it. */
 function lockMessage(e: LockBusyError): string {
   const who = e.holder.owner === 'app' ? 'App' : 'Agent'
@@ -628,14 +640,16 @@ function registerIpc() {
   hp('thumb:editText', async (id: string, thumb: string, t: ThumbText): Promise<ThumbImport> => {
     const res = await editThumbText(id, thumb, t)
     if (res.file) {
+      await recheckTitle(id)
       const words = t.style === 'headline' ? `headline “${t.headline.filter(Boolean).join(' / ')}”, nhãn “${t.label}”` : `hook “${t.hook}”, tiêu đề “${t.title}${t.title_accent}”`
-      agent.notifyAgent(id, `Người dùng đã tự sửa chữ của ${thumb} (${words}); app đã ghi vào spec với "text_by": "human" và dựng lại + kiểm tra (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}). Không đổi lại chữ này; nếu đây là thumbnail chính, kiểm tra tiêu đề YouTube không trùng chữ với headline mới (title.py) và nói với người dùng nếu cần đổi.`)
+      agent.notifyAgent(id, `Người dùng đã tự sửa chữ của ${thumb} (${words}); app đã ghi vào spec với "text_by": "human" và dựng lại + kiểm tra (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}). Không đổi lại chữ này. App đã chạy lại title.py check: nếu tiêu đề YouTube giờ trùng chữ với thumbnail chính (output/titles.json), viết lại tiêu đề (trừ khi người dùng đã chọn tiêu đề: khi đó nói với họ).`)
     }
     return res
   })
   ha('thumb:askSubject', (id: string, thumb: string) => agent.sendMessage(id, subjectRequest(id, thumb)))
   hp('thumb:setMain', (id: string, thumb: string) => {
     setMainThumb(id, thumb)
+    void recheckTitle(id)
     agent.notifyAgent(id, `Người dùng đã chọn ${thumb} làm output/thumbnail.jpg (bản cũ giữ ở output/thumbnail_A.jpg).`)
   })
   hp('tools:cancel', (id: string) => cancelJobs(id))
