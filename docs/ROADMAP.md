@@ -139,7 +139,9 @@ Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử 
       tab Âm thanh: mood theo bảng âm của kênh, danh sách sound effect (tắt âm tự động, thêm, chỉnh to nhỏ, khoá, xoá, nghe thử)
 - [x] Trợ lý kênh soạn cả hồ sơ phong cách: mục `production` (guide.md), `look`, `music`, `sfx` trong bản nháp (gộp sâu, kiểm tra
       màu/font/bảng âm/âm hợp lệ), nhóm "Phong cách sản xuất" ở màn hình duyệt, kích hoạt thì chép vào kênh
-- [ ] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…`, câu mặc định "a Japanese history documentary channel" của prompt ảnh AI
+- [x] Thumbnail theo thể loại, không chỉ theo ngôn ngữ: mẫu phong cách mang `thumbnail_ai` (prompt ảnh AI của thể loại) và
+      `thumbnail.md` (đoạn "thể loại" gắn vào guide.md thumbnail); áp khi tạo kênh / đổi mẫu, về mẫu lịch sử thì trả lại như mẫu ngôn ngữ
+- [x] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…` → `VIDEO_…`; prompt ảnh AI không còn "archival", mặc định trung tính cho ngôn ngữ khác
 - **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng
   văn mà không sửa code; kênh cũ ra video giống hệt trước.
 

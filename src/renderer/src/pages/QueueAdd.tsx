@@ -105,7 +105,7 @@ export default function QueueAdd(props: { channel: ChannelSummary; onDone: (refu
 
       <label className="field">
         <span>Tên dự án</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="JP_HISTORY_0002 ... (để trống: đặt theo tên thư mục)" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="VIDEO_0002 ... (để trống: đặt theo tên thư mục)" />
       </label>
 
       <div className="field">

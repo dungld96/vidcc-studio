@@ -83,7 +83,7 @@ def load(path: Path) -> dict:
     text.update(st.get("text") or {})
     st["text"] = text
     st["ai"] = {**JA_AI, **(st.get("ai") or {})} if st["language"] == "ja" else {
-        "channel": "a history documentary channel", "language": "", "headline_font": "very bold sans-serif",
+        "channel": "a YouTube channel", "language": "", "headline_font": "very bold sans-serif",
         "title_font": "very large bold serif", "quotes": ["“", "”"], **(st.get("ai") or {})}
     return st
 

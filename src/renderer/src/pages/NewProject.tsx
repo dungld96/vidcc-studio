@@ -79,7 +79,7 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
       <p className="muted">Kênh: <b>{props.channel.name}</b> (đổi kênh ở thanh trên cùng).</p>
       <label className="field">
         <span>Tên dự án</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="JP_HISTORY_0002 ..." />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="VIDEO_0002 ..." />
       </label>
 
       <div className="field">

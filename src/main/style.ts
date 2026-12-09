@@ -7,7 +7,8 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChannelStyle, StyleTemplate } from '@shared/types'
-import { toolkitDir } from './env'
+import { skillsDir, toolkitDir } from './env'
+import { templateFor } from './thumbprofile'
 import { writeJson } from './projects'
 
 export const STYLE = 'style'
@@ -37,6 +38,8 @@ function fromTemplate(dir: string, template: string, patch?: (st: ChannelStyle) 
 /** A new channel's style, from the template the human picked. */
 export function createChannelStyle(dir: string, template = BASE_TEMPLATE): void {
   fromTemplate(dir, template)
+  applyThumbAi(dir, template)
+  applyThumbGuide(dir, template)
 }
 
 /** A channel from before styles keeps making the videos it made: the base template, sound effects off. */
@@ -72,6 +75,8 @@ export function writeStyle(dir: string, style: ChannelStyle, guide: string): voi
 export function resetStyle(dir: string, template: string): void {
   rmSync(join(dir, STYLE), { recursive: true, force: true })
   fromTemplate(dir, template)
+  applyThumbAi(dir, template)
+  applyThumbGuide(dir, template)
 }
 
 /** The project's own copy of the channel's style (at creation and on "Cập nhật theo kênh"). */
@@ -81,6 +86,38 @@ export function copyStyleToProject(channelDir: string, projectDir: string): void
   rmSync(dest, { recursive: true, force: true })
   mkdirSync(dest, { recursive: true })
   cpSync(join(channelDir, STYLE), dest, { recursive: true })
+}
+
+/** The genre's picture style for an image-generation AI (style.json "thumbnail_ai" of the template), merged into the
+ * channel's thumbnail profile ("ai") when the channel takes the template: the thumbnail profile starts from the language's
+ * template, which knows nothing of the genre. */
+export function applyThumbAi(dir: string, template: string): void {
+  const t = join(templates(), template, 'style.json')
+  if (!existsSync(t)) return
+  const ai = (JSON.parse(readFileSync(t, 'utf-8')) as ChannelStyle).thumbnail_ai as Record<string, unknown> | undefined
+  const f = join(dir, 'thumbnail', 'style.json')
+  if (!existsSync(f)) return
+  const st = JSON.parse(readFileSync(f, 'utf-8')) as Record<string, unknown>
+  // the language template's wording first (what a template without its own, history-doc, was written for)
+  const lang = join(skillsDir(), 'yt-thumbnail', 'profiles', templateFor(String(st.language ?? 'ja')), 'style.json')
+  const base = existsSync(lang) ? (JSON.parse(readFileSync(lang, 'utf-8')) as Record<string, unknown>).ai as Record<string, unknown> | undefined : undefined
+  const own = Object.fromEntries(Object.entries(ai ?? {}).filter(([k]) => !k.startsWith('_')))
+  if (!base && !ai) return
+  st.ai = { ...(base ?? {}), ...own }
+  writeJson(f, st)
+}
+
+const GENRE = '\n<!-- genre: from the production style template -->\n'
+/** The genre's section of the thumbnail guide (toolkit/styles/<template>/thumbnail.md), after the language template's
+ * guide; taking another template replaces it. A template without one (history-doc: the language templates were written
+ * for it) removes it. */
+export function applyThumbGuide(dir: string, template: string): void {
+  const g = join(dir, 'thumbnail', 'guide.md')
+  if (!existsSync(g)) return
+  const cur = readFileSync(g, 'utf-8')
+  const base = cur.includes(GENRE) ? cur.slice(0, cur.indexOf(GENRE)).trimEnd() + '\n' : cur
+  const add = join(templates(), template, 'thumbnail.md')
+  writeFileSync(g, existsSync(add) ? base + GENRE + '\n' + readFileSync(add, 'utf-8') : base, 'utf-8')
 }
 
 export const projectHasStyle = (projectDir: string): boolean => existsSync(join(projectDir, 'channel', STYLE, 'style.json'))
