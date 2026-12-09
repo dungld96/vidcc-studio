@@ -15,7 +15,7 @@
    "label_bg": "#0A0806", "label_bar": "#C4A05A", "label_text": "#F5EBD2",
    "sub_text": "#FFFFFF", "sub_stroke": "#000000"
   },
-  "label_opacity": 0.67
+  "label_opacity": 0.667
  },
  "music": {
   "_comment": "music.py: palette = the instruments and pulse of the generated score; moods = the ones the agent may pick",

@@ -122,10 +122,11 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 ### 1.9 Bản sắc riêng của từng kênh `[~]`
 App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của kênh (bắt đầu từ mẫu theo thể loại, chép vào từng dự án).
 Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử Nhật):
-- [ ] Hồ sơ phong cách kênh `<kênh>/style/` (`style.json` + `guide.md`), mẫu theo thể loại (tài liệu lịch sử, vui tươi);
+- [x] Hồ sơ phong cách kênh `<kênh>/style/` (`style.json` + `guide.md`), mẫu theo thể loại (tài liệu lịch sử, vui tươi);
       kênh cũ nhận mẫu tài liệu lịch sử (ra video như trước); chép vào dự án, "Cập nhật theo kênh"
-- [ ] Playbook trung tính: nguồn tư liệu, tiêu chí loại ảnh, chọn mood nhạc, mô tả/credit theo `guide.md` của kênh
-- [ ] Diện mạo video: chỉnh màu (ngả sepia), vignette, hạt nhiễu, Ken Burns, màu/font thẻ chương, nhãn tên, phụ đề
+- [x] Playbook trung tính: nguồn tư liệu, tiêu chí loại ảnh, chọn mood nhạc, mô tả/credit theo `guide.md` của kênh
+- [x] Diện mạo video: chỉnh màu (ngả sepia), vignette, Ken Burns, màu/font thẻ chương, nhãn tên, phụ đề theo `look` của kênh
+      (mẫu tài liệu lịch sử cho đúng từng pixel và đúng hash như trước: không render lại; hạt nhiễu vẫn ở `render.json`)
 - [ ] Nhạc nền: bảng âm (piano + dây cho tài liệu; bảng tươi sáng cho kênh vui), mood theo kênh
 - [ ] Sound effect: nhấn chuyển cảnh + âm không khí, mật độ/loại/độ to theo kênh, agent chọn theo nội dung
 - [ ] Trợ lý kênh soạn cả hồ sơ phong cách; giao diện tab "Phong cách" trong trang kênh

@@ -8,7 +8,8 @@ re-rendered, so editing a few shots costs seconds, not the whole video.
 Reads   work/plan.json, input/*.srt, work/assets/manifest.json (an asset's "enhanced" file,
         written by enhance.py, replaces its "file"), optional work/render.json:
         {"fps": 25, "crf": 23, "subtitles": true, "sub_size": 54, "grain": 2.5,
-         "crossfade": 0.7, "preset": "faster"}
+         "crossfade": 0.7, "preset": "faster"}, and the channel's look (channel/style/style.json "look": grade,
+        vignette, Ken Burns zoom, card dimming, fonts and colours of cards, name tags and subtitles; 1.9)
 Writes  work/segments/seg_<hash>.mp4 (+ .json), named by content (M2): a segment whose content is
         unchanged is reused wherever it now sits; work/segments/list.txt in plan order
         --still writes work/review/still_<t>.jpg for quick visual checks.
@@ -32,8 +33,8 @@ import multiprocessing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import (Project, emit, ffmpeg_bin, font, font_signature, use_project_fonts, fsync_file, hold_lock, is_cjk, parse_srt, project_from_argv,  # noqa: E402
-                          read_json, update_stage, write_json)
+from vidcc.common import (BASE_STYLE, STYLES, Project, channel_style, emit, ffmpeg_bin, font, font_signature, use_project_fonts,  # noqa: E402
+                          fsync_file, hold_lock, is_cjk, parse_srt, project_from_argv, read_json, update_stage, write_json)
 
 W, H = 1920, 1080
 CW, CH = 2304, 1296          # working canvas (1.2x) so Ken Burns never upsamples past it
@@ -45,6 +46,25 @@ G: dict = {}                 # per-process globals set by init()
 
 # --------------------------------------------------------------------------- setup
 DEFAULT_CFG = {"fps": 25, "crf": 23, "subtitles": True, "sub_size": 54, "grain": 2.5, "crossfade": 0.7, "preset": "faster"}
+
+
+def _plain(d):
+    """A style block without its "_comment" keys."""
+    return {k: _plain(v) if isinstance(v, dict) else v for k, v in d.items() if not k.startswith("_")} if isinstance(d, dict) else d
+
+
+def look_of(p) -> dict:
+    """The channel's look (channel/style/style.json "look", 1.9): grade, vignette, Ken Burns zoom, cards, name
+    tags and subtitles. The base template's look is what every video had before channels had styles."""
+    return _plain(channel_style(p.root).get("look") or {})
+
+
+BASE_LOOK = _plain((read_json(STYLES / BASE_STYLE / "style.json", {}) or {}).get("look") or {})
+
+
+def rgba(hex_: str, alpha: int = 255) -> tuple[int, int, int, int]:
+    h = hex_.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), alpha
 
 
 def load_inputs(p):
@@ -62,13 +82,13 @@ def init(project_root: str):
     p = Project(Path(project_root))
     use_project_fonts(p.root)   # a worker draws with the project's fonts, as the parent hashed them
     plan, cfg, cues, swap = load_inputs(p)
-    G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=cues, duration=float(plan["duration"]))
+    G.update(p=p, cfg=cfg, plan=plan, shots=plan["shots"], cues=cues, duration=float(plan["duration"]), look=look_of(p))
     G["swap"] = swap
     G["starts"] = [s["s"] for s in G["shots"]]
     G["cstarts"] = [c["s"] for c in G["cues"]]
     yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32)
     r = ((xx - CW / 2) / (CW / 2)) ** 2 + ((yy - CH / 2) / (CH / 2)) ** 2
-    G["vig"] = np.clip(1 - 0.55 * r / 2, 0.3, 1)[..., None]
+    G["vig"] = np.clip(1 - float(G["look"]["vignette"]) * r / 2, 0.3, 1)[..., None]
     G["grain"] = np.random.default_rng(3).normal(0, cfg["grain"], (CH, CW, 1)).astype(np.float32)
     G["canvas"], G["readers"], G["cache"] = {}, {}, {}
     G["open_bg"] = default_card_bg(plan)
@@ -99,11 +119,13 @@ def ease(x):
 # --------------------------------------------------------------------------- image canvas
 def grade(im):
     import numpy as np
+    gr = G["look"]["grade"]
+    sat = float(gr["saturation"])
     a = np.asarray(im.convert("RGB")).astype(np.float32)
     g = a.mean(axis=2, keepdims=True)
-    a = a * 0.7 + g * 0.3
-    a = (a - 128) * 1.06 + 128
-    return a * np.array([1.04, 1.0, 0.92], np.float32)
+    a = a * sat + g * (1 - sat)
+    a = (a - 128) * float(gr["contrast"]) + 128
+    return a * np.array(gr["tint"], np.float32)
 
 
 def prep_canvas(rel: str):
@@ -147,7 +169,8 @@ def prep_canvas(rel: str):
 def motion_for(seed: str, mode: str):
     r = random.Random(seed)
     m = r.choice(["in", "out"] if mode == "contain" else ["in", "out", "left", "right", "in", "up"])
-    return m, 1.0 + r.uniform(0.10, 0.17), r.uniform(-0.3, 0.3)
+    z0, z1 = G["look"]["zoom"]
+    return m, 1.0 + r.uniform(z0, z1), r.uniform(-0.3, 0.3)
 
 
 def kb_frame(canvas, motion, t, dur):
@@ -189,7 +212,7 @@ def get_canvas(i):
         bgp = f if (f and not f.endswith(".mp4")) else G["open_bg"]
         if bgp:
             c, mode = prep_canvas(bgp)
-            c = (cv2.GaussianBlur(c, (0, 0), 3).astype(np.float32) * 0.28).astype(np.uint8)
+            c = (cv2.GaussianBlur(c, (0, 0), 3).astype(np.float32) * float(G["look"]["card_dim"])).astype(np.uint8)
         else:
             c, mode = np.zeros((CH, CW, 3), np.uint8), "cover"
     else:
@@ -320,8 +343,10 @@ def sub_layer(ci):
     key = ("sub", ci)
     if key not in G["cache"]:
         G["cache"] = {k: v for k, v in G["cache"].items() if k[0] != "sub"}
-        f = font("sans", int(G["cfg"]["sub_size"]))
-        G["cache"][key] = text_rgba(wrap_text(G["cues"][ci]["t"], f, W * 0.78), f, (255, 255, 255, 255), 6, (0, 0, 0, 255), 10)
+        lk = G["look"]
+        f = font(lk["fonts"]["subtitle"], int(G["cfg"]["sub_size"]))
+        G["cache"][key] = text_rgba(wrap_text(G["cues"][ci]["t"], f, W * 0.78), f, rgba(lk["colors"]["sub_text"]), 6,
+                                    rgba(lk["colors"]["sub_stroke"]), 10)
     return G["cache"][key]
 
 
@@ -330,13 +355,15 @@ def label_layer(txt):
     from PIL import Image, ImageDraw
     key = ("label", txt)
     if key not in G["cache"]:
-        f = font("serif", 40)
+        lk = G["look"]
+        col = lk["colors"]
+        f = font(lk["fonts"]["label"], 40)
         b = ImageDraw.Draw(Image.new("RGBA", (8, 8))).textbbox((0, 0), txt, font=f)
         img = Image.new("RGBA", (b[2] - b[0] + 70, b[3] - b[1] + 44), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.rectangle([0, 0, img.width, img.height], fill=(10, 8, 6, 170))
-        d.rectangle([0, 0, 8, img.height], fill=(196, 160, 90, 255))
-        d.text((36 - b[0], 22 - b[1]), txt, font=f, fill=(245, 235, 210, 255))
+        d.rectangle([0, 0, img.width, img.height], fill=rgba(col["label_bg"], round(float(lk["label_opacity"]) * 255)))
+        d.rectangle([0, 0, 8, img.height], fill=rgba(col["label_bar"]))
+        d.text((36 - b[0], 22 - b[1]), txt, font=f, fill=rgba(col["label_text"]))
         G["cache"][key] = np.asarray(img).astype(np.float32)
     return G["cache"][key]
 
@@ -346,19 +373,22 @@ def card_layers(sh):
     key = ("card", sh["id"])
     if key in G["cache"]:
         return G["cache"][key]
+    lk = G["look"]
+    col, cf = lk["colors"], lk["fonts"]["card"]
+    black = (0, 0, 0, 255)
     if sh["kind"] == "opening":
         title, sub = sh.get("title") or G["plan"].get("title", ""), sh.get("subtitle") or G["plan"].get("subtitle", "")
-        f1 = font("serif", 150 if len(title) <= 10 else 110)
-        layers = [(text_rgba(wrap_text(title, f1, W * 0.86), f1, (245, 232, 200, 255), 4, (0, 0, 0, 255)), H // 2 - 200)]
+        f1 = font(cf, 150 if len(title) <= 10 else 110)
+        layers = [(text_rgba(wrap_text(title, f1, W * 0.86), f1, rgba(col["title"]), 4, black), H // 2 - 200)]
         if sub:
-            f2 = font("serif", 52)
-            layers.append((text_rgba(wrap_text(f"― {sub} ―", f2, W * 0.86), f2, (215, 180, 110, 255), 3, (0, 0, 0, 255)), H // 2 + 70))
+            f2 = font(cf, 52)
+            layers.append((text_rgba(wrap_text(f"― {sub} ―", f2, W * 0.86), f2, rgba(col["subtitle"]), 3, black), H // 2 + 70))
     else:
-        f1, f2 = font("serif", 62), font("serif", 100)
-        l1 = text_rgba([sh.get("num", "")], f1, (205, 160, 85, 255), 3, (0, 0, 0, 255)) if sh.get("num") else None
-        l2 = text_rgba(wrap_text(sh.get("title", ""), f2, W * 0.8), f2, (248, 240, 222, 255), 4, (0, 0, 0, 255), 20)
+        f1, f2 = font(cf, 62), font(cf, 100)
+        l1 = text_rgba([sh.get("num", "")], f1, rgba(col["chapter_number"]), 3, black) if sh.get("num") else None
+        l2 = text_rgba(wrap_text(sh.get("title", ""), f2, W * 0.8), f2, rgba(col["chapter_title"]), 4, black, 20)
         line = np.zeros((6, W, 4), np.float32)
-        line[:, W // 2 - 220:W // 2 + 220] = (205, 160, 85, 220)
+        line[:, W // 2 - 220:W // 2 + 220] = rgba(col["chapter_rule"], 220)
         layers = ([(l1, H // 2 - 150 - l1.shape[0] // 2)] if l1 is not None else []) + [(line, H // 2 - 70), (l2, H // 2 - 40)]
     G["cache"][key] = layers
     return layers
@@ -491,6 +521,9 @@ def seg_hash(p, plan, cues, cfg, a, b, swap):
         bgf = swap.get(bg, bg) if bg else None
         extra["card_bg"] = [bg, file_fingerprint(p.abs(bgf)) if bgf and p.abs(bgf).exists() else None]
     extra["fonts"] = _fonts()                    # M3: the typeface text is drawn with
+    look = look_of(p)
+    if look != BASE_LOOK:                        # 1.9: the channel's look (the base template's adds nothing: same hashes as before)
+        extra["look"] = look
     blob = json.dumps({**extra, "v": 5, "a": a, "b": b, "shots": _canon(used), "files": files, "cues": sub, "cfg": cfg,
                        "title": [plan.get("title"), plan.get("subtitle")], "dur": plan["duration"]},
                       sort_keys=True, ensure_ascii=False)
