@@ -522,6 +522,20 @@ export interface ThumbImport {
   note?: string            // how the picture was made (image API: endpoint used, fallback)
 }
 
+/** The words on a thumbnail, as its spec holds them: the headline style (headline + label) or the
+ * older one (hook + title + title_accent). The human edits them in the app ("Sửa chữ"); the spec then
+ * carries "text_by": "human" and the agent never rewrites them. */
+export interface ThumbText {
+  style: 'headline' | 'classic'
+  headline: string[]       // 1-2 lines, the last is the punch (headline style)
+  label: string
+  hook: string             // older style
+  title: string
+  title_accent: string
+  by: 'human' | 'agent'
+  shared: string[]         // other thumbnails drawn from the same spec, re-made with it
+}
+
 /** File types the app opens with their default program (H6). Anything else is only shown in
  * its folder: .bat/.exe/.lnk/.html/... would *run*, and files in a project can come from the agent. */
 export const SAFE_OPEN_EXT = [

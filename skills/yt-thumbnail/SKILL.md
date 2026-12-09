@@ -69,6 +69,11 @@ on the thumbnail in the channel's language (`style.json` → `language`).
      flags any number in the headline that has no fact. Never put a number you cannot trace.
    - Write the thumbnail and the **YouTube title** together (step 8 of the playbook): they
      complete each other and never repeat the same words.
+   - **The human's words win.** A spec with `"text_by": "human"` holds words the human typed in the
+     app ("Sửa chữ"; the app re-made and re-checked it). Never change its `headline`, `label`, `hook`,
+     `title` or `title_accent`, nor remove the mark. If you think other words would do better, or
+     `check.py` flags them, say so and propose; to try other words, make a new variant from a copy
+     of the spec without the mark.
 7. **Make 2–3 variants** that differ in ONE thing — usually the headline wording, same picture —
    so the test result means something. Name them A, B, C. When a video already has a thumbnail
    in the older style (`hook`/`title`), keep it as one variant: it is the control that shows

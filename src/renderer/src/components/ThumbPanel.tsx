@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ProjectSnapshot, ThumbImport, ThumbPrompt } from '@shared/types'
+import type { ProjectSnapshot, ThumbImport, ThumbPrompt, ThumbText } from '@shared/types'
 import { api, errMsg, fileUrl } from '../lib'
 
 function label(name: string): string {
@@ -33,6 +33,7 @@ export default function ThumbPanel({ snap }: { snap: ProjectSnapshot }) {
   const thumbs = snap.outputs.filter((o) => /^thumbnail(_[A-Z]|_ai_\d+)?\.jpg$/.test(o.name))
     .sort((a, b) => (a.name === 'thumbnail.jpg' ? -1 : b.name === 'thumbnail.jpg' ? 1 : a.name.localeCompare(b.name)))
   const [open, setOpen] = useState<string | null>(null)
+  const [edit, setEdit] = useState<string | null>(null)
   if (!thumbs.length) return null
   return (
     <div className="card">
@@ -47,6 +48,7 @@ export default function ThumbPanel({ snap }: { snap: ProjectSnapshot }) {
             <div className="row small">
               <span className="grow">{label(t.name)}</span>
               {t.name !== 'thumbnail.jpg' && <button className="ghost small" onClick={() => api.thumb.setMain(id, `output/${t.name}`)}>Dùng bản này</button>}
+              <button className="ghost small" title="Tự sửa headline / nhãn; app dựng lại và kiểm tra ngay, không tốn lượt agent" onClick={() => setEdit(`output/${t.name}`)}>Sửa chữ…</button>
               <button className="ghost small" onClick={() => setOpen(`output/${t.name}`)}>Tạo lại bằng AI khác…</button>
             </div>
             {/^thumbnail_ai_\d+\.jpg$/.test(t.name) && <div className="row small"><AskSubject id={id} file={`output/${t.name}`} /></div>}
@@ -54,6 +56,7 @@ export default function ThumbPanel({ snap }: { snap: ProjectSnapshot }) {
         ))}
       </div>
       {open && <AiModal id={id} thumb={open} close={() => setOpen(null)} />}
+      {edit && <TextModal id={id} thumb={edit} close={() => setEdit(null)} />}
     </div>
   )
 }
@@ -144,6 +147,67 @@ function AiModal({ id, thumb, close }: { id: string; thumb: string; close: () =>
               </div>
             </div>}
           </div>}
+        </>}
+      </div>
+    </div>
+  )
+}
+
+/** The human edits the words of one thumbnail: the app writes them into its spec ("text_by": "human"),
+ * re-makes it (and the thumbnails drawn from the same spec) and re-checks it. No agent turn. */
+function TextModal({ id, thumb, close }: { id: string; thumb: string; close: () => void }) {
+  const [t, setT] = useState<ThumbText | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState<ThumbImport | null>(null)
+  const [stamp, setStamp] = useState(Date.now())
+  useEffect(() => {
+    api.thumb.text(id, thumb).then((r) => setT({ ...r, headline: [r.headline[0] ?? '', r.headline[1] ?? ''] })).catch((e) => setErr(errMsg(e)))
+  }, [id, thumb])
+  const set = (k: keyof ThumbText, v: string) => setT((x) => (x ? { ...x, [k]: v } : x))
+  const line = (i: number, v: string) => setT((x) => (x ? { ...x, headline: x.headline.map((l, j) => (j === i ? v : l)) } : x))
+  const save = async () => {
+    if (!t) return
+    setBusy(true); setErr('')
+    try { const r = await api.thumb.editText(id, thumb, t); setRes(r); setStamp(Date.now()); if (!r.file) setErr('Không dựng được với chữ này — chữ cũ được giữ nguyên') } catch (e) { setErr(errMsg(e)) }
+    setBusy(false)
+  }
+  return (
+    <div className="modal" onClick={close}>
+      <div className="modal-body ai-thumb thumb-text" onClick={(e) => e.stopPropagation()}>
+        <div className="row"><h3 className="grow">Sửa chữ · {label(thumb.split('/').pop()!)}</h3><button className="ghost" onClick={close}>Đóng</button></div>
+        {err && <div className="banner error">{err}</div>}
+        {t && <>
+          <div className="row top">
+            <img className="result" src={fileUrl(id, thumb, stamp)} />
+            <div className="grow fields">
+              {t.style === 'headline' ? <>
+                <label>Dòng 1 (bối cảnh)<input value={t.headline[0]} onChange={(e) => line(0, e.target.value)} /></label>
+                <label>Dòng 2 (câu chốt, chữ vàng lớn nhất; để trống nếu chỉ một dòng)<input value={t.headline[1]} onChange={(e) => line(1, e.target.value)} /></label>
+                <label>Nhãn chủ đề (chủ đề · năm)<input value={t.label} onChange={(e) => set('label', e.target.value)} /></label>
+              </> : <>
+                <label>Hook<input value={t.hook} onChange={(e) => set('hook', e.target.value)} /></label>
+                <label>Tiêu đề<input value={t.title} onChange={(e) => set('title', e.target.value)} /></label>
+                <label>Phần nhấn của tiêu đề<input value={t.title_accent} onChange={(e) => set('title_accent', e.target.value)} /></label>
+              </>}
+              <p className="small muted">
+                App dựng lại ngay theo phong cách kênh và kiểm tra chuẩn YouTube, không tốn lượt agent. Chữ bạn sửa được giữ: agent không đổi lại.
+                {' '}Con số mới trong headline cần có trong phụ đề, nếu không kiểm tra sẽ báo thiếu nguồn.
+                {t.shared.length > 0 && <> Cùng spec với {t.shared.map((f) => f.split('/').pop()).join(', ')}: các bản này cũng được dựng lại.</>}
+              </p>
+              <div className="row">
+                <button className="primary" disabled={busy} onClick={save}>{busy ? 'Đang dựng & kiểm tra…' : 'Lưu & dựng lại'}</button>
+                {t.by === 'human' && <span className="small muted">Chữ hiện tại do bạn sửa</span>}
+              </div>
+              {res && res.file && <>
+                {res.note && <p className="small muted">{res.note}</p>}
+                <div className={res.ok ? 'ok' : 'bad'}>{res.ok ? 'Đạt chuẩn YouTube' : 'Có lỗi bắt buộc'}</div>
+                {res.ok && res.report.some((l) => l.startsWith('!')) &&
+                  <div className="small bad">Còn {res.report.filter((l) => l.startsWith('!')).length} cảnh báo theo quy tắc kênh (dòng “!” bên dưới); bạn quyết có dùng hay không.</div>}
+              </>}
+              {res && <ul className="report small">{res.report.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+            </div>
+          </div>
         </>}
       </div>
     </div>

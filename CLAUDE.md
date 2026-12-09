@@ -29,7 +29,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (settings blanked, token files never read, known values scrubbed).
 - Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`
   (one that no longer fits is kept in `plan.json` `orphaned_locked`, never dropped);
-  assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`).
+  assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`); a thumbnail
+  spec with `"text_by": "human"` keeps the human's words ("Sửa chữ", `editThumbText` in `thumbs.ts`).
 - Shared files have one writer at a time: `.vidcc/locks/<name>.lock` (`project_lock` / `hold_lock`
   in `toolkit/vidcc/common.py`, `withLock` in `src/main/locks.ts`). A toolkit script that edits a
   shared file holds its lock for the whole run; the app takes it only to save, and shows the

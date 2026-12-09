@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -142,7 +142,10 @@ const api = {
     importAi: (id: string, thumb: string) => inv<ThumbImport | null>('thumb:importAi', id, thumb),
     generateAi: (id: string, thumb: string) => inv<ThumbImport>('thumb:generateAi', id, thumb),
     setMain: (id: string, thumb: string) => inv<void>('thumb:setMain', id, thumb),
-    askSubject: (id: string, thumb: string) => inv<void>('thumb:askSubject', id, thumb)
+    askSubject: (id: string, thumb: string) => inv<void>('thumb:askSubject', id, thumb),
+    /** the words on a thumbnail (its spec), and the human's edit of them: re-made + checked by the app, no agent turn */
+    text: (id: string, thumb: string) => inv<ThumbText>('thumb:text', id, thumb),
+    editText: (id: string, thumb: string, t: ThumbText) => inv<ThumbImport>('thumb:editText', id, thumb, t)
   },
   showItem: (id: string, rel: string) => inv<void>('shell:showItem', id, rel),
   openExternal: (url: string) => inv<void>('shell:openExternal', url),

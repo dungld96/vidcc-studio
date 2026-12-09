@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
@@ -21,7 +21,7 @@ import * as google from './google'
 import { runToolkit, startAbortableJob, startJob, updateJob, busy, cancelJobs, cancelAllJobs, onJobEnd, runningJobs } from './jobs'
 import { alreadyThere, copyFiles, folderFiles } from './copy'
 import { stat } from 'node:fs/promises'
-import { generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt } from './thumbs'
+import { editThumbText, generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt, thumbText } from './thumbs'
 import {
   answerApproval, resolveOrphan, channelIdOfDir, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
   setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, unwatchProject, watchProject, writeJson,
@@ -622,6 +622,15 @@ function registerIpc() {
   hp('thumb:generateAi', async (id: string, thumb: string): Promise<ThumbImport> => {
     const res = await generateAiThumb(id, thumb)
     if (res.file) agent.notifyAgent(id, `Người dùng đã tạo một ảnh bằng API tạo ảnh (${getSettings().imageApiModel.trim()}) từ prompt của ${thumb}; app đã chèn chữ theo spec thành ${res.file} (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}; vị trí nhân vật đang giả định theo bản phác). Không cần làm lại thumbnail; chỉ khoanh "ai_subject" khi người dùng nhờ.`)
+    return res
+  })
+  h('thumb:text', (id: string, thumb: string) => thumbText(id, thumb))
+  hp('thumb:editText', async (id: string, thumb: string, t: ThumbText): Promise<ThumbImport> => {
+    const res = await editThumbText(id, thumb, t)
+    if (res.file) {
+      const words = t.style === 'headline' ? `headline “${t.headline.filter(Boolean).join(' / ')}”, nhãn “${t.label}”` : `hook “${t.hook}”, tiêu đề “${t.title}${t.title_accent}”`
+      agent.notifyAgent(id, `Người dùng đã tự sửa chữ của ${thumb} (${words}); app đã ghi vào spec với "text_by": "human" và dựng lại + kiểm tra (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}). Không đổi lại chữ này; nếu đây là thumbnail chính, kiểm tra tiêu đề YouTube không trùng chữ với headline mới (title.py) và nói với người dùng nếu cần đổi.`)
+    }
     return res
   })
   ha('thumb:askSubject', (id: string, thumb: string) => agent.sendMessage(id, subjectRequest(id, thumb)))

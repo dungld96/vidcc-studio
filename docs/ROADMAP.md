@@ -165,6 +165,7 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [x] Thumbnail kiểu headline: chữ to nhất là một chi tiết cụ thể của video (con số / người / hình ảnh), tên sự kiện thành nhãn nhỏ, nền sáng và chỉ làm tối sau chữ; `facts` đối chiếu với phụ đề; prompt AI dùng bản phác bố cục thay cho thumbnail cũ; kiểu cũ giữ làm đối chứng (CTR kiểu cũ ~1% trên kênh)
 - [x] Ảnh từ AI khác: spec riêng cho mỗi ảnh, `ai_subject` (vị trí thật của nhân vật) để `check.py` đo đúng chỗ; nút "Nhờ agent khoanh nhân vật" ở tab Bàn giao
 - [x] Tuỳ chọn gọi thẳng API tạo ảnh chuẩn OpenAI (Cài đặt → API tạo ảnh: Base URL, API key mã hoá, model): nút "Tạo ảnh ngay" trong hộp thoại AI khác gửi prompt không chữ + ảnh tham chiếu (`/images/edits`, lùi về `/images/generations` khi server không nhận ảnh), kết quả vào như ảnh tự tải lên; cách copy prompt thủ công giữ nguyên
+- [x] Người dùng tự sửa chữ của từng phương án (nút "Sửa chữ…" ở tab Bàn giao): app ghi headline / nhãn vào spec với `"text_by": "human"`, dựng lại (cả các bản cùng spec) và chạy `check.py`, không tốn lượt agent; agent không đổi lại chữ đó
 - [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
 - **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
 

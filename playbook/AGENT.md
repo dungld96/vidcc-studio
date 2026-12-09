@@ -218,6 +218,8 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
 - The human edits shots in the app (swap asset, change label, chapter-card background,
   lock). Shots with `"locked": true` are theirs: never change them; `plan.py` preserves
   them (chapter cards follow their chapter by number + title).
+- The human may also retype a thumbnail's words in the app: that spec gets `"text_by": "human"`
+  and its words are theirs (yt-thumbnail skill, step 6). Propose other words; never rewrite them.
 - Moving chapters or retiming subtitles can leave a locked shot with no place:
   `plan.py` then prints a WARNING and keeps it in `plan.json` → `orphaned_locked`,
   which the app shows to the human to re-apply or discard. Never delete or apply
