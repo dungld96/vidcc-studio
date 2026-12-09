@@ -500,12 +500,16 @@ function persistLimit(id: string): void {
   } catch { /* project folder gone */ }
 }
 
+const LIMIT_CHECK_MS = 30_000
+
 function waitForLimit(id: string, w: LimitWait): void {
   const old = waits.get(id)
   if (old?.timer) clearTimeout(old.timer)
   const entry: { timer: ReturnType<typeof setTimeout> | null; w: LimitWait } = { timer: null, w }
+  // Timers run on a clock that can stop while the PC sleeps, so one long timeout can fire hours
+  // late: wake up at least every LIMIT_CHECK_MS and compare with the wall clock instead.
   const arm = () => {
-    const left = Math.min(Math.max(0, w.until - Date.now()), 2 ** 31 - 1)
+    const left = Math.min(Math.max(0, w.until - Date.now()), LIMIT_CHECK_MS)
     entry.timer = setTimeout(() => (Date.now() < w.until - 1000 ? arm() : resumeAfterLimit(id)), left)
   }
   arm()
