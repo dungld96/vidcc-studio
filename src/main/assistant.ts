@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import type { ChannelConfig, ChannelDraft, DraftCheck, DraftField, ProjectMeta, ThumbStyle } from '@shared/types'
+import type { ChannelConfig, ChannelDraft, ChannelStyle, DraftCheck, DraftField, ProjectMeta, ThumbStyle } from '@shared/types'
 import { CHANNEL_DEFAULTS, titleRulesOf } from '@shared/types'
 import { backupChannel, channelDir, editChannel, getChannel } from './channels'
 import { posix, toolEnv, toolkitDir, toolkitPython, toolkitReady, TOOLKIT_MISSING } from './env'
@@ -17,13 +17,14 @@ import { readJson, readMeta, setProjectDir, writeJson } from './projects'
 import { withLock } from './locks'
 import { push } from './bus'
 import { readProfile, THUMB } from './thumbprofile'
+import { ensureChannelStyle, readStyle, STYLE } from './style'
 import * as agent from './agent'
 
 const pexec = promisify(execFile)
 export const ASSISTANT = 'assistant'
 export const FIELDS: DraftField[] = ['name', 'language', 'brief', 'notes', 'title', 'mode', 'light', 'render', 'audio',
-  'brand', 'colors', 'fonts', 'text', 'layouts', 'preview', 'guide']
-const TEXT_FIELDS: DraftField[] = ['name', 'brief', 'notes', 'brand', 'guide']
+  'brand', 'colors', 'fonts', 'text', 'layouts', 'preview', 'guide', 'look', 'music', 'sfx', 'production']
+const TEXT_FIELDS: DraftField[] = ['name', 'brief', 'notes', 'brand', 'guide', 'production']
 const THUMB_FIELDS: DraftField[] = ['brand', 'colors', 'fonts', 'text', 'layouts', 'preview', 'guide', 'language']
 
 const aDir = (cid: string) => join(channelDir(cid), ASSISTANT)
@@ -34,12 +35,12 @@ export function assistantId(cid: string): string | null {
 }
 
 // ------------------------------------------------------------------ the draft
-function channelValues(c: ChannelConfig, style: ThumbStyle, guide: string): Record<DraftField, unknown> {
+function channelValues(c: ChannelConfig, style: ThumbStyle, guide: string, prod: ChannelStyle, pguide: string): Record<DraftField, unknown> {
   const d = { ...CHANNEL_DEFAULTS, ...c.defaults }
   return {
     name: c.name, language: c.language, brief: d.brief, notes: d.notes, title: titleRulesOf(c.language, d.title), mode: d.mode, light: d.light, render: d.render, audio: d.audio,
     brand: style.channel ?? '', colors: style.colors ?? {}, fonts: style.font_files ?? {}, text: style.text ?? {}, layouts: style.layouts ?? [],
-    preview: style.preview ?? {}, guide
+    preview: style.preview ?? {}, guide, look: prod.look ?? {}, music: prod.music ?? {}, sfx: prod.sfx ?? {}, production: pguide
   }
 }
 
@@ -47,14 +48,17 @@ function draftValues(cid: string): Record<DraftField, unknown> {
   const dd = draftDir(cid)
   const ch = readJson<Partial<ChannelConfig>>(join(dd, 'channel.json'), {}) ?? {}
   const style = readJson<ThumbStyle>(join(dd, THUMB, 'style.json'), {}) ?? {}
-  let guide = ''
+  let guide = '', pguide = ''
   try { guide = readFileSync(join(dd, THUMB, 'guide.md'), 'utf-8') } catch { /* none */ }
-  return channelValues({ ...(ch as ChannelConfig), defaults: { ...CHANNEL_DEFAULTS, ...(ch.defaults ?? {}) } }, style, guide)
+  try { pguide = readFileSync(join(dd, STYLE, 'guide.md'), 'utf-8') } catch { /* none */ }
+  const prod = readJson<ChannelStyle>(join(dd, STYLE, 'style.json'), {}) ?? {}
+  return channelValues({ ...(ch as ChannelConfig), defaults: { ...CHANNEL_DEFAULTS, ...(ch.defaults ?? {}) } }, style, guide, prod, pguide)
 }
 
 function liveValues(cid: string): Record<DraftField, unknown> {
   const p = readProfile(channelDir(cid))
-  return channelValues(getChannel(cid), p.style, p.guide)
+  const s = readStyle(channelDir(cid))
+  return channelValues(getChannel(cid), p.style, p.guide, s.style, s.guide)
 }
 
 const norm = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === 'string' ? x.trim() : x))
@@ -75,10 +79,15 @@ function initDraft(cid: string, sources: 'none' | 'template' | 'current', given:
   writeJson(join(dd, 'channel.json'), { name: c.name, language: c.language,
     defaults: { ...CHANNEL_DEFAULTS, ...c.defaults, title: titleRulesOf(c.language, c.defaults.title) } })
   cpSync(join(channelDir(cid), THUMB), join(dd, THUMB), { recursive: true, filter: (p) => basename(p) !== 'preview' })
+  ensureChannelStyle(channelDir(cid))
+  cpSync(join(channelDir(cid), STYLE), join(dd, STYLE), { recursive: true })
+  const prodFields: DraftField[] = ['look', 'music', 'sfx', 'production']
   const src: Record<string, { by: string; note: string }> = {}
   for (const f of FIELDS) {
     if (sources === 'current') src[f] = { by: 'user', note: 'Cấu hình hiện tại của kênh' }
-    else if (sources === 'template' && !(['brief', 'notes'] as DraftField[]).includes(f)) src[f] = { by: 'assumption', note: 'Mẫu theo ngôn ngữ kênh' }
+    else if (sources === 'template' && !(['brief', 'notes'] as DraftField[]).includes(f)) {
+      src[f] = { by: 'assumption', note: prodFields.includes(f) ? 'Mẫu phong cách đã chọn khi tạo kênh' : 'Mẫu theo ngôn ngữ kênh' }
+    }
   }
   if (given.name) src.name = { by: 'user', note: 'Bạn nhập khi tạo kênh' }
   if (given.language) src.language = { by: 'user', note: 'Bạn chọn khi tạo kênh' }
@@ -255,6 +264,10 @@ export async function applyDraft(cid: string): Promise<void> {
       if (n === 'preview') continue
       rmSync(join(live, n), { recursive: true, force: true })
       cpSync(join(dd, THUMB, n), join(live, n), { recursive: true })
+    }
+    if (existsSync(join(dd, STYLE, 'style.json'))) {     // the production style (1.9)
+      rmSync(join(dir, STYLE), { recursive: true, force: true })
+      cpSync(join(dd, STYLE), join(dir, STYLE), { recursive: true })
     }
     c.status = 'active'
     c.rev = (c.rev ?? 1) + 1   // the thumbnail profile and the notes may have changed: projects offer "Cập nhật theo kênh"

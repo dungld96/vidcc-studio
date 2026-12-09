@@ -197,7 +197,7 @@ export interface ThumbPreview { images: { layout: string; file: string; check: T
 // ------------------------------------------------------------------ channel assistant (3.5 step 5)
 /** The fields of a channel draft (toolkit/channel.py FIELDS). */
 export type DraftField = 'name' | 'language' | 'brief' | 'notes' | 'title' | 'mode' | 'light' | 'render' | 'audio'
-  | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide'
+  | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide' | 'look' | 'music' | 'sfx' | 'production'
 export type DraftSource = 'user' | 'research' | 'assumption' | 'human'
 export interface DraftCheckItem { field: string; text: string }
 export interface DraftCheck { ok: boolean; missing: DraftCheckItem[]; problems: DraftCheckItem[]; assumed: string[]; proposals: number }

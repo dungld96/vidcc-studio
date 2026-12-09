@@ -24,6 +24,7 @@ Keep messages short.
 ```
 draft/channel.json           name, language, defaults {brief, notes, title, mode, light, render, audio}
 draft/thumbnail/style.json   the thumbnail profile; draft/thumbnail/guide.md how the channel writes thumbnails
+draft/style/style.json       the production style (look, music, sfx); draft/style/guide.md how the channel makes its videos
 draft/sources.json           where each field's value came from
 draft/proposals.json         your proposed changes to fields the human set by hand
 draft/preview.json           sample thumbnails made with the draft profile
@@ -61,6 +62,10 @@ Fields and what goes in them:
 | `layouts` | which of `left`, `right`, `split`, `center` the channel uses |
 | `preview` | `{"headline": ["line 1", "punch"], "label": "…"}`: sample words in the channel's language and style |
 | `guide` | the channel's thumbnail writing guide (markdown, in English like the template): headline examples in the channel's language, the niche's stock phrases to avoid, label format, what its pictures show and avoid |
+| `production` | the channel's production guide for the video agent (markdown, in English, the template's structure): tone; material (sources, how many pictures a minute, colour or period pictures); what to reject; when to use which music mood; how to use sound effects (which moments, how often, beds or not, what never to do); the description's format. This is where the genre lives: a calm history channel and a bright explainer differ here |
+| `look` | the video's look: `{"grade": {"saturation": 0–1.3, "contrast": ~1.05, "tint": [r, g, b] ~1}, "vignette": 0–0.8, "zoom": [min, max] Ken Burns (0.06–0.2), "card_dim": 0.2–0.6, "fonts": {"card"/"label"/"subtitle": "serif"|"sans"}, "colors": {title, subtitle, chapter_number, chapter_title, chapter_rule, label_bg, label_bar, label_text, sub_text, sub_stroke: "#RRGGBB"}, "label_opacity": 0–1}`. Old, faded pictures want low saturation and a warm tint; a bright channel full colour and little vignette |
+| `music` | `{"palette": "chamber"|"bright", "moods": [...]}`: `chamber` = felt piano and strings, slow (documentary, storytelling); `bright` = mallet arpeggio, plucked bass, shaker, quicker (lively, explainer). `moods`: which of `somber`, `tense`, `hopeful`, `calm` the agent may pick |
+| `sfx` | sound effects: `{"enabled": bool, "accents": {"opening"/"chapter"/"map"/"label": a sound or null}, "max_per_minute": n, "ambience": bool, "sounds": [...], "accent_db": dB under the voice (-30 … -8), "ambience_db": (-40 … -18)}`. Sounds: accents `whoosh swoosh boom riser pop ding click`, beds `tick heartbeat wind rain sea fire rumble drone`. Serious channels: few, soft, felt more than heard; lively ones: part of the rhythm |
 
 Sources (`--by`): `user` — the human told you (an answer or their idea); `research` — you found it out
 (say what and where in `--note`); `assumption` — you decided without being told (say why). Every field
@@ -91,8 +96,11 @@ needs one. The human reviews `assumption` fields first, so mark honestly.
    with links, to `research.md`: the human reads it next to your choices, so make each choice traceable to
    a finding (or say it is a judgement call).
 4. **Fill every field** with `set` / `keep`, each with its source and a one-line note. Write `notes`,
-   `title` (its guide, from the title patterns you found in (b)) and `guide` with care: they steer every
-   future video. The guide follows the template's structure.
+   `title` (its guide, from the title patterns you found in (b)), `guide` and `production` with care: they
+   steer every future video. The guides follow their template's structure. The draft starts from the
+   production-style template the human picked (history documentary or lively): adapt `production`, `look`,
+   `music` and `sfx` to the channel's genre and tone from your research (e.g. how the niche's videos look,
+   how much they use sound effects), rather than keeping the template as it is.
 5. **Preview and fix**: `channel.py . preview`, look at the images with Read, fix fields until they pass
    (shorter sample words, other colours, limits that fit the language), preview again.
 6. **Check**: `channel.py . check` until it says complete. Then tell the human in a few lines what you

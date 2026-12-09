@@ -140,6 +140,7 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   music); channels from before get it with sound effects off. Sound effects (`toolkit/sfx.py`, `work/sfx.json`): procedural
   sounds only, automatic accents computed from the plan (muted ones listed), the human's cues (`by: human` / `locked`) never
   changed by the agent; `mix.py` builds the tracks and keeps its old key when there are none.
+  The channel assistant drafts it as fields `production` (guide.md), `look`, `music`, `sfx` (`draft/style/`, merged deep).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

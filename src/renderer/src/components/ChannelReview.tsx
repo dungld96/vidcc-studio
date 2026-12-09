@@ -10,13 +10,16 @@ const LABEL: Record<DraftField, string> = {
   name: 'Tên kênh', language: 'Ngôn ngữ', brief: 'Mô tả yêu cầu mặc định', notes: 'Ghi chú cho agent', title: 'Tiêu đề video', mode: 'Cách làm',
   light: 'Bản nhẹ 720p', render: 'Thiết lập hình', audio: 'Thiết lập âm thanh', brand: 'Tên kênh trên thumbnail',
   colors: 'Màu thumbnail', fonts: 'Font (thumbnail và chữ trong video)', text: 'Cách đếm và giới hạn chữ', layouts: 'Bố cục thumbnail',
-  preview: 'Chữ mẫu thumbnail', guide: 'Hướng dẫn viết thumbnail (guide.md)'
+  preview: 'Chữ mẫu thumbnail', guide: 'Hướng dẫn viết thumbnail (guide.md)',
+  look: 'Diện mạo video (màu, font, thẻ chương, phụ đề)', music: 'Nhạc nền tự soạn (bảng âm, tâm trạng)', sfx: 'Sound effect',
+  production: 'Hướng dẫn sản xuất cho agent (guide.md)'
 }
 const GROUPS: [string, DraftField[]][] = [
   ['Nhận diện', ['name', 'brand', 'colors']],
   ['Ngôn ngữ & chữ', ['language', 'text', 'fonts']],
   ['Thumbnail', ['layouts', 'preview', 'guide']],
   ['Nội dung & giọng văn', ['brief', 'notes', 'title']],
+  ['Phong cách sản xuất', ['production', 'look', 'music', 'sfx']],
   ['Video & âm thanh', ['mode', 'light', 'render', 'audio']]
 ]
 const SOURCE: Record<DraftSource, [string, string]> = {
@@ -174,9 +177,10 @@ function FieldRow(props: { cid: string; field: DraftField; draft: ChannelDraft; 
   const [v, setV] = useState<unknown>(value)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [json, setJson] = useState<string | null>(null)   // "JSON": the object as text, for what the form does not show
+  const JSON_ONLY = ['look', 'music', 'sfx'].includes(field)   // edited as JSON here (the channel page has their form)
+  const [json, setJson] = useState<string | null>(JSON_ONLY ? JSON.stringify(value ?? {}, null, 2) : null)   // "JSON": the object as text
   const src = draft.sources[field]
-  const isObj = ['colors', 'fonts', 'text', 'render', 'audio', 'preview', 'title'].includes(field)
+  const isObj = ['colors', 'fonts', 'text', 'render', 'audio', 'preview', 'title', 'look', 'music', 'sfx'].includes(field)
   const mine = draft.human.includes(field)
   const dirty = JSON.stringify(v) !== JSON.stringify(value)
   const run = async (f: () => Promise<unknown>) => { setErr(''); setBusy(true); try { await f(); props.onDone() } catch (e) { setErr(errMsg(e)) } setBusy(false) }
@@ -196,9 +200,11 @@ function FieldRow(props: { cid: string; field: DraftField; draft: ChannelDraft; 
     case 'light':
       editor = <label className="check"><input type="checkbox" disabled={ro} checked={!!v} onChange={(e) => setV(e.target.checked)} /> Tạo thêm bản nhẹ 720p</label>
       break
-    case 'brief': case 'notes': case 'guide':
-      editor = <textarea className={field === 'guide' ? 'mono' : ''} readOnly={ro} rows={field === 'guide' ? 12 : 4} value={String(v ?? '')} onChange={(e) => setV(e.target.value)} />
+    case 'brief': case 'notes': case 'guide': case 'production': {
+      const md = field === 'guide' || field === 'production'
+      editor = <textarea className={md ? 'mono' : ''} readOnly={ro} rows={md ? 12 : 4} value={String(v ?? '')} onChange={(e) => setV(e.target.value)} />
       break
+    }
     case 'colors':
       editor = <div className="row color-row">{COLOR_KEYS.map(([k, l]) => (
         <label key={k} className="color-pick small"><input type="color" disabled={ro} value={String(o[k] ?? '#ffffff')} onChange={(e) => set(k, e.target.value.toUpperCase())} />{l}</label>))}</div>
@@ -275,11 +281,11 @@ function FieldRow(props: { cid: string; field: DraftField; draft: ChannelDraft; 
       {editor}
       <div className="row">
         {dirty && <button className="primary small" disabled={busy || ro} onClick={() => run(() => api.assistant.saveField(props.cid, field, cleaned()))}>Lưu</button>}
-        {dirty && <button className="ghost small" onClick={() => setV(value)}>Bỏ</button>}
+        {dirty && <button className="ghost small" onClick={() => { setV(value); if (JSON_ONLY) setJson(JSON.stringify(value ?? {}, null, 2)) }}>Bỏ</button>}
         {!dirty && src?.by !== 'human' && value !== undefined && (
           <button className="ghost small" disabled={busy || ro} title="Bạn đã xem giá trị này và giữ nguyên" onClick={() => run(() => api.assistant.confirmField(props.cid, field))}>Giữ nguyên</button>
         )}
-        {isObj && <button className="ghost small" onClick={() => setJson(json === null ? JSON.stringify(cleaned(), null, 2) : null)}>{json === null ? 'JSON' : 'Biểu mẫu'}</button>}
+        {isObj && !JSON_ONLY && <button className="ghost small" onClick={() => setJson(json === null ? JSON.stringify(cleaned(), null, 2) : null)}>{json === null ? 'JSON' : 'Biểu mẫu'}</button>}
         {err && <span className="small bad">{err}</span>}
       </div>
     </div>

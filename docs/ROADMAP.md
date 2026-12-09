@@ -137,7 +137,8 @@ Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử 
 - [ ] Thư viện sound effect riêng của kênh (file âm của người dùng), nguồn trên mạng (Freesound CC0, Wikimedia)
 - [x] Giao diện: "Phong cách sản xuất" trong trang kênh (đổi mẫu, hình, nhạc, sound effect, guide.md), chọn mẫu khi tạo kênh;
       tab Âm thanh: mood theo bảng âm của kênh, danh sách sound effect (tắt âm tự động, thêm, chỉnh to nhỏ, khoá, xoá, nghe thử)
-- [ ] Trợ lý kênh soạn cả hồ sơ phong cách
+- [x] Trợ lý kênh soạn cả hồ sơ phong cách: mục `production` (guide.md), `look`, `music`, `sfx` trong bản nháp (gộp sâu, kiểm tra
+      màu/font/bảng âm/âm hợp lệ), nhóm "Phong cách sản xuất" ở màn hình duyệt, kích hoạt thì chép vào kênh
 - [ ] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…`, câu mặc định "a Japanese history documentary channel" của prompt ảnh AI
 - **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng
   văn mà không sửa code; kênh cũ ra video giống hệt trước.
