@@ -40,7 +40,8 @@ work/plan.json               shot list (the human edits this in the app; "locked
 work/qa.json                 your review of each shot's picture (review_shots.py; the app shows the flags)
 work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
-work/audio/                  music.wav (generated score), mix.m4a (final mixed audio)
+work/sfx.json                sound effects you or the human placed (sfx.py; the automatic accents follow the plan)
+work/audio/                  music.wav (generated score), sfx_accents.wav / sfx_ambience.wav, mix.m4a (final mixed audio)
 .vidcc/app_notes.jsonl       what the human did in the app (delivered to you automatically)
 work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
 output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, title.txt + titles.json (title.py), description.txt, chapters.txt, report.md
@@ -171,6 +172,13 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    app: mood, level, a chosen variation `"seed"`), keep them and only add what is missing. `assemble.py` composes the score (`music.py`; recomposed by itself
    whenever mood, variation, accents or the plan's timing changed — `music.py . --status`
    tells), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
+   Sound effects, when the channel uses them (`sfx.py . sounds` says whether they are on, the automatic accents
+   and the sounds you may use): the accents on the opening title, chapter cards, maps and name tags are placed
+   by themselves from the plan. Add what the channel's style guide asks for, on the narration's clock
+   (`sfx.py . add <sound> --at <s> [--dur <s> for a bed] [--gain <dB>] --note "why"`; times from the SRT
+   cues), then `sfx.py . check` and fix its ✗ and ! (too many accents in a minute, two at once, overlapping
+   beds). Cues the human added, changed or locked in the app are theirs (`set`/`remove` exit 3): keep them.
+   `mix.py` mixes them in (accents at the channel's level, beds ducked under the voice like the music).
    Check with `mix.py . --preview <start> 60` if unsure. Then
    `assemble.py .` (it also writes a 720p preview copy when `project.json` has
    `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write

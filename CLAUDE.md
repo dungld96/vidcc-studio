@@ -133,6 +133,13 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   `thumb_words` in the skill's `thumbprofile.py`, also used by `check.py`; hard for the agent's title); the human's pick or typed title (`pickTitle` in `index.ts` → `title.py pick --by human`) is
   `by: "human"` and never replaced. `description.txt` carries no title line. Auto mode delivers only with a title passing
   the hard checks (`missingOutputs`). The channel assistant drafts it as field `title`.
+- Channel style (1.9, `src/main/style.ts`, `toolkit/styles/<template>/`): `<channel>/style/` = `style.json` (`ChannelStyle`:
+  `look` for render.py, `music.palette`/`moods` for music.py, `sfx` for sfx.py) + `guide.md` (the agent's production guide:
+  material, what to reject, music, sound effects, description). Copied into `channel/style/` like the thumbnail profile; read by
+  `channel_style` in `vidcc/common.py` over the templates. `history-doc` holds what was in the code (same pixels, hashes,
+  music); channels from before get it with sound effects off. Sound effects (`toolkit/sfx.py`, `work/sfx.json`): procedural
+  sounds only, automatic accents computed from the plan (muted ones listed), the human's cues (`by: human` / `locked`) never
+  changed by the agent; `mix.py` builds the tracks and keeps its old key when there are none.
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

@@ -526,10 +526,35 @@ export interface AudioConfig {
   chapter_accents: boolean
   target_lufs: number
   seed: number | null      // variation of the generated score; null = the default one
+  /** sound effects in this project's mix, when the channel's style has them (1.9) */
+  sfx: boolean
 }
 export const AUDIO_DEFAULTS: AudioConfig = {
   music: true, source: 'generated', file: null, mood: 'somber', level_db: -10, duck_db: 8,
-  chapter_accents: true, target_lufs: -14, seed: null
+  chapter_accents: true, target_lufs: -14, seed: null, sfx: true
+}
+
+/** One sound effect (work/sfx.json, toolkit/sfx.py). Automatic accents ("auto:<shot id>") follow the plan and are not
+ * stored, only muted; the human's cues (by: human, or locked) are never changed by the agent. */
+export interface SfxCue {
+  id: string
+  sound: string
+  t: number                // seconds of the narration; a riser ends there, everything else starts there
+  dur: number | null       // beds only
+  gain_db: number
+  by: 'auto' | 'agent' | 'human'
+  locked?: boolean
+  muted?: boolean
+  note?: string
+}
+export interface SfxSound { name: string; bed: boolean; what: string }
+/** What the Audio tab shows: the channel's settings, the cues, sfx.py check. */
+export interface SfxState {
+  active: boolean
+  style: SfxStyle | null
+  sounds: SfxSound[]
+  cues: SfxCue[]
+  problems: { hard: boolean; text: string }[]
 }
 
 /** toolkit/music.py --status: does work/audio/music.wav match the current settings? */

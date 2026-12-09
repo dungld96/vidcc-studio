@@ -8,6 +8,8 @@ Reads   input/<narration audio>, work/audio.json, work/audio/music.wav (generate
 Writes  work/audio/mix.m4a (AAC 192k, two-pass loudnorm to target_lufs)
         work/audio/preview.m4a with --preview (single pass, quick listening check)
 
+Sound effects (sfx.py, as the channel's style says) come in two tracks it builds: accents, set
+relative to the narration and never ducked, and ambience beds, ducked like the music.
 The music ducks under the voice: it sits level_db below the narration in pauses and
 duck_db lower while someone speaks. The ducking follows a gain curve computed from the
 narration (50 ms frames, pauses shorter than 1.2 s bridged, 0.8 s ramps) instead of a
@@ -23,6 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sfx  # noqa: E402
 from vidcc.common import (audio_config, audio_duration, ffmpeg_bin, hold_lock, loudness, project_from_argv, replace_file,  # noqa: E402
                           read_json, update_stage, write_json)
 
@@ -104,8 +107,13 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / ("preview.m4a" if a.preview else "mix.m4a")
 
-    key = hashlib.sha1(json.dumps({"cfg": cfg, "voice": fingerprint(voice),
-                                   "music": fingerprint(music) if music else None, "v": 2}, sort_keys=True).encode()).hexdigest()
+    plan_dur = float((read_json(p.work / "plan.json", {}) or {}).get("duration") or dur)
+    fx_acc, fx_amb = sfx.build(p, plan_dur)
+    fx = {"acc": fingerprint(fx_acc) if fx_acc else None, "amb": fingerprint(fx_amb) if fx_amb else None}
+    keyd = {"cfg": cfg, "voice": fingerprint(voice), "music": fingerprint(music) if music else None, "v": 2}
+    if fx_acc or fx_amb:          # without sound effects the key is what it was: an older mix stays up to date
+        keyd["sfx"] = fx
+    key = hashlib.sha1(json.dumps(keyd, sort_keys=True).encode()).hexdigest()
     meta = read_json(out_dir / "mix.json", {}) or {}
     if not a.preview and not a.force and out.exists() and meta.get("key") == key:
         print(f"{p.rel(out)} up to date")
@@ -119,19 +127,43 @@ def main():
         s, d = a.preview
         trim_in = ["-ss", str(s), "-t", str(d)]
     inputs = [*trim_in, "-i", str(voice)]
+    parts, n_in = ["[0:a]aresample=48000,aformat=channel_layouts=stereo[v]"], 1
+    mixed = ["[v]"]
+    env_idx = None
+    if music or fx_amb:
+        env = out_dir / ("duck_preview.wav" if a.preview else "duck.wav")
+        duck_curve(voice, env, float(cfg["duck_db"]))
+        inputs += [*trim_in, "-i", str(env)]
+        env_idx, n_in = n_in, n_in + 1
+        users = int(bool(music)) + int(bool(fx_amb))
+        parts.append(f"[{env_idx}:a]aresample=48000,pan=stereo|c0=c0|c1=c0" + (f",asplit={users}" if users > 1 else "")
+                     + "".join(f"[g{k}]" for k in range(users)))
+    g = 0
     if music:
         m_lufs = loudness(music)
         gain_db = (v_lufs + cfg["level_db"]) - m_lufs
         loop = ["-stream_loop", "-1"] if cfg["source"] == "file" else []
         inputs += [*loop, *trim_in, "-i", str(music)]
-        env = out_dir / ("duck_preview.wav" if a.preview else "duck.wav")
-        duck_curve(voice, env, float(cfg["duck_db"]))
-        inputs += [*trim_in, "-i", str(env)]
         fade = f",afade=t=out:st={max(0, dur - 8):.2f}:d=8" if cfg["source"] == "file" and not a.preview else ""
-        graph = (f"[0:a]aresample=48000,aformat=channel_layouts=stereo[v];"
-                 f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain_db:.2f}dB,atrim=0:{dur:.3f}{fade}[m];"
-                 f"[2:a]aresample=48000,pan=stereo|c0=c0|c1=c0[g];[m][g]amultiply[md];"
-                 f"[v][md]amix=inputs=2:normalize=0:duration=first[mix]")
+        parts.append(f"[{n_in}:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain_db:.2f}dB,atrim=0:{dur:.3f}{fade}[m];"
+                     f"[m][g{g}]amultiply[md]")
+        mixed.append("[md]")
+        n_in, g = n_in + 1, g + 1
+    fx_gain = v_lufs - sfx.REF_DBFS      # a sound at 0 dB sits at the narration's loudness
+    if fx_amb:
+        inputs += [*trim_in, "-i", str(fx_amb)]
+        parts.append(f"[{n_in}:a]aresample=48000,aformat=channel_layouts=stereo,volume={fx_gain:.2f}dB,atrim=0:{dur:.3f}[fa];"
+                     f"[fa][g{g}]amultiply[fad]")
+        mixed.append("[fad]")
+        n_in, g = n_in + 1, g + 1
+    if fx_acc:
+        inputs += [*trim_in, "-i", str(fx_acc)]
+        parts.append(f"[{n_in}:a]aresample=48000,aformat=channel_layouts=stereo,volume={fx_gain:.2f}dB,atrim=0:{dur:.3f}[fx]")
+        mixed.append("[fx]")
+        n_in += 1
+    if len(mixed) > 1:
+        parts.append("".join(mixed) + f"amix=inputs={len(mixed)}:normalize=0:duration=first[mix]")
+        graph = ";".join(parts)
     else:
         graph = "[0:a]aresample=48000,aformat=channel_layouts=stereo[mix]"
     tgt = cfg["target_lufs"]
@@ -156,8 +188,10 @@ def main():
                     "-c:a", "aac", "-b:a", "192k", str(part)], check=True)
     replace_file(part, out)
     wav.unlink(missing_ok=True)
-    write_json(out_dir / "mix.json", {"key": key, "voice_lufs": v_lufs, "music": bool(music), "target_lufs": tgt})
-    print(f"{p.rel(out)}  narration {v_lufs:.1f} LUFS -> {tgt} LUFS, music {'on' if music else 'off'}")
+    write_json(out_dir / "mix.json", {"key": key, "voice_lufs": v_lufs, "music": bool(music), "sfx": bool(fx_acc or fx_amb),
+                                      "target_lufs": tgt})
+    print(f"{p.rel(out)}  narration {v_lufs:.1f} LUFS -> {tgt} LUFS, music {'on' if music else 'off'}, "
+          f"sound effects {'on' if fx_acc or fx_amb else 'off'}")
 
 
 if __name__ == "__main__":
