@@ -39,7 +39,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   inherit its lock (`VIDCC_HELD_LOCKS`), and a forked child never releases its parent's lock.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes. It covers the files, cues (plus the `SUB_TAIL` they linger), the
-  default card background and the font files (`font_signature`); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
+  default card background, the font files (`font_signature`) and the channel's `look` when it differs from the base
+  template's (`look_of`: existing projects keep their hashes); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
   Which font is the channel's choice (`use_project_fonts` in `vidcc/common.py`: the profile's `font_files`, else the pair
   for the channel's language, else Japanese); never pick a font by globbing the fonts folder.
 - Thumbnails come only from the `skills/yt-thumbnail` skill, one for every channel; a channel's look lives in
