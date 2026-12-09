@@ -201,6 +201,8 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [x] Cập nhật app từ bot: lệnh `capnhat` (phiên bản, kiểm tra bản mới), thông báo khi bản mới tải xong, nút
       "Khởi động lại để cập nhật" (xác nhận một lần, chỉ khi không có việc gì chạy, không bao giờ hiện hộp thoại thoát trên PC);
       sau khi mở lại, bot báo đã lên bản mới hay chưa (`<userData>/remote-update.json`). Cần cài kiểu "chỉ mình tôi" (không có UAC)
+- [x] `/tieptuc`: chạy tự động lại một dự án đã dừng mà chưa bàn giao (sau `/dung`, thất bại, không tiến triển, chưa chạy được):
+      chọn bằng nút, cùng điều kiện từ chối với `/moi`; agent làm tiếp từ các file, công đoạn failed được thử lại (`auto.startFromQueue`)
 - [ ] Chạy thật với một bot Telegram trên Windows
 - [ ] Chạy thật với một app Slack trên Windows
 - Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ bot.

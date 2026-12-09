@@ -135,7 +135,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (`telegramBotToken`, `slackBotToken`, `slackAppToken`: encrypted like `imageApiKey`, blanked in the error bundle). One
   paired person each, private chat / DM only (`<userData>/telegram.json`, `slack.json`); both can be on, notes go to both.
   On purpose they only create one `mode: "auto"` project from a Drive link (through `createProject` in `index.ts`),
-  refused while anything runs (`busyReason`), show status and hand over; notes come from `auto.onRunStart` / `onRunEnd`,
+  refused while anything runs (`busyReason`), show status, hand over and (`tieptuc`) start a stopped, undelivered
+  autonomous run again (`auto.startFromQueue`, same refusals); notes come from `auto.onRunStart` / `onRunEnd`,
   `agent.onLimitHit` and `importFailed`. Uploads stay human clicks on the PC. `capnhat` / the note on `updater.onUpdateReady`
   offer "Khởi động lại để cập nhật": confirmed, only while nothing runs (`deps.restartToUpdate` re-checks `busyList`, so the
   quit confirmation never shows), `remote-update.json` lets the restarted app report the result. Web calls use Electron's `net.fetch`

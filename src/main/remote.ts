@@ -1,6 +1,6 @@
 // Remote control (3.6): what the chat bots do, whatever carries them (Telegram: telegram.ts, Slack: slack.ts).
 // It does few things on purpose: create ONE fully autonomous project from a Google Drive link and start it,
-// show what runs, stop the autonomous run, and send a note when a run starts, waits for the plan's limit or
+// show what runs, stop the autonomous run, start a stopped one again, and send a note when a run starts, waits for the plan's limit or
 // ends. No queue, no guided projects, no approvals, no chat with the agent, no uploads (those stay on the PC).
 // A transport handles its own connection, pairing (one person) and buttons, and hands this module the paired
 // person's texts and button presses; every note goes to every transport that is on and paired.
@@ -51,6 +51,8 @@ export interface Bot {
   /** this transport's "moi" in progress and "dung" question (one person each) */
   wizard: Wizard | null
   stopAsk: { nonce: string; ids: string[]; at: number } | null
+  /** "tieptuc" question: the stopped autonomous projects offered */
+  resumeAsk?: { nonce: string; ids: string[]; at: number } | null
   /** "Khởi động lại để cập nhật" pressed, waiting for the confirmation */
   updateAsk?: { nonce: string; version: string; at: number } | null
 }
@@ -68,6 +70,7 @@ export function help(ch: Bot): string {
     `${ch.p}moi: tạo một dự án Tự động hoàn toàn từ link Google Drive và chạy ngay`,
     `${ch.p}trangthai: dự án đang chạy, công đoạn, hạn mức gói Claude`,
     `${ch.p}dung: dừng dự án đang chạy tự động (chuyển sang thủ công)`,
+    `${ch.p}tieptuc: chạy tự động lại một dự án đã dừng (sau ${ch.p}dung, thất bại hoặc không tiến triển)`,
     `${ch.p}huy: huỷ ${ch.p}moi đang làm dở`,
     `${ch.p}capnhat: phiên bản app, kiểm tra và cài bản mới (khởi động lại app)`,
     '',
@@ -79,6 +82,7 @@ export function help(ch: Bot): string {
 export function reset(ch: Bot): void {
   ch.wizard = null
   ch.stopAsk = null
+  ch.resumeAsk = null
   ch.updateAsk = null
 }
 
@@ -86,11 +90,12 @@ export function reset(ch: Bot): void {
 export async function onText(ch: Bot, raw: string): Promise<void> {
   const text = raw.trim()
   const cmd = /^\/?(\w+)(?:@\w+)?$/.exec(text)?.[1]?.toLowerCase()
-  const known = ['start', 'help', 'trogiup', 'moi', 'trangthai', 'dung', 'huy', 'capnhat']
+  const known = ['start', 'help', 'trogiup', 'moi', 'trangthai', 'dung', 'tieptuc', 'huy', 'capnhat']
   if (cmd && known.includes(cmd) && (text.startsWith('/') || ch.p === '')) {
     if (cmd === 'moi') return startWizard(ch)
     if (cmd === 'trangthai') return ch.send(statusText(ch))
     if (cmd === 'dung') return askStop(ch)
+    if (cmd === 'tieptuc') return askResume(ch)
     if (cmd === 'capnhat') return updateCommand(ch)
     if (cmd === 'huy') {
       const had = !!ch.wizard
@@ -109,6 +114,7 @@ export async function onButton(ch: Bot, data: string): Promise<void> {
   const [kind, nonce, ...rest] = data.split(':')
   if (kind === 'w') return wizardButton(ch, nonce, rest)
   if (kind === 's') return stopButton(ch, nonce, rest[0])
+  if (kind === 'r') return resumeButton(ch, nonce, rest[0])
   if (kind === 'u') return updateButton(ch, nonce, rest[0])
 }
 
@@ -280,6 +286,57 @@ async function stopButton(ch: Bot, nonce: string, which: string): Promise<void> 
   const id = ask.ids[Number(which)]
   if (!id || !auto.isAutoRunning(id)) return ch.send('Dự án này không còn chạy tự động.')
   await auto.handover(id)   // the run-end note follows (onRunEnd: handed_over)
+}
+
+// ------------------------------------------------------------------ /tieptuc
+// Starts again an autonomous run that ended without a delivery (stopped by /dung or on the PC, failed, stalled,
+// blocked): the project goes back to mode "auto" with a fresh run and the agent goes on from the project's files,
+// as the production queue does (auto.startFromQueue). Same refusals as /moi: one thing at a time.
+const RESUME_MAX = 5
+
+function resumable(): ProjectSummary[] {
+  return listProjects()
+    .filter((p) => p.autoRun?.outcome && p.autoRun.outcome !== 'delivered' && !queue.inQueue(p.id) &&
+      (p.state as ProjectState).stages.deliver?.status !== 'done')
+    .sort((a, b) => (b.autoRun?.endedAt ?? 0) - (a.autoRun?.endedAt ?? 0))
+    .slice(0, RESUME_MAX)
+}
+
+/** Why a stopped project cannot start again now, or null. */
+function resumeRefusal(ch: Bot): string | null {
+  const why = busyReason()
+  if (why) return `Chưa chạy tiếp được: ${why} Chờ xong hoặc ${ch.p}dung, rồi gõ ${ch.p}tieptuc lại.`
+  const machine = machineProblem()
+  return machine ? `Máy tính chưa sẵn sàng chạy dự án: ${machine}` : null
+}
+
+export async function askResume(ch: Bot): Promise<void> {
+  ch.resumeAsk = null
+  const no = resumeRefusal(ch)
+  if (no) return ch.send(no)
+  const list = resumable()
+  if (!list.length) return ch.send('Không có dự án tự động nào đã dừng giữa chừng để chạy tiếp.')
+  ch.resumeAsk = { nonce: randomBytes(4).toString('hex'), ids: list.map((p) => p.id), at: Date.now() }
+  const lines = list.map((p) => `• ${p.name}: ${OUTCOME_VI[p.autoRun!.outcome!]}${p.autoRun!.endedAt ? ` lúc ${hhmm(p.autoRun!.endedAt)}` : ''} · ${stageLine(p).replace(/^Công đoạn: /, '')}`)
+  const buttons: Buttons = list.map((p, i) => [{ text: `▶️ Chạy tiếp “${cut(p.name, 40)}”`, data: `r:${ch.resumeAsk!.nonce}:${i}` }])
+  buttons.push([{ text: 'Không chạy', data: `r:${ch.resumeAsk.nonce}:no` }])
+  await ch.send(`Chạy tự động lại dự án nào? Agent làm tiếp từ phần đã có, không làm lại phần đã xong.\n\n${lines.join('\n')}`, buttons)
+}
+
+async function resumeButton(ch: Bot, nonce: string, which: string): Promise<void> {
+  const ask = ch.resumeAsk
+  if (!ask || ask.nonce !== nonce || Date.now() - ask.at > WIZARD_MS) return ch.send(`Nút này đã hết hạn. Gõ ${ch.p}tieptuc lại.`)
+  ch.resumeAsk = null
+  if (which === 'no') return ch.send('Không chạy gì cả.')
+  const id = ask.ids[Number(which)]
+  const p = id ? resumable().find((x) => x.id === id) : undefined
+  if (!p) return ch.send('Dự án này không còn ở trạng thái dừng (đã chạy lại hoặc đã đổi trên máy tính).')
+  const no = resumeRefusal(ch)
+  if (no) return ch.send(no)
+  const run = p.autoRun!
+  agent.notifyAgent(id, `Người dùng yêu cầu chạy tự động lại từ xa (lượt trước: ${OUTCOME_VI[run.outcome!]}${run.reason ? `, ${run.reason}` : ''}). ` +
+    'Làm tiếp từ các file hiện có. Công đoạn nào đang failed: thử lại theo cách khác và cập nhật trạng thái; nếu vẫn không được thì để failed kèm lý do.')
+  auto.startFromQueue(id)   // the run-start note follows (onRunStart: started, or blocked with the reason)
 }
 
 // ------------------------------------------------------------------ /moi
