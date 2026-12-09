@@ -4,10 +4,14 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
+import { copyStyleToProject } from './style'
+import * as sfx from './sfx'
+import { startFreesoundProxy } from './freesound'
+import * as sfxLib from './sfxlibrary'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -21,7 +25,7 @@ import * as google from './google'
 import { runToolkit, startAbortableJob, startJob, updateJob, busy, cancelJobs, cancelAllJobs, onJobEnd, runningJobs } from './jobs'
 import { alreadyThere, copyFiles, folderFiles } from './copy'
 import { stat } from 'node:fs/promises'
-import { generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt } from './thumbs'
+import { editThumbText, generateAiThumb, importAiThumb, setMainThumb, subjectRequest, thumbPrompt, thumbText } from './thumbs'
 import {
   answerApproval, resolveOrphan, channelIdOfDir, createProjectDir, listProjects, projectDir, readMeta, safeJoin, savePlanEdits,
   setAssetStatus, revertEnhanced, settleStages, snapshot, unwatchAll, unwatchProject, watchProject, writeJson,
@@ -126,6 +130,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
   const source = resolveSource(input.source)
   const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
   copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
+  copyStyleToProject(channels.channelDir(input.channelId), dir)     // ... and of the production style (1.9)
   channels.applyDefaultsToProject(dir, input.channelId)              // render/audio settings, the agent notes
   // delivered to the input's Drive folder, else (if asked) to the channel's
   const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId }
@@ -367,6 +372,18 @@ async function pickTitle(id: string, choice: { index?: number; text?: string }):
   if (t) agent.notifyAgent(id, `Người dùng đã ${choice.text !== undefined ? 'sửa' : 'chọn'} tiêu đề YouTube: “${t.title}” (output/title.txt, by: human). Giữ nguyên tiêu đề này; title.py set chỉ cập nhật các phương án.`)
 }
 
+/** The title's checks read the delivered thumbnail's words (no word said twice): after the thumbnail's words or
+ * the delivered thumbnail change, title.py check brings output/titles.json up to date. Quiet when there is no title. */
+async function recheckTitle(id: string): Promise<void> {
+  const dir = projectDir(id)
+  if (!toolkitReady() || !existsSync(join(dir, 'output', 'titles.json'))) return
+  try {
+    await pexec(toolkitPython(), [join(toolkitDir(), 'title.py'), dir, 'check'],
+      { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true, timeout: 60000 })
+  } catch { /* 1: a check fails, shown with the title; anything else: the agent's next title.py run tells */ }
+  push({ kind: 'project-changed', projectId: id, what: ['outputs'] })
+}
+
 /** Someone else (usually the agent's toolkit run) owns the file: say so, never write over it. */
 function lockMessage(e: LockBusyError): string {
   const who = e.holder.owner === 'app' ? 'App' : 'Agent'
@@ -494,9 +511,10 @@ function registerIpc() {
   // channels (3.5)
   h('channels:list', () => channels.listChannels())
   // a new channel is a draft, filled by the assistant ("Tạo với trợ lý") or by hand ("Tự điền"), and activated after review
-  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null;
+  h('channels:create', (input: { name: string; language: string; profileFrom?: string | null; template?: string;
     assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) => {
-    const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, draft: !!(input.assistant || input.manual) })
+    const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, template: input.template,
+      draft: !!(input.assistant || input.manual) })
     if (input.assistant) assistant.startAssistant(c.id, input.assistant)
     else if (input.manual) assistant.startManual(c.id)
     return c
@@ -514,6 +532,25 @@ function registerIpc() {
   h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
   h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
+  h('sfxlib:list', (cid: string) => sfxLib.listChannelSfx(cid))
+  h('sfxlib:add', async (cid: string, o: { name: string; what: string; bed: boolean }) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Âm thanh', extensions: ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus'] }] })
+    if (!r.filePaths[0]) return false
+    sfxLib.addChannelSfx(cid, r.filePaths[0], o)
+    return true
+  })
+  h('sfxlib:remove', (cid: string, id: string) => sfxLib.removeChannelSfx(cid, id))
+  hp('sfxlib:promote', (id: string, dlId: string) => {
+    const cid = listProjects().find((x) => x.id === id)?.channelId
+    if (!cid) throw new Error('Dự án không thuộc kênh nào')
+    const e = sfxLib.promoteDownload(id, cid, dlId)
+    agent.notifyAgent(id, `Người dùng đã lưu âm dl:${dlId} vào thư viện kênh (lib:${e.id}, có trong các dự án sau / sau "Cập nhật theo kênh").`)
+    return e
+  })
+  h('style:templates', () => channels.styleTemplates())
+  h('style:get', (cid: string) => channels.readStyle(cid))
+  h('style:save', (cid: string, st: ChannelStyle, guide: string) => channels.saveStyle(cid, st, guide))
+  h('style:reset', (cid: string, template: string) => channels.resetStyle(cid, template))
   h('thumbProfile:get', (cid: string) => channels.readThumbProfile(cid))
   h('thumbProfile:save', (cid: string, style: ThumbStyle, guide: string) => channels.saveThumbProfile(cid, style, guide))
   h('thumbProfile:reset', (cid: string) => channels.resetThumbProfile(cid))
@@ -547,6 +584,16 @@ function registerIpc() {
 
   h('audio:get', (id: string) => readAudioConfig(id))
   h('audio:musicStatus', (id: string) => musicStatus(id))
+  h('project:style', (id: string) => sfx.projectStyle(id))
+  h('sfx:catalog', () => sfx.catalog())
+  h('sfx:state', (id: string) => sfx.state(id))
+  hp('sfx:edit', async (id: string, e: SfxEdit) => {
+    const st = await sfx.edit(id, e)
+    const what = e.op === 'add' ? `thêm ${e.sound} lúc ${e.at.toFixed(1)} s` : e.op === 'remove' ? `xoá ${e.cue}`
+      : e.op === 'mute' ? `tắt âm nhấn tự động ${e.cue}` : e.op === 'unmute' ? `bật lại ${e.cue}` : `sửa ${e.cue}`
+    agent.notifyAgent(id, `Người dùng đã sửa sound effect trong app (${what}; work/sfx.json). Cue người dùng thêm/sửa/khoá là của họ: giữ nguyên.`)
+    return st
+  })
   hp('audio:save', (id: string, patch: Partial<AudioConfig>) => saveAudioConfig(id, patch))
   hp('audio:pickTrack', async (id: string) => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }] })
@@ -624,9 +671,20 @@ function registerIpc() {
     if (res.file) agent.notifyAgent(id, `Người dùng đã tạo một ảnh bằng API tạo ảnh (${getSettings().imageApiModel.trim()}) từ prompt của ${thumb}; app đã chèn chữ theo spec thành ${res.file} (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}; vị trí nhân vật đang giả định theo bản phác). Không cần làm lại thumbnail; chỉ khoanh "ai_subject" khi người dùng nhờ.`)
     return res
   })
+  h('thumb:text', (id: string, thumb: string) => thumbText(id, thumb))
+  hp('thumb:editText', async (id: string, thumb: string, t: ThumbText): Promise<ThumbImport> => {
+    const res = await editThumbText(id, thumb, t)
+    if (res.file) {
+      await recheckTitle(id)
+      const words = t.style === 'headline' ? `headline “${t.headline.filter(Boolean).join(' / ')}”, nhãn “${t.label}”` : `hook “${t.hook}”, tiêu đề “${t.title}${t.title_accent}”`
+      agent.notifyAgent(id, `Người dùng đã tự sửa chữ của ${thumb} (${words}); app đã ghi vào spec với "text_by": "human" và dựng lại + kiểm tra (check.py: ${res.ok ? 'không có lỗi bắt buộc' : 'có lỗi bắt buộc'}). Không đổi lại chữ này. App đã chạy lại title.py check: nếu tiêu đề YouTube giờ trùng chữ với thumbnail chính (output/titles.json), viết lại tiêu đề (trừ khi người dùng đã chọn tiêu đề: khi đó nói với họ).`)
+    }
+    return res
+  })
   ha('thumb:askSubject', (id: string, thumb: string) => agent.sendMessage(id, subjectRequest(id, thumb)))
   hp('thumb:setMain', (id: string, thumb: string) => {
     setMainThumb(id, thumb)
+    void recheckTitle(id)
     agent.notifyAgent(id, `Người dùng đã chọn ${thumb} làm output/thumbnail.jpg (bản cũ giữ ở output/thumbnail_A.jpg).`)
   })
   hp('tools:cancel', (id: string) => cancelJobs(id))
@@ -691,6 +749,7 @@ if (process.platform === 'win32') app.setAppUserModelId('app.vidcc.studio')
 
 app.whenReady().then(() => {
   protocol.handle('vidcc', handleProtocol)
+  startFreesoundProxy()
   registerIpc()
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })

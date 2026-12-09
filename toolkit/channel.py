@@ -12,12 +12,14 @@ reviews and, when it is complete, activates (the app copies it into the channel)
 
   draft/channel.json           name, language, defaults {brief, notes, title, mode, light, render, audio}
   draft/thumbnail/style.json   the thumbnail profile (skills/yt-thumbnail), guide.md next to it
+  draft/style/style.json       the production style (toolkit/styles: look, music, sfx), guide.md next to it
   draft/sources.json           where every field's value came from: user | research | assumption | human
   draft/proposals.json         changes the assistant proposes to fields the human set by hand
   draft/preview.json           the sample thumbnails made with the draft profile and check.py's verdicts
   human.json                   the fields the human set by hand (written by the app only)
 
-Fields: name language brief notes title mode light render audio brand colors fonts text layouts preview guide.
+Fields: name language brief notes title mode light render audio brand colors fonts text layouts preview guide
+look music sfx production.
 Sources: user (the human answered a question), research (found out, say what in --note), assumption (the
 assistant decided without being told: the human checks these first). `human` is the app's alone.
 
@@ -38,7 +40,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import Project, die, emit, hold_lock, read_json, write_json  # noqa: E402
+from vidcc.common import BASE_STYLE, STYLES, Project, die, emit, hold_lock, read_json, skill_scripts, write_json  # noqa: E402
 
 FIELDS = {
     # field: (file, path in it, kind)
@@ -58,6 +60,10 @@ FIELDS = {
     "layouts": ("style", ["layouts"], "layouts"),
     "preview": ("style", ["preview"], "object"),
     "guide": ("guide", [], "text"),
+    "look": ("prod", ["look"], "object"),
+    "music": ("prod", ["music"], "object"),
+    "sfx": ("prod", ["sfx"], "object"),
+    "production": ("pguide", [], "text"),
 }
 SOURCES = ("user", "research", "assumption", "human")
 LABEL = {
@@ -65,6 +71,7 @@ LABEL = {
     "mode": "Cách làm", "light": "Bản nhẹ 720p", "render": "Thiết lập hình", "audio": "Thiết lập âm thanh",
     "brand": "Tên kênh trên thumbnail", "colors": "Màu thumbnail", "fonts": "Font", "text": "Cách đếm và giới hạn chữ",
     "layouts": "Bố cục thumbnail", "preview": "Chữ mẫu thumbnail", "guide": "Hướng dẫn viết thumbnail (guide.md)",
+    "look": "Diện mạo video", "music": "Nhạc nền tự soạn", "sfx": "Sound effect", "production": "Hướng dẫn sản xuất (guide.md)",
 }
 LAYOUTS = ("left", "right", "split", "center")
 RENDER_KEYS = {"subtitles", "sub_size", "grain", "crossfade"}
@@ -72,14 +79,6 @@ AUDIO_KEYS = {"music", "mood", "level_db", "duck_db", "chapter_accents"}
 TITLE_KEYS = {"guide", "min", "max", "candidates"}
 MOODS = ("somber", "tense", "hopeful", "calm")
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-
-
-def skill_scripts() -> Path:
-    for base in (os.environ.get("VIDCC_SKILLS", ""), str(Path(__file__).resolve().parent.parent / "skills")):
-        p = Path(base) / "yt-thumbnail" / "scripts" if base else None
-        if p and (p / "thumbprofile.py").is_file():
-            return p
-    die("the yt-thumbnail skill was not found (VIDCC_SKILLS)")
 
 
 # ----------------------------------------------------------------------------- the draft on disk
@@ -90,8 +89,15 @@ class Draft:
         self.channel_file = self.dir / "channel.json"
         self.style_file = self.dir / "thumbnail" / "style.json"
         self.guide_file = self.dir / "thumbnail" / "guide.md"
+        self.prod_file = self.dir / "style" / "style.json"
+        self.pguide_file = self.dir / "style" / "guide.md"
         if not self.channel_file.is_file() or not self.style_file.is_file():
             die(f"no draft in {self.dir} (the app creates it when the assistant starts)")
+        if not self.prod_file.is_file():   # a draft from before production styles: the base template
+            base = STYLES / BASE_STYLE
+            self.prod_file.parent.mkdir(parents=True, exist_ok=True)
+            write_json(self.prod_file, {**(read_json(base / "style.json", {}) or {}), "template": BASE_STYLE})
+            self.pguide_file.write_text((base / "guide.md").read_text(encoding="utf-8"), encoding="utf-8")
 
     def load(self):
         return (read_json(self.channel_file, {}) or {}, read_json(self.style_file, {}) or {},
@@ -102,6 +108,10 @@ class Draft:
         f, path, _ = FIELDS[field]
         if f == "guide":
             return guide
+        if f == "pguide":
+            return self.pguide_file.read_text(encoding="utf-8") if self.pguide_file.is_file() else ""
+        if f == "prod":
+            st = read_json(self.prod_file, {}) or {}
         node = ch if f == "channel" else st
         for k in path:
             node = (node or {}).get(k) if isinstance(node, dict) else None
@@ -109,12 +119,13 @@ class Draft:
 
     def put(self, field: str, value) -> None:
         f, path, _ = FIELDS[field]
-        if f == "guide":
-            tmp = self.guide_file.with_suffix(".md.tmp")
+        if f in ("guide", "pguide"):
+            target = self.guide_file if f == "guide" else self.pguide_file
+            tmp = target.with_suffix(".md.tmp")
             tmp.write_text(value, encoding="utf-8")
-            tmp.replace(self.guide_file)
+            tmp.replace(target)
             return
-        file = self.channel_file if f == "channel" else self.style_file
+        file = self.channel_file if f == "channel" else self.prod_file if f == "prod" else self.style_file
         data = read_json(file, {}) or {}
         node = data
         for k in path[:-1]:
@@ -134,7 +145,7 @@ def parse_value(field: str, raw: str | None, file: str | None, current):
         if kind != "text":
             raw = text
         else:
-            return text.strip() + "\n" if field == "guide" else text.strip()
+            return text.strip() + "\n" if field in ("guide", "production") else text.strip()
     if raw is None:
         die("give --value or --file")
     try:
@@ -147,7 +158,7 @@ def parse_value(field: str, raw: str | None, file: str | None, current):
         v = v.strip()
         if not v and field != "brand":
             die(f"{field}: empty")
-        return v + "\n" if field == "guide" else v
+        return v + "\n" if field in ("guide", "production") else v
     if kind == "language":
         if not (isinstance(v, str) and re.fullmatch(r"[a-z]{2}", v)):
             die("language: a two-letter ISO 639-1 code (ja, en, vi, …)")
@@ -166,12 +177,17 @@ def parse_value(field: str, raw: str | None, file: str | None, current):
         return list(dict.fromkeys(v))
     if not isinstance(v, dict):
         die(f"{field}: a JSON object")
-    merged = dict(current or {})
-    for k, x in v.items():   # objects are merged; null removes a key
-        if x is None:
-            merged.pop(k, None)
-        else:
-            merged[k] = x
+    def merge(base: dict, over: dict, deep: bool) -> dict:   # objects are merged; null removes a key
+        out = dict(base or {})
+        for k, x in over.items():
+            if x is None:
+                out.pop(k, None)
+            elif deep and isinstance(x, dict) and isinstance(out.get(k), dict):
+                out[k] = merge(out[k], x, deep)
+            else:
+                out[k] = x
+        return out
+    merged = merge(current or {}, v, field in ("look", "music", "sfx"))   # the production style nests: merged all the way
     if kind == "colors":
         bad = [k for k, x in merged.items() if not k.startswith("_") and not (isinstance(x, str) and HEX.match(x))]
         if bad:
@@ -233,6 +249,31 @@ def cmd_set(d: Draft, a, keep: bool = False) -> None:
 
 
 # ----------------------------------------------------------------------------- check
+def production_problems(d: Draft) -> list[dict]:
+    """The production style's numbers: what render.py, music.py and sfx.py can use."""
+    import sfx as SFX   # noqa: E402
+    out = []
+    look, music, fx = d.get("look") or {}, d.get("music") or {}, d.get("sfx") or {}
+    for k, c in (look.get("colors") or {}).items():
+        if not k.startswith("_") and not (isinstance(c, str) and HEX.match(c)):
+            out.append({"field": "look", "text": f"Màu {k} phải dạng #RRGGBB"})
+    for k in ("card", "label", "subtitle"):
+        if (look.get("fonts") or {}).get(k) not in (None, "serif", "sans"):
+            out.append({"field": "look", "text": f"Font {k}: serif hoặc sans"})
+    if music.get("palette") not in (None, "chamber", "bright"):
+        out.append({"field": "music", "text": "Bảng âm nhạc: chamber hoặc bright"})
+    bad = [m for m in music.get("moods") or [] if m not in MOODS]
+    if bad or not music.get("moods"):
+        out.append({"field": "music", "text": "Tâm trạng nhạc: một hoặc nhiều trong " + ", ".join(MOODS)})
+    unknown = [s for s in fx.get("sounds") or [] if s not in SFX.SOUNDS]
+    if unknown:
+        out.append({"field": "sfx", "text": "Âm không có: " + ", ".join(unknown)})
+    for k, s in (fx.get("accents") or {}).items():
+        if s and (s not in SFX.SOUNDS or SFX.SOUNDS[s][0]):
+            out.append({"field": "sfx", "text": f"Âm nhấn {k}: {s} không phải âm nhấn"})
+    return out
+
+
 def style_digest(d: Draft) -> str:
     return hashlib.sha1(d.style_file.read_bytes() + (d.guide_file.read_bytes() if d.guide_file.is_file() else b"")).hexdigest()[:16]
 
@@ -272,6 +313,7 @@ def check(d: Draft) -> dict:
                 continue
             if lost:
                 problems.append({"field": "fonts", "text": f"Font {role} không có ký tự: {' '.join(lost)}"})
+    problems += production_problems(d)
     pv = read_json(d.dir / "preview.json", None)
     if not pv:
         problems.append({"field": "preview", "text": "Chưa dựng thumbnail mẫu (channel.py preview)"})

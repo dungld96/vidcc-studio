@@ -140,6 +140,42 @@ export interface ChannelSummary extends ChannelConfig {
   /** the channel signed in to Google with its own account (else the shared one is used) */
   googleOwn: boolean
 }
+/** <channel>/style/style.json (toolkit/styles/<template>, 1.9): the channel's production style. The keys the app edits
+ * are typed, the rest pass through; how to use them is in guide.md next to it. */
+export interface ChannelStyle {
+  template?: string
+  name?: string
+  look?: {
+    grade?: { saturation?: number; contrast?: number; tint?: [number, number, number] }
+    vignette?: number
+    zoom?: [number, number]
+    card_dim?: number
+    fonts?: { card?: 'serif' | 'sans'; label?: 'serif' | 'sans'; subtitle?: 'serif' | 'sans' }
+    colors?: Record<string, string>
+    label_opacity?: number
+    [k: string]: unknown
+  }
+  music?: { palette?: string; moods?: MusicMood[]; [k: string]: unknown }
+  sfx?: SfxStyle
+  [k: string]: unknown
+}
+/** The channel's sound effects (style.json "sfx"). */
+export interface SfxStyle {
+  enabled: boolean
+  /** what plays on each kind of moment (a sound name, null = nothing) */
+  accents: { opening?: string | null; chapter?: string | null; map?: string | null; label?: string | null }
+  max_per_minute: number
+  ambience: boolean
+  /** the sounds the agent may use */
+  sounds: string[]
+  accent_db: number
+  ambience_db: number
+  /** sounds from the internet (sfx.py search / get) */
+  online?: { enabled: boolean; sources: ('commons' | 'freesound')[]; licenses: string[] }
+  [k: string]: unknown
+}
+export interface StyleTemplate { id: string; name: string }
+
 /** <channel>/thumbnail/style.json (skills/yt-thumbnail/profiles/*): the keys the app edits are typed, the rest pass through. */
 export interface ThumbStyle {
   channel?: string                       // the brand mark drawn on every thumbnail ('' = none)
@@ -163,7 +199,7 @@ export interface ThumbPreview { images: { layout: string; file: string; check: T
 // ------------------------------------------------------------------ channel assistant (3.5 step 5)
 /** The fields of a channel draft (toolkit/channel.py FIELDS). */
 export type DraftField = 'name' | 'language' | 'brief' | 'notes' | 'title' | 'mode' | 'light' | 'render' | 'audio'
-  | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide'
+  | 'brand' | 'colors' | 'fonts' | 'text' | 'layouts' | 'preview' | 'guide' | 'look' | 'music' | 'sfx' | 'production'
 export type DraftSource = 'user' | 'research' | 'assumption' | 'human'
 export interface DraftCheckItem { field: string; text: string }
 export interface DraftCheck { ok: boolean; missing: DraftCheckItem[]; problems: DraftCheckItem[]; assumed: string[]; proposals: number }
@@ -463,6 +499,10 @@ export interface Settings {
   slackEnabled: boolean
   slackBotToken: string
   slackAppToken: string
+  /** Freesound (1.9, sound effects): searched through the app's local proxy, which adds the key (kept encrypted): the
+   * agent and the toolkit never see it */
+  freesoundEnabled: boolean
+  freesoundApiKey: string
 }
 
 export type BotVia = 'telegram' | 'slack'
@@ -492,18 +532,75 @@ export interface AudioConfig {
   chapter_accents: boolean
   target_lufs: number
   seed: number | null      // variation of the generated score; null = the default one
+  /** sound effects in this project's mix, when the channel's style has them (1.9) */
+  sfx: boolean
 }
 export const AUDIO_DEFAULTS: AudioConfig = {
   music: true, source: 'generated', file: null, mood: 'somber', level_db: -10, duck_db: 8,
-  chapter_accents: true, target_lufs: -14, seed: null
+  chapter_accents: true, target_lufs: -14, seed: null, sfx: true
+}
+
+/** One sound effect (work/sfx.json, toolkit/sfx.py). Automatic accents ("auto:<shot id>") follow the plan and are not
+ * stored, only muted; the human's cues (by: human, or locked) are never changed by the agent. */
+export interface SfxCue {
+  id: string
+  sound: string
+  t: number                // seconds of the narration; a riser ends there, everything else starts there
+  dur: number | null       // beds only
+  gain_db: number
+  by: 'auto' | 'agent' | 'human'
+  locked?: boolean
+  muted?: boolean
+  note?: string
+}
+export interface SfxSound {
+  name: string             // made here: a name; the channel's library: lib:<id>; fetched for this video: dl:<id>
+  bed: boolean
+  what: string
+  kind?: 'made' | 'library' | 'download'
+  license?: string | null  // cc0 | pd | cc-by | cc-by-sa | own
+  credit?: string          // the description's line, for cc-by / cc-by-sa
+  title?: string
+  page?: string
+  source?: string          // commons | freesound | channel
+}
+/** One sound of a library (<channel>/sfx/library.json, work/sfx/library.json). */
+export interface SfxLibEntry {
+  id: string
+  name: string
+  what: string
+  bed: boolean
+  file: string
+  source: string
+  ref?: string
+  title?: string
+  author?: string
+  license: string
+  license_name?: string
+  url?: string
+  page?: string
+  at?: number
+}
+/** One edit by the human in the Audio tab (sfx.py … --by human). */
+export type SfxEdit =
+  | { op: 'add'; sound: string; at: number; dur?: number | null; gain?: number }
+  | { op: 'set'; cue: string; at?: number; dur?: number | null; gain?: number; sound?: string; lock?: boolean }
+  | { op: 'remove' | 'mute' | 'unmute'; cue: string }
+/** What the Audio tab shows: the channel's settings, the cues, sfx.py check. */
+export interface SfxState {
+  active: boolean
+  style: SfxStyle | null
+  sounds: SfxSound[]
+  cues: SfxCue[]
+  problems: { hard: boolean; text: string }[]
 }
 
 /** toolkit/music.py --status: does work/audio/music.wav match the current settings? */
-export interface MusicSettings { v: number; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
+export interface MusicSettings { v: number; palette?: string; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
 export interface MusicStatus {
   exists: boolean
   fresh: boolean
-  changed: ('missing' | 'v' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
+  changed: ('missing' | 'v' | 'palette' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
   have: MusicSettings | null
   want: MusicSettings
 }
@@ -520,6 +617,20 @@ export interface ThumbImport {
   ok: boolean              // passed check.py (no hard failure)
   report: string[]         // check.py lines (✓ / ✗ / !)
   note?: string            // how the picture was made (image API: endpoint used, fallback)
+}
+
+/** The words on a thumbnail, as its spec holds them: the headline style (headline + label) or the
+ * older one (hook + title + title_accent). The human edits them in the app ("Sửa chữ"); the spec then
+ * carries "text_by": "human" and the agent never rewrites them. */
+export interface ThumbText {
+  style: 'headline' | 'classic'
+  headline: string[]       // 1-2 lines, the last is the punch (headline style)
+  label: string
+  hook: string             // older style
+  title: string
+  title_accent: string
+  by: 'human' | 'agent'
+  shared: string[]         // other thumbnails drawn from the same spec, re-made with it
 }
 
 /** File types the app opens with their default program (H6). Anything else is only shown in

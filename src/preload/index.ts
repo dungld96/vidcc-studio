@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, SfxEdit, SfxLibEntry, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -91,7 +91,7 @@ const api = {
     list: () => inv<ChannelSummary[]>('channels:list'),
     /** profileFrom: start the thumbnail profile from that channel's instead of the language's template; assistant /
      * manual: a draft channel filled by the channel assistant or by hand, activated after review (3.5 step 5) */
-    create: (i: { name: string; language: string; profileFrom?: string | null;
+    create: (i: { name: string; language: string; profileFrom?: string | null; template?: string;
       assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) =>
       inv<ChannelConfig>('channels:create', i),
     update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
@@ -112,6 +112,21 @@ const api = {
     preview: (cid: string) => inv<void>('assistant:preview', cid),
     apply: (cid: string) => inv<void>('assistant:apply', cid)
   },
+  /** a channel's sound-effect library (<channel>/sfx/, 1.9) */
+  sfxLib: {
+    list: (cid: string) => inv<SfxLibEntry[]>('sfxlib:list', cid),
+    add: (cid: string, o: { name: string; what: string; bed: boolean }) => inv<boolean>('sfxlib:add', cid, o),
+    remove: (cid: string, id: string) => inv<void>('sfxlib:remove', cid, id),
+    /** a sound fetched for a project (dl:<id>) into its channel's library */
+    promote: (projectId: string, dlId: string) => inv<SfxLibEntry>('sfxlib:promote', projectId, dlId)
+  },
+  /** a channel's production style (<channel>/style/, 1.9): look, music, sound effects + the guide the agent follows */
+  style: {
+    templates: () => inv<StyleTemplate[]>('style:templates'),
+    get: (cid: string) => inv<{ style: ChannelStyle; guide: string }>('style:get', cid),
+    save: (cid: string, st: ChannelStyle, guide: string) => inv<void>('style:save', cid, st, guide),
+    reset: (cid: string, template: string) => inv<void>('style:reset', cid, template)
+  },
   /** a channel's thumbnail profile (<channel>/thumbnail/) */
   thumbProfile: {
     get: (cid: string) => inv<ThumbProfile>('thumbProfile:get', cid),
@@ -130,6 +145,11 @@ const api = {
   setProjectClip: (id: string, kind: StockKind, clipId: string | null) => inv<void>('project:setClip', id, kind, clipId),
   audio: {
     get: (id: string) => inv<AudioConfig>('audio:get', id),
+    /** the project's copy of its channel's style (null: a project from before styles) */
+    style: (id: string) => inv<ChannelStyle | null>('project:style', id),
+    sfxCatalog: () => inv<SfxSound[]>('sfx:catalog'),
+    sfx: (id: string) => inv<SfxState>('sfx:state', id),
+    sfxEdit: (id: string, e: SfxEdit) => inv<SfxState>('sfx:edit', id, e),
     save: (id: string, p: Partial<AudioConfig>) => inv<AudioConfig>('audio:save', id, p),
     pickTrack: (id: string) => inv<string | null>('audio:pickTrack', id),
     musicStatus: (id: string) => inv<MusicStatus | null>('audio:musicStatus', id)
@@ -142,7 +162,10 @@ const api = {
     importAi: (id: string, thumb: string) => inv<ThumbImport | null>('thumb:importAi', id, thumb),
     generateAi: (id: string, thumb: string) => inv<ThumbImport>('thumb:generateAi', id, thumb),
     setMain: (id: string, thumb: string) => inv<void>('thumb:setMain', id, thumb),
-    askSubject: (id: string, thumb: string) => inv<void>('thumb:askSubject', id, thumb)
+    askSubject: (id: string, thumb: string) => inv<void>('thumb:askSubject', id, thumb),
+    /** the words on a thumbnail (its spec), and the human's edit of them: re-made + checked by the app, no agent turn */
+    text: (id: string, thumb: string) => inv<ThumbText>('thumb:text', id, thumb),
+    editText: (id: string, thumb: string, t: ThumbText) => inv<ThumbImport>('thumb:editText', id, thumb, t)
   },
   showItem: (id: string, rel: string) => inv<void>('shell:showItem', id, rel),
   openExternal: (url: string) => inv<void>('shell:openExternal', url),

@@ -264,7 +264,7 @@ def main():
         name = f"{len(refs) + 1}_{role}.jpg"
         from PIL import Image
         Image.open(src).convert("RGB").save(out / name, quality=93)
-        refs.append((name, f"{what} (real archival photo: reference for {role})"))
+        refs.append((name, f"{what} (real photo: reference for {role})"))
         sources[name] = str(src)
     name = f"{len(refs) + 1}_layout.jpg"
     sketch(layout, st, bool(headline_lines(spec))).save(out / name, quality=90)

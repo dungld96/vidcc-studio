@@ -4,8 +4,8 @@
 // an OpenAI-compatible image API in Settings, the app can send the same prompt + references itself.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, join, relative } from 'node:path'
-import type { ThumbImport, ThumbPrompt } from '@shared/types'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import type { ThumbImport, ThumbPrompt, ThumbText } from '@shared/types'
 import { skillsDir } from './env'
 import { runPython, startAbortableJob, updateJob } from './jobs'
 import { projectDir, readJson, safeJoin, writeJson } from './projects'
@@ -208,4 +208,75 @@ export function setMainThumb(id: string, thumb: string): void {
   copyFileSync(safeJoin(dir, thumb), main)
   const lay = safeJoin(dir, thumb).replace(/\.jpg$/i, '.layout.json')
   if (existsSync(lay)) copyFileSync(lay, main.replace(/\.jpg$/, '.layout.json'))
+}
+
+type Spec = Record<string, unknown>
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+
+/** The other thumbnails in output/ drawn from the same spec (e.g. thumbnail.jpg copied from thumbnail_B.jpg). */
+function sameSpec(dir: string, spec: string, except: string): string[] {
+  const out = join(dir, 'output')
+  if (!existsSync(out)) return []
+  return readdirSync(out).filter((f) => /\.jpg$/i.test(f) && `output/${f}` !== except).filter((f) => {
+    try { return resolve(specFor(dir, `output/${f}`)) === resolve(spec) } catch { return false }
+  }).map((f) => `output/${f}`)
+}
+
+/** The words of `thumb`, from its spec. */
+export function thumbText(id: string, thumb: string): ThumbText {
+  const dir = projectDir(id)
+  const spec = specFor(dir, thumb)
+  const s = readJson<Spec>(spec, {})
+  const h = s.headline
+  const headline = (Array.isArray(h) ? h : h ? [h] : []).map(str)
+  return {
+    style: s.headline || !(s.hook || s.title) ? 'headline' : 'classic',
+    headline, label: str(s.label), hook: str(s.hook), title: str(s.title), title_accent: str(s.title_accent),
+    by: s.text_by === 'human' ? 'human' : 'agent',
+    shared: sameSpec(dir, spec, thumb)
+  }
+}
+
+/** The human's words for `thumb`: written into its spec ("text_by": "human", so the agent keeps them),
+ * then every thumbnail drawn from that spec is re-made (make.py) and `thumb` re-checked (check.py).
+ * If make.py refuses the words, the spec goes back as it was. No agent turn is spent. */
+export async function editThumbText(id: string, thumb: string, t: ThumbText): Promise<ThumbImport> {
+  const dir = projectDir(id)
+  const spec = specFor(dir, thumb)
+  const before = readFileSync(spec, 'utf8')
+  const s = JSON.parse(before) as Spec
+  const clean = (v: string) => v.replace(/\s+/g, ' ').trim()
+  if (t.style === 'headline') {
+    const lines = t.headline.map(clean).filter(Boolean)
+    if (lines.length < 1 || lines.length > 2) throw new Error('Headline cần 1–2 dòng')
+    s.headline = lines
+    s.label = clean(t.label)
+    if (!s.label) delete s.label
+  } else {
+    if (!clean(t.title)) throw new Error('Tiêu đề không được để trống')
+    s.hook = clean(t.hook)
+    s.title = clean(t.title)
+    s.title_accent = clean(t.title_accent)
+    for (const k of ['hook', 'title_accent']) if (!s[k]) delete s[k]
+  }
+  s.text_by = 'human'
+  writeJson(spec, s)
+  const targets = [thumb, ...sameSpec(dir, spec, thumb)]
+  const errs: string[] = []
+  for (const f of targets) {
+    // an AI picture's spec names its background; make.py reads it from the spec
+    if (!(await runPython(id, dir, script('make.py'), [spec, '--out', safeJoin(dir, f)], 'thumbnail',
+      `Dựng lại ${basename(f)} với chữ mới`, (l) => errs.push(l)))) {
+      writeFileSync(spec, before, 'utf8')
+      // put back what was already re-made with the refused words
+      for (const g of targets.slice(0, targets.indexOf(f))) {
+        await runPython(id, dir, script('make.py'), [spec, '--out', safeJoin(dir, g)], 'thumbnail', `Khôi phục ${basename(g)}`)
+      }
+      return { file: null, ok: false, report: errs.filter((l) => l.trim()).slice(-6) }
+    }
+  }
+  const report: string[] = []
+  const ok = await runPython(id, dir, script('check.py'), [safeJoin(dir, thumb)], 'thumbnail', 'Kiểm tra thumbnail',
+    (l) => { if (/^[✓✗!]|^KẾT QUẢ/.test(l.trim())) report.push(l.trim()) })
+  return { file: thumb, ok, report, note: targets.length > 1 ? `Đã dựng lại cả ${targets.slice(1).join(', ')} (cùng spec).` : undefined }
 }

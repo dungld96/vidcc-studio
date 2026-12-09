@@ -28,7 +28,7 @@ function tail(buf: Buffer): Buffer {
 /** Every value that must not leave the machine, so a stray copy in a log is replaced too. */
 function secrets(): string[] {
   const s = getSettings()
-  return [s.googleClientSecret, s.googleClientId, s.imageApiKey, s.telegramBotToken, s.slackBotToken, s.slackAppToken].filter((x) => x && x.length >= 8)
+  return [s.googleClientSecret, s.googleClientId, s.imageApiKey, s.telegramBotToken, s.slackBotToken, s.slackAppToken, s.freesoundApiKey].filter((x) => x && x.length >= 8)
 }
 
 function scrub(buf: Buffer, values: string[]): Buffer {
@@ -71,7 +71,7 @@ export async function makeBundle(projectId: string | null): Promise<BundleResult
     versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
     os: { platform: platform(), release: release(), arch: arch(), cpus: cpus().length, cpu: cpus()[0]?.model, memGB: +(totalmem() / 2 ** 30).toFixed(1), freeGB: +(freemem() / 2 ** 30).toFixed(1) },
     settings: { ...s, googleClientId: s.googleClientId ? '[có]' : '', googleClientSecret: s.googleClientSecret ? '[có]' : '', imageApiKey: s.imageApiKey ? '[có]' : '', telegramBotToken: s.telegramBotToken ? '[có]' : '',
-      slackBotToken: s.slackBotToken ? '[có]' : '', slackAppToken: s.slackAppToken ? '[có]' : '' },
+      slackBotToken: s.slackBotToken ? '[có]' : '', slackAppToken: s.slackAppToken ? '[có]' : '', freesoundApiKey: s.freesoundApiKey ? '[có]' : '' },
     project: projectId
   }
   add('info.json', JSON.stringify(info, null, 2))

@@ -9,12 +9,13 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { CHANNEL_DEFAULTS, snapshotOf, titleRulesOf, titleRulesProblem } from '@shared/types'
-import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
+import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelStyle, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
 import { getSettings, saveSettings } from './settings'
 import { push } from './bus'
 import { withLock } from './locks'
 import { copyOne } from './copy'
 import * as thumb from './thumbprofile'
+import * as style from './style'
 import * as google from './google'
 import {
   freeDir, isChannelDir, listProjects, readJson, readJsonStrict, readMeta, setProjectDir, writeJson
@@ -92,7 +93,10 @@ export function editChannel<T>(id: string, fn: (c: ChannelConfig, dir: string) =
 }
 
 /** `draft`: made by the channel assistant or "Tự điền" (3.5 step 5): no project until the human activates it. */
-export function createChannel(input: { name: string; language: string; examples?: boolean; profileFrom?: string | null; draft?: boolean }): ChannelConfig {
+/** `template`: the production style's template (toolkit/styles); null = a channel from before styles (the migration),
+ * which keeps making the videos it made. */
+export function createChannel(input: { name: string; language: string; examples?: boolean; profileFrom?: string | null; draft?: boolean;
+  template?: string | null }): ChannelConfig {
   const name = input.name.trim()
   if (!name) throw new Error('Đặt tên kênh')
   if (!/^[a-z]{2}$/.test(input.language)) throw new Error('Chọn ngôn ngữ của kênh')
@@ -114,6 +118,9 @@ export function createChannel(input: { name: string; language: string; examples?
   writeJson(channelFile(dir), c)
   if (input.profileFrom) thumb.copyChannelProfile(channelDir(input.profileFrom), dir, name)
   else thumb.ensureChannelProfile(dir, name, c.language, input.examples)
+  if (input.profileFrom) style.copyChannelStyle(channelDir(input.profileFrom), dir)
+  else if (input.template === null) style.ensureChannelStyle(dir)
+  else style.createChannelStyle(dir, input.template || style.BASE_TEMPLATE)
   dirs.set(c.id, dir)
   if (!getSettings().currentChannel) saveSettings({ currentChannel: c.id })
   push({ kind: 'channels-changed' })
@@ -142,6 +149,7 @@ export function backupChannel(dir: string): void {
   if (existsSync(join(dir, thumb.THUMB))) {
     cpSync(join(dir, thumb.THUMB), join(v, thumb.THUMB), { recursive: true, filter: (p) => !['preview', 'examples'].includes(basename(p)) })
   }
+  if (existsSync(join(dir, style.STYLE))) cpSync(join(dir, style.STYLE), join(v, style.STYLE), { recursive: true })
   const all = readdirSync(join(dir, 'versions')).sort()
   for (const old of all.slice(0, Math.max(0, all.length - VERSIONS_KEPT))) rmSync(join(dir, 'versions', old), { recursive: true, force: true })
 }
@@ -314,10 +322,11 @@ export function moveProjectInto(projectDir: string, channelId: string): string {
   return dest
 }
 
-/** "Cập nhật theo kênh": the project takes the channel's current name, language, thumbnail profile, agent notes and
+/** "Cập nhật theo kênh": the project takes the channel's current name, language, thumbnail profile, production style, agent notes and
  * title rules (its own choices, such as its intro/outro, stay). */
 export function refreshProjectChannel(projectDir: string, channelId: string): void {
   thumb.copyProfileToProject(channelDir(channelId), projectDir)
+  style.copyStyleToProject(channelDir(channelId), projectDir)
   writeProjectNotes(projectDir, getChannel(channelId).defaults.notes)
   writeProjectTitle(projectDir, getChannel(channelId))
   patchProjectMeta(projectDir, { channel: snapshotOf(getChannel(channelId)) })
@@ -326,10 +335,40 @@ export function refreshProjectChannel(projectDir: string, channelId: string): vo
 /** Projects in a channel that have no copy of its thumbnail profile yet (made before 3.5 step 2) get one: the
  * profile they always used (the channel's is the old style.json for the channel it was migrated from). */
 export function ensureProjectProfiles(): void {
-  for (const p of listProjects()) {
-    if (!p.channelId || thumb.projectHasProfile(p.dir)) continue
-    try { thumb.copyProfileToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('thumbnail profile copy', p.dir, e) }
+  for (const c of listChannels()) {
+    try { style.ensureChannelStyle(channelDir(c.id)) } catch (e) { console.warn('channel style', c.name, e) }
   }
+  for (const p of listProjects()) {
+    if (!p.channelId) continue
+    if (!thumb.projectHasProfile(p.dir)) {
+      try { thumb.copyProfileToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('thumbnail profile copy', p.dir, e) }
+    }
+    // a project from before styles: the channel's style, which for an older channel is what the project always had
+    if (!style.projectHasStyle(p.dir)) {
+      try { style.copyStyleToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('style copy', p.dir, e) }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ production style (1.9)
+export const readStyle = (id: string) => style.readStyle(channelDir(id))
+export const styleTemplates = () => style.listTemplates()
+
+/** Saved under the channel's lock; projects see it after "Cập nhật theo kênh" (rev bumped). */
+export function saveStyle(id: string, st: ChannelStyle, guide: string): void {
+  editChannel(id, (c, dir) => {
+    backupChannel(dir)
+    style.writeStyle(dir, st, guide)
+    c.rev = (c.rev ?? 1) + 1
+  })
+}
+
+export function resetStyle(id: string, template: string): void {
+  editChannel(id, (c, dir) => {
+    backupChannel(dir)
+    style.resetStyle(dir, template)
+    c.rev = (c.rev ?? 1) + 1
+  })
 }
 
 // ------------------------------------------------------------------ thumbnail profile (3.5 step 2)
@@ -377,7 +416,7 @@ export function migrateToChannels(): { moved: string[]; failed: string[] } | nul
   if (loose.length || oldClips.length) {
     const existing = listChannels().find((c) => c.name === LEGACY_CHANNEL.name)
     // the ja template's example thumbnails are this channel's own
-    const ch = existing ?? createChannel({ ...LEGACY_CHANNEL, examples: true })
+    const ch = existing ?? createChannel({ ...LEGACY_CHANNEL, examples: true, template: null })
     const dir = channelDir(ch.id)
     // the library: files moved into the channel (copied when on another drive), same clip ids
     const entries: StockClipEntry[] = []

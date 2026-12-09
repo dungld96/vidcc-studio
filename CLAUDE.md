@@ -29,7 +29,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   (settings blanked, token files never read, known values scrubbed).
 - Human edits win: shots with `"locked": true` are never changed by the agent or `plan.py`
   (one that no longer fits is kept in `plan.json` `orphaned_locked`, never dropped);
-  assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`).
+  assets with `"status_by": "human"` keep the human's status (`upsert_asset`, `assets.py`); a thumbnail
+  spec with `"text_by": "human"` keeps the human's words ("Sửa chữ", `editThumbText` in `thumbs.ts`).
 - Shared files have one writer at a time: `.vidcc/locks/<name>.lock` (`project_lock` / `hold_lock`
   in `toolkit/vidcc/common.py`, `withLock` in `src/main/locks.ts`). A toolkit script that edits a
   shared file holds its lock for the whole run; the app takes it only to save, and shows the
@@ -38,7 +39,8 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   inherit its lock (`VIDCC_HELD_LOCKS`), and a forked child never releases its parent's lock.
 - Anything that changes rendered pixels must be part of the segment hash in `render.py`;
   bump its `"v"` when renderer output changes. It covers the files, cues (plus the `SUB_TAIL` they linger), the
-  default card background and the font files (`font_signature`); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
+  default card background, the font files (`font_signature`) and the channel's `look` when it differs from the base
+  template's (`look_of`: existing projects keep their hashes); fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`).
   Which font is the channel's choice (`use_project_fonts` in `vidcc/common.py`: the profile's `font_files`, else the pair
   for the channel's language, else Japanese); never pick a font by globbing the fonts folder.
 - Thumbnails come only from the `skills/yt-thumbnail` skill, one for every channel; a channel's look lives in
@@ -48,6 +50,11 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
   Anything that changes a thumbnail's pixels must show in `skills/yt-thumbnail/tests/golden.py` (run it with the
   venv; `--update` only for an intended change). A picture from another image AI enters only through
   `make.py --background` (text and brand are always ours).
+- Channels have their own identity: the app holds the mechanism and the technical limits (loudness, YouTube rules,
+  licensing, the human's edits winning); taste lives in the channel's profiles, started from a template per genre and
+  copied into each project (`channel/`), never in code or the playbook. A feature that has a look, a sound, a tone or a
+  "how much" asks "what does the channel decide?" first: its numbers in a profile's JSON, the rest as the profile's
+  `guide.md`, which the agent follows. Templates' defaults keep existing channels' output unchanged.
 - Toolkit scripts stay standalone: `script.py <project_dir> …`, progress as `@@vidcc {json}` lines.
 - UI text in Vietnamese; code, comments and the playbook in English.
 - Minimal dependencies, exact version pins. `npm run typecheck` must pass before committing. Python pins live in
@@ -122,9 +129,22 @@ Setup, structure and commands are in `README.md`; planned work in `docs/ROADMAP.
 - YouTube title (3.7, `toolkit/title.py`): `ChannelDefaults.title` (`TitleRules`: guide = the channel's prompt, min/max
   characters, candidates; unset → `titleRulesOf(language)`) is copied into the project's `channel/title.json` at creation and
   by "Cập nhật theo kênh" (it bumps `rev`). `title.py set` writes `output/title.txt` + `output/titles.json` (`TitleFile`,
-  `title` lock) and checks it; the human's pick or typed title (`pickTitle` in `index.ts` → `title.py pick --by human`) is
+  `title` lock) and checks it (no word on both the title and the delivered thumbnail but the topic: `shared_words` /
+  `thumb_words` in the skill's `thumbprofile.py`, also used by `check.py`; hard for the agent's title); the human's pick or typed title (`pickTitle` in `index.ts` → `title.py pick --by human`) is
   `by: "human"` and never replaced. `description.txt` carries no title line. Auto mode delivers only with a title passing
   the hard checks (`missingOutputs`). The channel assistant drafts it as field `title`.
+- Channel style (1.9, `src/main/style.ts`, `toolkit/styles/<template>/`): `<channel>/style/` = `style.json` (`ChannelStyle`:
+  `look` for render.py, `music.palette`/`moods` for music.py, `sfx` for sfx.py) + `guide.md` (the agent's production guide:
+  material, what to reject, music, sound effects, description). Copied into `channel/style/` like the thumbnail profile; read by
+  `channel_style` in `vidcc/common.py` over the templates. `history-doc` holds what was in the code (same pixels, hashes,
+  music); channels from before get it with sound effects off. Sound effects (`toolkit/sfx.py`, `work/sfx.json`): procedural
+  sounds only, automatic accents computed from the plan (muted ones listed), the human's cues (`by: human` / `locked`) never
+  changed by the agent; `mix.py` builds the tracks and keeps its old key when there are none. Besides the procedural
+  sounds: the channel's library (`<channel>/sfx/`, `src/main/sfxlibrary.ts`, copied to `channel/sfx/`: `lib:<id>`) and sounds
+  fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from Wikimedia Commons and Freesound, only licences the
+  channel accepts (never NC/unclear), credits via `sfx.py credits`. Freesound goes through the app's 127.0.0.1 proxy
+  (`src/main/freesound.ts`, `VIDCC_FREESOUND_PROXY`) that adds `freesoundApiKey` (encrypted, blanked in the bundle).
+  The channel assistant drafts it as fields `production` (guide.md), `look`, `music`, `sfx` (`draft/style/`, merged deep).
 - What the human does in the app reaches the agent as notes (`notifyAgent` → `.vidcc/app_notes.jsonl`, delivered by
   the `toolkit/notes.py` hook as `additionalContext` on the next prompt / tool result), never as a chat message:
   no extra turn, no interruption, nothing lost while the agent is stopped.

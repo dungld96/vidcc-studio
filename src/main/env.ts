@@ -106,9 +106,14 @@ export function gitBashProblem(): string | null {
 export const posix = (p: string) => p.replace(/\\/g, '/')
 
 /** Environment for the agent and for toolkit runs. */
+// The app's local Freesound proxy (freesound.ts): toolkit/sfxlib.py searches through it, the key stays in the app
+let freesoundProxy = ''
+export const setFreesoundProxy = (url: string) => { freesoundProxy = url; process.env.VIDCC_FREESOUND_PROXY = url }
+
 export function toolEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    ...(freesoundProxy ? { VIDCC_FREESOUND_PROXY: freesoundProxy } : {}),
     VIDCC_TOOLKIT: posix(toolkitDir()),
     VIDCC_PY: posix(toolkitPython()),
     VIDCC_FFMPEG: posix(ffmpegPath()),

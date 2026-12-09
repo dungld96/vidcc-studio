@@ -73,6 +73,15 @@ def die(msg: str, code: int = 2):
     sys.exit(code)
 
 
+def skill_scripts() -> Path:
+    """The yt-thumbnail skill's scripts (thumbprofile.py: the channel's thumbnail rules and words)."""
+    for base in (os.environ.get("VIDCC_SKILLS", ""), str(Path(__file__).resolve().parent.parent.parent / "skills")):
+        p = Path(base) / "yt-thumbnail" / "scripts" if base else None
+        if p and (p / "thumbprofile.py").is_file():
+            return p
+    die("the yt-thumbnail skill was not found (VIDCC_SKILLS)")
+
+
 # --------------------------------------------------------------------------- json io
 def read_json(path: Path, default=None):
     """Read JSON; a file caught mid-write (the app or another script replacing it)
@@ -593,3 +602,25 @@ def loudness(path: Path) -> float:
     if not vals:
         raise RuntimeError(f"could not measure loudness of {path}")
     return float(vals[-1])
+
+# ----------------------------------------------------------------------------- the channel's style (1.9)
+STYLES = Path(__file__).resolve().parent.parent / "styles"
+BASE_STYLE = "history-doc"   # what every channel had before styles: a project without one keeps it
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in (over or {}).items():
+        out[k] = _merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return out
+
+
+def channel_style(root: Path) -> dict:
+    """The project's copy of its channel's production style (channel/style/style.json), over the template it
+    names, over the base template: every key is always there. Keys starting with "_" are comments."""
+    own = read_json(Path(root) / "channel" / "style" / "style.json", None) or {}
+    base = read_json(STYLES / BASE_STYLE / "style.json", {}) or {}
+    tpl = own.get("template")
+    if tpl and tpl != BASE_STYLE and (STYLES / str(tpl) / "style.json").is_file():
+        base = _merge(base, read_json(STYLES / str(tpl) / "style.json", {}) or {})
+    return _merge(base, own)

@@ -10,7 +10,8 @@ The profile is the one make.py drew the thumbnail with (named in <thumbnail>.lay
 ! = channel rule: text (headline: 1-2 lines, the biggest text, few characters, standing out
     from the picture behind it; label short; or the older hook + title; safe margin, nothing
     in the bottom-right duration corner, no overlaps), facts (every number in the headline is
-    listed in the spec's "facts", and each fact is found in the project's subtitles/script) and
+    listed in the spec's "facts", and each fact is found in the project's subtitles/script), words
+    (when output/title.txt exists: the hook says nothing the YouTube title says, the topic aside) and
     picture (one large subject, brighter than its surroundings, frame not too dark).
 
 Writes <thumbnail>.preview.png: the image at YouTube's display sizes (360x202 home,
@@ -195,6 +196,20 @@ def main():
     for b in by["title_accent"]:
         n = n_classic(b["text"])
         check("Phần nhấn ngắn", n <= T["title_accent_max"], f"{n} {unit}")
+    # words: the hook and the YouTube title must not spend their room on the same words (title.py checks
+    # the same from the title's side); the topic (label, the spec's "topic") is excused: search keywords
+    title_txt = path.parent / "title.txt"
+    words = P.thumb_words(lay_path) if title_txt.is_file() and lay_path.is_file() else None
+    if words and words[0]:
+        try:
+            title = title_txt.read_text(encoding="utf-8").strip()
+        except OSError:
+            title = ""
+        if title:
+            same = P.shared_words(st["language"], words[0], title, words[1])
+            check("Không trùng chữ với tiêu đề YouTube", not same,
+                  "headline và tiêu đề nói hai điều khác nhau" if not same else
+                  "cả hai đều nói: " + "、".join(f"“{w}”" for w in same) + " — đổi một bên (từ khoá chủ đề thì ghi vào \"topic\" của spec)")
     if not headline_style:
         readable = sum(P.count(st, b["text"]) for k in by for b in by[k])
         check("Ít chữ (một thông điệp)", readable <= T["readable_max"], f"{readable} {unit} cần đọc (≤ {T['readable_max']})")

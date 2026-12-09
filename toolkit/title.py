@@ -16,7 +16,10 @@ A title the human picked or typed (by: human, the app's `pick --by human`) is ne
 candidates and keeps it (exit 3).
 
 Checks: length within the channel's range, at most 100 characters (YouTube), no < or >, one line (hard: exit 1);
-a leading 【…】 tag, the same words as the thumbnail headline, fewer candidates than the channel asks for (warnings).
+a leading 【…】 tag, fewer candidates than the channel asks for (warnings). Words: the title says none of the
+words the thumbnail's hook says (read from output/thumbnail*.layout.json; --headline only before there is one),
+the topic aside (the label and the spec's "topic": the search keywords): hard for the agent's title against the
+delivered thumbnail, a warning for a human's title and for the other variants.
 """
 from __future__ import annotations
 
@@ -29,7 +32,10 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vidcc.common import Project, die, emit, fsync_file, hold_lock, is_cjk, read_json, write_json  # noqa: E402
+from vidcc.common import Project, die, emit, fsync_file, hold_lock, is_cjk, read_json, skill_scripts, write_json  # noqa: E402
+
+sys.path.insert(0, str(skill_scripts()))
+import thumbprofile as TP  # noqa: E402
 
 CJK_LANGS = ("ja", "zh", "ko")     # also in src/shared/types.ts (titleRulesOf)
 YOUTUBE_MAX = 100
@@ -55,11 +61,50 @@ def rules_of(p: Project, sample: str = "") -> dict:
     return base
 
 
-def squash(t: str) -> str:
-    return re.sub(r"[\W_]+", "", norm(t).lower())
+THUMB = re.compile(r"^thumbnail(_[A-Z]|_ai_\d+)?\.jpg$")
 
 
-def check(title: str, rules: dict, headline: str = "", candidates: int | None = None, by: str = "agent") -> list[dict]:
+def thumbs_of(p: Project) -> list[tuple[str, str, list[str]]]:
+    """(file, hook, topic) of each thumbnail in output/ that make.py drew: the delivered one first."""
+    out = []
+    if p.output.is_dir():
+        for f in sorted(p.output.iterdir(), key=lambda f: (f.name != "thumbnail.jpg", f.name)):
+            words = TP.thumb_words(f.with_suffix(".layout.json")) if THUMB.match(f.name) else None
+            if words and words[0].strip() and all((w, t) != (words[0], words[1]) for _, w, t in out):   # a copy says the same
+                out.append((f.name, words[0], words[1]))
+    return out
+
+
+def language_of(p: Project, sample: str) -> str:
+    lang = ((read_json(p.root / "project.json", {}) or {}).get("channel") or {}).get("language")
+    return lang or ("ja" if is_cjk(sample) else "en")
+
+
+def overlap(p: Project | None, title: str, headline: str, by: str) -> list[dict]:
+    """The thumbnail's hook and the title must not spend their room on the same words; the topic
+    (label, the spec's "topic") is excused: it is the title's search keywords. Against the delivered
+    thumbnail it is a hard check for the agent's title (a human's title stays: a warning); the other
+    variants (Test & Compare shows them with the same title) get warnings."""
+    out = []
+    thumbs = thumbs_of(p) if p else []
+    lang = language_of(p, title) if p else ("ja" if is_cjk(title) else "en")
+    if not thumbs and headline:   # no thumbnail drawn yet: the headline the agent gave
+        thumbs = [("", headline, [])]
+    for name, hook, topic in thumbs:
+        same = TP.shared_words(lang, hook, title, topic)
+        main = name in ("", "thumbnail.jpg")
+        where = "thumbnail" if main else name
+        if same:
+            out.append({"ok": False, "hard": main and by != "human",
+                        "text": f"Trùng chữ với {where}: " + ", ".join(f"“{w}”" for w in same) +
+                                " (thumbnail gây tò mò, tiêu đề nói video là gì; từ khoá chủ đề thì được trùng)"})
+        elif main:
+            out.append({"ok": True, "hard": True, "text": "Không trùng chữ với thumbnail (ngoài từ khoá chủ đề)"})
+    return out
+
+
+def check(title: str, rules: dict, headline: str = "", candidates: int | None = None, by: str = "agent",
+          p: Project | None = None) -> list[dict]:
     t = norm(title)
     n = len(t)
     out = []
@@ -77,9 +122,7 @@ def check(title: str, rules: dict, headline: str = "", candidates: int | None = 
         add(False, True, "Tiêu đề phải nằm trên một dòng")
     if t.startswith("【"):
         add(False, False, "Mở đầu bằng thẻ 【…】 (chỉ dùng khi hướng dẫn của kênh muốn vậy)")
-    h = squash(headline)
-    if h and (h == squash(t) or (len(h) >= 4 and h in squash(t))):
-        add(False, False, "Trùng chữ với dòng tiêu đề trên thumbnail (thumbnail gây tò mò, tiêu đề nói video là gì)")
+    out += overlap(p, t, headline, by)
     if by != "human" and candidates is not None and candidates < int(rules["candidates"]):
         add(False, False, f"Chỉ có {candidates} phương án (kênh yêu cầu {rules['candidates']})")
     return out
@@ -99,7 +142,7 @@ def save(p: Project, data: dict) -> dict:
     data["title"] = norm(data.get("title", ""))
     data["rules"] = rules
     data["length"] = len(data["title"])
-    data["check"] = check(data["title"], rules, data.get("headline", ""), len(data.get("candidates") or []), data.get("by", "agent"))
+    data["check"] = check(data["title"], rules, data.get("headline", ""), len(data.get("candidates") or []), data.get("by", "agent"), p)
     data["at"] = time.time()
     write_json(p.output / "titles.json", data)
     write_title_txt(p, data["title"])

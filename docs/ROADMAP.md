@@ -119,6 +119,36 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [x] Giữ ảnh gốc; render dùng bản làm nét qua trường `enhanced`; app: nhãn mờ/✨, nút làm nét, so sánh trước/sau, dùng lại ảnh gốc
 - [x] "Dùng ảnh gốc" được nhớ (`enhance_reverted`): lần làm nét sau không làm nét lại ảnh đó
 
+### 1.9 Bản sắc riêng của từng kênh `[~]`
+App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của kênh (bắt đầu từ mẫu theo thể loại, chép vào từng dự án).
+Các chỗ đang viết cứng theo kênh đầu tiên (tài liệu lịch sử Nhật):
+- [x] Hồ sơ phong cách kênh `<kênh>/style/` (`style.json` + `guide.md`), mẫu theo thể loại (tài liệu lịch sử, vui tươi);
+      kênh cũ nhận mẫu tài liệu lịch sử (ra video như trước); chép vào dự án, "Cập nhật theo kênh"
+- [x] Playbook trung tính: nguồn tư liệu, tiêu chí loại ảnh, chọn mood nhạc, mô tả/credit theo `guide.md` của kênh
+- [x] Diện mạo video: chỉnh màu (ngả sepia), vignette, Ken Burns, màu/font thẻ chương, nhãn tên, phụ đề theo `look` của kênh
+      (mẫu tài liệu lịch sử cho đúng từng pixel và đúng hash như trước: không render lại; hạt nhiễu vẫn ở `render.json`)
+- [x] Nhạc nền: bảng âm theo kênh (`music.palette`: `chamber` = piano + dây như trước, file nhạc cũ vẫn hợp lệ;
+      `bright` = marimba rải, bass gảy, pad mỏng, shaker, nhịp nhanh), mood theo kênh (`music.moods`)
+- [x] Sound effect (`toolkit/sfx.py`, `work/sfx.json`): 15 âm tự tạo bằng thuật toán (không mẫu, không vướng bản quyền):
+      7 âm nhấn (whoosh, swoosh, boom, riser, pop, ding, click) + 8 nền (tick, heartbeat, wind, rain, sea, fire, rumble, drone).
+      Kênh quyết: bật/tắt, âm nào cho mở đầu/thẻ chương/bản đồ/nhãn tên (tự đặt theo kế hoạch cảnh), tối đa bao nhiêu âm nhấn
+      mỗi phút, có dùng nền không, âm được dùng, độ to; agent thêm theo `guide.md`, `sfx.py check` giữ giới hạn. `mix.py`: âm nhấn
+      theo mức lời đọc, nền tự giảm khi có lời như nhạc; không có sound effect thì bản mix giống hệt trước. Kênh cũ: tắt sẵn
+- [x] Thư viện sound effect của kênh (`<kênh>/sfx/`: file của người dùng + âm đã tải lưu lại, chép vào dự án như phong cách; `lib:<id>`)
+- [x] Tải sound effect trên mạng (`sfx.py search` / `get`, `toolkit/sfxlib.py`): Wikimedia Commons (không key) và Freesound (key
+      trong Cài đặt, mã hoá; agent tìm qua proxy `127.0.0.1` của app nên không thấy key). Chỉ CC0 / PD / CC BY (/ CC BY-SA nếu kênh
+      cho), không bao giờ NC hay không rõ; `sfx.py credits` cho phần ghi công trong mô tả; âm tải về chuẩn hoá cùng mức với âm tự tạo,
+      nền lặp có crossfade; "Lưu vào thư viện kênh" ở tab Âm thanh
+- [x] Giao diện: "Phong cách sản xuất" trong trang kênh (đổi mẫu, hình, nhạc, sound effect, guide.md), chọn mẫu khi tạo kênh;
+      tab Âm thanh: mood theo bảng âm của kênh, danh sách sound effect (tắt âm tự động, thêm, chỉnh to nhỏ, khoá, xoá, nghe thử)
+- [x] Trợ lý kênh soạn cả hồ sơ phong cách: mục `production` (guide.md), `look`, `music`, `sfx` trong bản nháp (gộp sâu, kiểm tra
+      màu/font/bảng âm/âm hợp lệ), nhóm "Phong cách sản xuất" ở màn hình duyệt, kích hoạt thì chép vào kênh
+- [x] Thumbnail theo thể loại, không chỉ theo ngôn ngữ: mẫu phong cách mang `thumbnail_ai` (prompt ảnh AI của thể loại) và
+      `thumbnail.md` (đoạn "thể loại" gắn vào guide.md thumbnail); áp khi tạo kênh / đổi mẫu, về mẫu lịch sử thì trả lại như mẫu ngôn ngữ
+- [x] Chỗ nhỏ: gợi ý tên dự án `JP_HISTORY_…` → `VIDEO_…`; prompt ảnh AI không còn "archival", mặc định trung tính cho ngôn ngữ khác
+- **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng
+  văn mà không sửa code; kênh cũ ra video giống hệt trước.
+
 ### 1.6 Đồ hoạ tạo thêm `[ ]`
 - [ ] Dòng thời gian, thẻ số liệu, bản đồ động (đường di chuyển, vùng lan rộng)
 - **Xong khi:** agent dùng được ít nhất 3 loại đồ hoạ mới thay cho ảnh trùng lặp.
@@ -165,6 +195,8 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [x] Thumbnail kiểu headline: chữ to nhất là một chi tiết cụ thể của video (con số / người / hình ảnh), tên sự kiện thành nhãn nhỏ, nền sáng và chỉ làm tối sau chữ; `facts` đối chiếu với phụ đề; prompt AI dùng bản phác bố cục thay cho thumbnail cũ; kiểu cũ giữ làm đối chứng (CTR kiểu cũ ~1% trên kênh)
 - [x] Ảnh từ AI khác: spec riêng cho mỗi ảnh, `ai_subject` (vị trí thật của nhân vật) để `check.py` đo đúng chỗ; nút "Nhờ agent khoanh nhân vật" ở tab Bàn giao
 - [x] Tuỳ chọn gọi thẳng API tạo ảnh chuẩn OpenAI (Cài đặt → API tạo ảnh: Base URL, API key mã hoá, model): nút "Tạo ảnh ngay" trong hộp thoại AI khác gửi prompt không chữ + ảnh tham chiếu (`/images/edits`, lùi về `/images/generations` khi server không nhận ảnh), kết quả vào như ảnh tự tải lên; cách copy prompt thủ công giữ nguyên
+- [x] Người dùng tự sửa chữ của từng phương án (nút "Sửa chữ…" ở tab Bàn giao): app ghi headline / nhãn vào spec với `"text_by": "human"`, dựng lại (cả các bản cùng spec) và chạy `check.py`, không tốn lượt agent; agent không đổi lại chữ đó
+- [x] Không trùng chữ giữa thumbnail và tiêu đề, trừ từ khoá chủ đề (nhãn + `topic` của spec; con số chỉ được miễn khi có trong nhãn): `shared_words` trong `thumbprofile.py` (tiếng Nhật: cụm Hán/Katakana ≥ 2 ký tự và con số; ngôn ngữ khác: từ có nghĩa, bỏ từ chức năng). `title.py` đọc chữ thật trên thumbnail (`.layout.json`): lỗi bắt buộc với tiêu đề agent viết so với thumbnail chính, cảnh báo với tiêu đề người chọn và các phương án khác; `check.py` báo khi đã có `output/title.txt`; app chạy lại `title.py check` sau "Sửa chữ" / đổi thumbnail chính
 - [ ] Thay audio + phụ đề sang ngôn ngữ khác, giữ nguyên hình
 - **Xong khi:** từ một dự án ra được bản thứ hai bằng ngôn ngữ khác mà không render lại phần hình.
 

@@ -83,7 +83,7 @@ def load(path: Path) -> dict:
     text.update(st.get("text") or {})
     st["text"] = text
     st["ai"] = {**JA_AI, **(st.get("ai") or {})} if st["language"] == "ja" else {
-        "channel": "a history documentary channel", "language": "", "headline_font": "very bold sans-serif",
+        "channel": "a YouTube channel", "language": "", "headline_font": "very bold sans-serif",
         "title_font": "very large bold serif", "quotes": ["“", "”"], **(st.get("ai") or {})}
     return st
 
@@ -163,6 +163,104 @@ def count(st: dict, text: str) -> int:
 
 def unit(st: dict) -> str:
     return "từ" if st["text"]["count"] == "words" else "ký tự"
+
+
+# ----------------------------------------------------------------------------- thumbnail vs title
+# Words too small to carry meaning: repeating them wastes nothing. Languages without a list only drop
+# words of one or two letters.
+STOPWORDS = {
+    "en": set("a an the of in on at to for from by with and or but nor is are was were be been being it its "
+              "this that these those as into onto than then so not no how why what who whom when where which "
+              "his her their our your my we you they he she i me us them vs after before over under about".split()),
+    "vi": set("và của là có không những các một cho với trong trên dưới từ đến khi đã đang sẽ được bị này đó "
+              "ấy thì mà nhưng hay hoặc như để vì nên ra vào lại rất cũng chỉ ai gì sao nào ở".split()),
+}
+CJK_CONTENT = re.compile(r"[0-9a-z\u3005\u30a0-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+")
+
+
+def _shared_cjk(a: str, b: str) -> list[str]:
+    """The longest runs of kanji / katakana / hangul / digits / Latin that both texts hold: two characters
+    or more (a single kanji is too common), or any number. Hiragana (particles, endings) never counts."""
+    runs_a, runs_b = CJK_CONTENT.findall(a), CJK_CONTENT.findall(b)
+    found: list[str] = []
+    for r in runs_a:
+        for i in range(len(r)):
+            for j in range(len(r), i, -1):
+                sub = r[i:j]
+                if (len(sub) >= 2 or sub.isdigit()) and any(sub in x for x in runs_b):
+                    found.append(sub)
+                    break
+    found = sorted(set(found), key=len, reverse=True)
+    return [f for k, f in enumerate(found) if not any(f in g for g in found[:k])]
+
+
+def _words(lang: str, t: str) -> list[str]:
+    st = {"language": lang}
+    return [norm(st, w) for w in WORD.findall(unicodedata.normalize("NFC", t))]
+
+
+def shared_words(lang: str, thumb_text: str, title: str, topic: list[str]) -> list[str]:
+    """The words the thumbnail's hook and the YouTube title both say: space wasted on the same thing,
+    when the thumbnail should make the viewer curious and the title say what the video is.
+    `topic` is what the video is about (the thumbnail's label, the spec's "topic": the event, the
+    person, the place): those are the title's search keywords and may be on both. A number is excused
+    only by the label (the year), never by "topic", so a hook number repeated in the title is caught."""
+    st = {"language": lang}
+    label, rest = (topic[0] if topic else ""), topic[1:]
+    if lang in ("ja", "zh", "ko"):
+        a, b = norm(st, thumb_text), norm(st, title)
+        lab, top = norm(st, label), norm(st, " ".join(rest))
+        return [w for w in _shared_cjk(a, b) if w not in lab and (any(c.isdigit() for c in w) or w not in top)]
+    stop = STOPWORDS.get(lang)
+    keep = (lambda w: w not in stop) if stop is not None else (lambda w: len(w) > 2 or w.isdigit())  # noqa: E731
+    lab = set(_words(lang, label))
+    top = {w for w in _words(lang, " ".join(rest)) if not any(c.isdigit() for c in w)}
+    tw = set(_words(lang, title))
+    out: list[str] = []
+    run: list[str] = []
+    for w in _words(lang, thumb_text) + [""]:   # neighbours that are both repeated read as one phrase
+        if w and w in tw and keep(w) and w not in lab and w not in top:
+            run.append(w)
+            continue
+        if run and " ".join(run) not in out:
+            out.append(" ".join(run))
+        run = []
+    return out
+
+
+def _spec_of(layout: Path, lay: dict) -> dict:
+    """The spec a thumbnail was drawn from, also when the project folder moved since."""
+    name = str(lay.get("spec") or "")
+    cands = [Path(name)] if name else []
+    if name:
+        base = Path(name.replace("\\", "/")).name
+        root = layout.parent.parent
+        cands += [root / "work" / base, root / base, layout.parent / base]
+    for c in cands:
+        try:
+            if c.is_file():
+                return json.loads(c.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def thumb_words(layout: Path) -> tuple[str, list[str]] | None:
+    """What a thumbnail says, from its <name>.layout.json (the text really drawn): (hook, topic).
+    hook: the headline lines (older style: the hook line). topic: the label (older style: the big topic
+    title) first, then the spec's "topic" list (the event / person / place the video is about)."""
+    try:
+        lay = json.loads(layout.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    boxes = lay.get("boxes") or []
+    text = lambda *kinds: " ".join(b.get("text", "") for b in boxes if b.get("kind") in kinds)  # noqa: E731
+    if lay.get("style") == "headline":
+        hook, label = text("headline"), text("label")
+    else:
+        hook, label = text("hook"), text("title", "title_accent")
+    topic = [str(t) for t in (_spec_of(layout, lay).get("topic") or []) if str(t).strip()]
+    return hook, [label, *topic]
 
 
 # ----------------------------------------------------------------------------- numbers in facts

@@ -1,0 +1,95 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "lively",
+ "name": "Vui tươi",
+ "look": {
+  "grade": {
+   "saturation": 1.08,
+   "contrast": 1.05,
+   "tint": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  "vignette": 0.15,
+  "zoom": [
+   0.06,
+   0.12
+  ],
+  "card_dim": 0.45,
+  "fonts": {
+   "card": "sans",
+   "label": "sans",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#FFFFFF",
+   "subtitle": "#FFD23F",
+   "chapter_number": "#FFD23F",
+   "chapter_title": "#FFFFFF",
+   "chapter_rule": "#FF5D73",
+   "label_bg": "#1B1B3A",
+   "label_bar": "#FF5D73",
+   "label_text": "#FFFFFF",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#1B1B3A"
+  },
+  "label_opacity": 0.85
+ },
+ "music": {
+  "palette": "bright",
+  "moods": [
+   "hopeful",
+   "calm",
+   "tense"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "riser",
+   "chapter": "swoosh",
+   "map": "pop",
+   "label": "pop"
+  },
+  "max_per_minute": 8,
+  "ambience": false,
+  "sounds": [
+   "swoosh",
+   "pop",
+   "ding",
+   "click",
+   "riser",
+   "boom",
+   "tick",
+   "whoosh"
+  ],
+  "accent_db": -14,
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a lively explainer channel",
+  "style": "bright, clean, colourful digital illustration with bold shapes, soft shading and expressive faces; cheerful, high-contrast, eye-catching at small size",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "gore, wounds or dead bodies",
+   "dark, gloomy or muddy colours",
+   "borders or frames"
+  ]
+ }
+}

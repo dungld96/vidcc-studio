@@ -22,7 +22,8 @@ Edit this file to make it the channel's own: its tone, its topics, what it never
 - `label`: the topic and year, ≤ 5 words ("Russo-Japanese War · 1905"; the year is a word, "·" is not).
 - `facts`: write each number and name **as the subtitles or script say it**: "6,000", "6000" and
   "six thousand" are different spellings; copy the one the subtitles use.
-- The same video's YouTube title and thumbnail complete each other: never the same words on both.
+- The same video's YouTube title and thumbnail complete each other: never the same words on both,
+  except the topic (the label and the spec's `topic`), which the title needs for search.
 
 ## Pictures
 
