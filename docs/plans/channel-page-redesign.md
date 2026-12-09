@@ -1,6 +1,7 @@
 # Plan: thiết kế lại trang ⚙ Kênh
 
-Ảnh hiện tại: `channel-page-current.png`. Mockup tab Âm thanh: `channel-page-mock-amthanh.png` (dựng bằng CSS của app).
+Ảnh hiện tại: `channel-page-current.png`. Mockup tab Âm thanh: `channel-page-mock-amthanh.png` (dựng bằng CSS của app;
+khối "Nghe thử kênh" ở cột phải và khối guide.md trong Âm thanh không làm, xem mục 2 và 5).
 
 ## 1. Hiện trạng (kênh VuiTuoi, cửa sổ 1280 px)
 
@@ -105,9 +106,9 @@ Mỗi bước tự chạy được, typecheck qua, chạy thử bằng Playwrigh
 - Chụp ảnh 1280×800 từng tab để duyệt giao diện.
 - `npm run typecheck`.
 
-## 5. Cần bạn quyết
+## 5. Đã chốt
 
-1. **Một thanh Lưu chung** (khuyên dùng) hay giữ Lưu riêng từng tab?
-2. **Khối "Nghe thử kênh"** trong mockup (30 giây nhạc + âm tự đặt của một mở đầu mẫu): làm trong lần này, hay để sau?
-   Nó cần thêm một lệnh toolkit tạo bản nghe thử, nên mình đề xuất để sau.
-3. Tên 5 tab có ổn không (Chung · Nội dung · Video · Âm thanh · Thumbnail)?
+1. **Một thanh Lưu chung** cho cả trang (như mục 2), không có nút Lưu riêng từng tab.
+2. **"Nghe thử kênh" để sau**: không làm trong lần này (khối ở cột phải của mockup bỏ ra); ghi ở ROADMAP 1.9.
+   Nút ▶ cho từng âm vẫn làm.
+3. **Tên tab giữ nguyên**: Chung · Nội dung · Video · Âm thanh · Thumbnail.
