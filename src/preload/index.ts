@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelStyle, StyleTemplate, SfxEdit, SfxLibEntry, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, StyleTemplate, SfxEdit, SfxLibEntry, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -98,6 +98,8 @@ const api = {
     setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId),
     /** what new projects start with; driveUrl: the channel's delivery folder ('' = none) */
     updateDefaults: (cid: string, p: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => inv<ChannelConfig>('channels:updateDefaults', cid, p),
+    /** the channel page's "Lưu": the parts that changed, written together */
+    save: (cid: string, e: ChannelEdits) => inv<ChannelConfig>('channels:save', cid, e),
     defaultsFromProject: (projectId: string) => inv<Pick<ChannelDefaults, 'render' | 'audio'>>('channels:defaultsFromProject', projectId)
   },
   /** the channel assistant and its draft (3.5 step 5) */

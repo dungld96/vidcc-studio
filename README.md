@@ -54,7 +54,7 @@ Lần đầu: tạo một kênh (mục **Kênh** bên dưới); dự án mới t
 4. Khi agent xin duyệt tư liệu (tab **Duyệt** sáng lên), vào **Tư liệu** loại các ảnh không ưng, rồi bấm **Approve**.
 5. Sau khi có video, vào **Cảnh** để tinh chỉnh: bấm ảnh thu nhỏ để đổi tư liệu, sửa chú thích, **Lưu & render phần thay đổi**. Chỉ các đoạn ~75 giây bị ảnh hưởng được render lại. Cảnh bạn sửa được **khoá**: agent và "Lập lại kế hoạch" sẽ giữ nguyên.
 6. **Bàn giao**: `final.mp4` (chất lượng gốc), `final_light.mp4` (bản nhẹ 720p để xem trước, nếu bật khi tạo dự án hoặc ở tab Bàn giao), `thumbnail.jpg`, `title.txt` (tiêu đề YouTube), `description.txt` (mô tả YouTube, không kèm tiêu đề: copy nguyên khối vào ô mô tả), `chapters.txt`, `report.md`. Chọn file → **Tải lên Google Drive**.
-   - **Tiêu đề YouTube**: agent viết vài phương án theo mục **Tiêu đề video** của kênh (⚙ Kênh → Mặc định cho dự án mới: hướng dẫn tạo / chọn tiêu đề, độ dài, số phương án), chọn một và kiểm tra độ dài. Thẻ **Tiêu đề YouTube** ở tab Bàn giao có nút Copy riêng, số ký tự, các phương án kèm lý do: bấm **Chọn** để đổi sang phương án khác hoặc **Sửa** để tự gõ. Tiêu đề bạn chọn hay sửa là của bạn: agent không đổi nữa.
+   - **Tiêu đề YouTube**: agent viết vài phương án theo mục **Tiêu đề video** của kênh (⚙ Kênh → Nội dung: hướng dẫn tạo / chọn tiêu đề, độ dài, số phương án), chọn một và kiểm tra độ dài. Thẻ **Tiêu đề YouTube** ở tab Bàn giao có nút Copy riêng, số ký tự, các phương án kèm lý do: bấm **Chọn** để đổi sang phương án khác hoặc **Sửa** để tự gõ. Tiêu đề bạn chọn hay sửa là của bạn: agent không đổi nữa.
 
 ### Kênh
 
@@ -64,7 +64,8 @@ Mỗi video thuộc một kênh; kênh giữ mọi thứ riêng của nó: ngôn
   - **Tạo với trợ lý**: mô tả ý tưởng kênh vài câu; trợ lý (Claude Code của bạn) hỏi những gì chỉ bạn biết (từng câu, có phương án và khuyến nghị, ở mục câu hỏi), tự tìm hiểu phần còn lại và điền đủ cấu hình vào một bản nháp. Bật **Để trợ lý tự quyết** thì nó chỉ hỏi tên và ngôn ngữ.
   - **Tự điền**: bản nháp bắt đầu từ mẫu theo ngôn ngữ.
 - **Màn hình duyệt** cho xem từng mục theo nhóm kèm nguồn (bạn trả lời / trợ lý tìm hiểu / trợ lý giả định, tô vàng / bạn sửa); sửa tay hoặc **Giữ nguyên** từng mục, xem thumbnail mẫu, nhận hoặc bỏ đề xuất của trợ lý cho mục bạn đã sửa. **Kích hoạt kênh** chỉ bật khi bản nháp đủ.
-- Kênh đang dùng: sửa ở **⚙ Kênh**, hoặc **Nhờ trợ lý chỉnh kênh** (làm trên bản nháp, áp dụng khi bạn duyệt). Mỗi lần lưu, bản cũ được giữ trong `<kênh>/versions/`.
+- Kênh đang dùng: **⚙ Kênh** chia 5 tab: **Chung** (tên, ngôn ngữ, cách làm, Google Drive), **Nội dung** (mô tả yêu cầu, ghi chú cho agent, tiêu đề, hướng dẫn sản xuất), **Video** (font, màu sắc, phụ đề, intro/outro), **Âm thanh** (nhạc nền, sound effect và ▶ nghe thử từng âm, thư viện âm), **Thumbnail** (hồ sơ thumbnail, xem trước). Sửa ở nhiều tab rồi bấm **Lưu** một lần ở thanh dưới cùng; tab có thay đổi chưa lưu có chấm vàng, rời trang khi chưa lưu thì app hỏi. Thêm/xoá file (intro/outro, thư viện âm) và đăng nhập Google có hiệu lực ngay. Mỗi lần lưu, bản cũ được giữ trong `<kênh>/versions/`.
+- **Nhờ trợ lý chỉnh kênh** (đầu trang): trợ lý làm trên bản nháp, xem và áp dụng ở tab **Trợ lý**. Menu **⋯**: đổi mẫu phong cách sản xuất, dùng lại mẫu thumbnail.
 - Bản cài từ trước khi có kênh tự chuyển mọi dự án và thư viện intro/outro vào một kênh ở lần mở đầu tiên.
 
 ### Chế độ tự động hoàn toàn
@@ -143,7 +144,7 @@ Quyền xin: `drive.readonly` (đọc thư mục đầu vào được chia sẻ 
 
 ## Thumbnail
 
-Thumbnail do skill `skills/yt-thumbnail` của Claude Code làm, dùng chung cho mọi kênh; phong cách riêng của mỗi kênh nằm trong **hồ sơ thumbnail** của kênh (**⚙ Kênh → Thumbnail**: tên kênh in trên ảnh, màu, font, bố cục được dùng, giới hạn chữ, cách viết headline), nên mọi video của một kênh cùng một kiểu. Sửa hồ sơ chỉ áp dụng cho dự án mới; dự án cũ đổi theo khi bấm **Cập nhật theo kênh**. Nút **Xem trước** dựng thử thumbnail mẫu theo hồ sơ.
+Thumbnail do skill `skills/yt-thumbnail` của Claude Code làm, dùng chung cho mọi kênh; phong cách riêng của mỗi kênh nằm trong **hồ sơ thumbnail** của kênh (**⚙ Kênh → Thumbnail**: tên kênh in trên ảnh, màu, bố cục được dùng, giới hạn chữ, cách viết headline; font ở tab Video vì dùng chung với video), nên mọi video của một kênh cùng một kiểu. Sửa hồ sơ chỉ áp dụng cho dự án mới; dự án cũ đổi theo khi bấm **Cập nhật theo kênh**. Nút **Xem trước** dựng thử thumbnail mẫu theo hồ sơ.
 
 - Agent làm 2–3 phương án (cho *Test & Compare* của YouTube): một chủ thể nổi bật, headline là một chi tiết cụ thể của video (con số / người / hình ảnh), tên sự kiện chỉ là nhãn nhỏ. Mọi phương án phải đạt `check.py`: chuẩn YouTube (1280×720, ≤ 2 MB), chữ không che chủ thể, đủ to trên điện thoại, font đủ ký tự, con số trong headline có trong phụ đề/kịch bản, không trùng chữ với tiêu đề YouTube.
 - Tab **Bàn giao**: chọn bản dùng chính; **Sửa chữ…** để tự gõ headline / nhãn (agent không đổi lại chữ của bạn).

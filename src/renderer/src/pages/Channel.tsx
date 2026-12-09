@@ -3,19 +3,11 @@ import type { ChannelSummary, StyleTemplate } from '@shared/types'
 import { LANGUAGES, languageName } from '@shared/types'
 import { api, errMsg } from '../lib'
 import StockLibrary from '../components/StockLibrary'
-import ThumbProfileEditor from '../components/ThumbProfileEditor'
-import StyleEditor from '../components/StyleEditor'
-import SfxLibrary from '../components/SfxLibrary'
-import { ChannelDefaultsEditor, ChannelDrive } from '../components/ChannelDefaults'
+import { ChannelDrive } from '../components/ChannelDefaults'
 import ChannelAssistantPanel from '../components/ChannelReview'
-
-function LanguageSelect(props: { value: string; onChange: (v: string) => void }) {
-  return (
-    <select value={props.value} onChange={(e) => props.onChange(e.target.value)}>
-      {LANGUAGES.map(([c, label]) => <option key={c} value={c}>{label} ({c})</option>)}
-    </select>
-  )
-}
+import ConfirmModal, { type ConfirmState } from '../components/ConfirmModal'
+import { TAB_LABEL, useChannelEditor, type ChannelEditor, type ChannelTab } from '../components/channel/editor'
+import { AudioTab, ContentTab, GeneralTab, ThumbnailTab, VideoTab } from '../components/channel/tabs'
 
 // Claude Code's model aliases, as in Settings ('' = the model from Settings)
 const MODELS: [string, string][] = [['', 'Theo Cài đặt'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]
@@ -109,8 +101,11 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
   )
 }
 
+const remembered = new Map<string, Tab>()   // the tab each channel was left on
+type Tab = ChannelTab | 'assistant'
+
 /** "Nhờ trợ lý chỉnh kênh": the assistant works on a draft of the active channel; nothing changes until "Áp dụng". */
-function AskAssistant(props: { channel: ChannelSummary; onStarted: () => void }) {
+function AskAssistant(props: { channel: ChannelSummary; onStarted: () => void; onClose: () => void }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const go = async () => {
@@ -118,64 +113,148 @@ function AskAssistant(props: { channel: ChannelSummary; onStarted: () => void })
     try { await api.assistant.start(props.channel.id, { idea: text.trim() }); setText(''); props.onStarted() } catch (e) { setErr(errMsg(e)) }
   }
   return (
-    <section className="card">
-      <h2>Nhờ trợ lý chỉnh kênh</h2>
-      <p className="small muted">Trợ lý làm trên một bản nháp của kênh; kênh không đổi cho tới khi bạn duyệt và bấm “Áp dụng vào kênh”. Mục bạn sửa tay trong bản nháp, trợ lý chỉ đề xuất chứ không tự đổi.</p>
-      <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ví dụ: thumbnail của kênh đang tối quá, làm sáng và nổi hơn; viết lại ghi chú cho agent theo hướng kể chuyện nhân vật…" />
-      {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
-      <div className="row" style={{ marginTop: 8 }}><button disabled={!text.trim()} onClick={go}>Gửi cho trợ lý</button></div>
-    </section>
+    <div className="modal" onClick={props.onClose}>
+      <div className="modal-body confirm" onClick={(e) => e.stopPropagation()}>
+        <h3>Nhờ trợ lý chỉnh kênh</h3>
+        <p className="small muted">Trợ lý làm trên một bản nháp; kênh không đổi cho tới khi bạn duyệt và bấm “Áp dụng vào kênh”. Mục bạn sửa tay trong bản nháp, trợ lý chỉ đề xuất.</p>
+        <textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Ví dụ: thumbnail của kênh đang tối quá, làm sáng và nổi hơn; viết lại ghi chú cho agent theo hướng kể chuyện nhân vật…" />
+        {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button className="ghost" onClick={props.onClose}>Huỷ</button>
+          <button className="primary" disabled={!text.trim()} onClick={go}>Gửi cho trợ lý</button>
+        </div>
+      </div>
+    </div>
   )
 }
 
-/** "⚙ Kênh": what belongs to the channel. Projects keep what they copied until "Cập nhật theo kênh". */
+/** "⋯": what replaces a whole part of the channel at once (each asks first; the old one is kept in versions/). */
+function ChannelMenu(props: { ed: ChannelEditor; onThumbReset: () => void }) {
+  const { ed } = props
+  const [open, setOpen] = useState(false)
+  const [templates, setTemplates] = useState<StyleTemplate[]>([])
+  const [pick, setPick] = useState<string | null>(null)
+  useEffect(() => { api.style.templates().then(setTemplates).catch(() => {}) }, [])
+  const current = ed.base.style?.style.template
+  const t = templates.find((x) => x.id === pick)
+  const apply = async () => {
+    if (!t) return
+    try { await api.style.reset(ed.ch.id, t.id); await ed.reloadFiles() } catch (e) { ed.setErr(errMsg(e)) }
+    setPick(null)
+  }
+  return <>
+    <div className="ch-menu">
+      <button className="ghost" onClick={() => setOpen(!open)} aria-label="Thêm">⋯</button>
+      {open && <div className="ch-menu-list" onMouseLeave={() => setOpen(false)}>
+        <button className="ghost" onClick={() => { setOpen(false); setPick(current ?? templates[0]?.id ?? '') }}>Đổi mẫu phong cách sản xuất…</button>
+        <button className="ghost" onClick={() => { setOpen(false); props.onThumbReset() }}>Dùng lại mẫu thumbnail {languageName(ed.form.language)}…</button>
+      </div>}
+    </div>
+    {pick !== null && (
+      <div className="modal" onClick={() => setPick(null)}>
+        <div className="modal-body confirm" onClick={(e) => e.stopPropagation()}>
+          <h3>⚠ Đổi mẫu phong cách sản xuất</h3>
+          <select value={pick} onChange={(e) => setPick(e.target.value)}>
+            {templates.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === current ? ' (đang dùng)' : ''}</option>)}
+          </select>
+          <p>Màu sắc và font chữ trong video, nhạc nền, sound effect và Hướng dẫn sản xuất (guide.md) của kênh trở về mẫu “{t?.name}”.
+            Bản hiện tại được giữ trong thư mục versions/ của kênh.{ed.dirty ? ' Thay đổi chưa lưu ở các phần này sẽ mất.' : ''}</p>
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button className="primary" autoFocus onClick={() => setPick(null)}>Giữ phong cách hiện tại</button>
+            <button className="ghost" disabled={!t} onClick={apply}>Dùng mẫu</button>
+          </div>
+        </div>
+      </div>
+    )}
+  </>
+}
+
+/** "⚙ Kênh": what belongs to the channel, in five tabs by topic, saved together by one "Lưu". Projects keep what they
+ * copied until "Cập nhật theo kênh". A draft channel shows the review of its draft instead. */
 export default function ChannelPage(props: { id: string; channels: ChannelSummary[] | null }) {
   const ch = props.channels?.find((c) => c.id === props.id) ?? null
-  const [name, setName] = useState('')
-  const [language, setLanguage] = useState('en')
-  const [err, setErr] = useState('')
-  const [msg, setMsg] = useState('')
-  const [hasAssistant, setHasAssistant] = useState(false)
-  useEffect(() => { if (ch) { setName(ch.name); setLanguage(ch.language) } }, [ch?.id, ch?.updatedAt])
-  useEffect(() => { if (props.id) api.assistant.id(props.id).then((x) => setHasAssistant(!!x)) }, [props.id])
   if (!props.channels) return null
   if (!ch) return <div className="page narrow"><div className="banner error">Không tìm thấy kênh này (thư mục kênh đã bị xoá hoặc di chuyển?).</div></div>
-
-  const dirty = name.trim() !== ch.name || language !== ch.language
-  const save = async () => {
-    setErr('')
-    try {
-      await api.channels.update(ch.id, { name: name.trim(), language })
-      setMsg(ch.projects ? 'Đã lưu. Dự án đã có giữ thông tin cũ; mở dự án và bấm “Cập nhật theo kênh” nếu muốn.' : 'Đã lưu')
-      setTimeout(() => setMsg(''), 5000)
-    } catch (e) { setErr(errMsg(e)) }
-  }
-
-  return (
+  if (ch.status === 'draft') return (
     <div className="page narrow">
-      <h1>Kênh: {ch.name}</h1>
-      <p className="small muted">Thư mục: {ch.dir} · {ch.projects} dự án</p>
-      {(ch.status === 'draft' || hasAssistant) && <ChannelAssistantPanel channel={ch} />}
-      {ch.status === 'active' && <section className="card">
-        <h2>Thông tin kênh</h2>
-        <div className="grid2">
-          <label className="field"><span>Tên kênh</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="field"><span>Ngôn ngữ</span><LanguageSelect value={language} onChange={setLanguage} /></label>
-        </div>
-        <p className="small muted">Đổi tên không di chuyển thư mục. Thay đổi chỉ áp dụng cho dự án tạo sau; dự án đã có đổi theo khi bạn bấm “Cập nhật theo kênh” trong dự án đó.</p>
-        {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
-        <div className="row">
-          <button className="primary" disabled={!dirty || !name.trim()} onClick={save}>Lưu</button>
-          {msg && <span className="small">{msg}</span>}
-        </div>
-      </section>}
-      {ch.status === 'active' && <AskAssistant channel={ch} onStarted={() => setHasAssistant(true)} />}
-      {ch.status === 'active' && <ChannelDefaultsEditor channel={ch} />}
-      {ch.status === 'active' && <StyleEditor channel={ch} />}
-      {ch.status === 'active' && <SfxLibrary channel={ch} />}
-      {ch.status === 'active' && <ThumbProfileEditor channel={ch} />}
+      <h1>Kênh: {ch.name} <span className="ch-pill">Nháp</span></h1>
+      <p className="small muted">Thư mục: {ch.dir}</p>
+      <ChannelAssistantPanel channel={ch} />
       <StockLibrary channel={ch} />
       <ChannelDrive channel={ch} />
+    </div>
+  )
+  return <ActiveChannel key={ch.id} ch={ch} />
+}
+
+function ActiveChannel({ ch }: { ch: ChannelSummary }) {
+  const ed = useChannelEditor(ch)
+  const [tab, setTabNow] = useState<Tab>(remembered.get(ch.id) ?? 'general')
+  const setTab = (t: Tab) => { remembered.set(ch.id, t); setTabNow(t) }
+  const [hasAssistant, setHasAssistant] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  useEffect(() => {
+    api.assistant.id(ch.id).then((x) => {
+      setHasAssistant(!!x)
+      if (x) api.assistant.draft(ch.id).then((d) => setPending(!!d?.pending)).catch(() => {})
+    })
+  }, [ch.id, ch.updatedAt, tab])
+  const thumbReset = () => setConfirm({
+    title: `Dùng lại mẫu thumbnail ${languageName(ed.form.language)}?`,
+    body: <p>Màu, giới hạn chữ, bố cục và hướng dẫn viết (guide.md) của thumbnail trở về mẫu cho {languageName(ed.form.language)}. Tên kênh trên thumbnail và font đã tải lên được giữ; bản hiện tại vào thư mục versions/.{ed.dirty ? ' Thay đổi chưa lưu ở thumbnail sẽ mất.' : ''}</p>,
+    cancel: 'Giữ hồ sơ hiện tại', confirm: 'Dùng mẫu',
+    onConfirm: async () => { try { await api.thumbProfile.reset(ch.id); await ed.reloadFiles() } catch (e) { ed.setErr(errMsg(e)) } }
+  })
+  const tabs: Tab[] = ['general', 'content', 'video', 'audio', 'thumbnail', ...(hasAssistant ? ['assistant' as const] : [])]
+
+  return (
+    <div className="page ch-page">
+      <div className="ch-head">
+        <div className="grow">
+          <h1>{ch.name} <span className="ch-pill ok">Đang dùng</span></h1>
+          <div className="small muted">{languageName(ch.language)} · {ch.projects} dự án · {ch.dir}</div>
+          <div className="small muted">Sửa ở đây chỉ áp dụng cho dự án tạo sau; dự án đã có đổi theo khi bấm “Cập nhật theo kênh” trong dự án.</div>
+        </div>
+        <button onClick={() => setAsking(true)}>✨ Nhờ trợ lý chỉnh kênh</button>
+        <ChannelMenu ed={ed} onThumbReset={thumbReset} />
+      </div>
+      {pending && tab !== 'assistant' && (
+        <div className="banner warn small row">
+          <span className="grow">Trợ lý đã soạn một bản nháp thay đổi kênh, chờ bạn duyệt.</span>
+          <button className="small" onClick={() => setTab('assistant')}>Xem & áp dụng</button>
+        </div>
+      )}
+      <div className="tabs">
+        {tabs.map((t) => (
+          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+            {t === 'assistant' ? 'Trợ lý' : TAB_LABEL[t]}{t !== 'assistant' && ed.dirtyTabs.includes(t) && <span className="ch-dot" title="Có thay đổi chưa lưu" />}
+          </button>
+        ))}
+      </div>
+      <div className="ch-body">
+        {tab === 'general' && <GeneralTab ed={ed} />}
+        {tab === 'content' && <ContentTab ed={ed} />}
+        {tab === 'video' && <VideoTab ed={ed} />}
+        {tab === 'audio' && <AudioTab ed={ed} />}
+        {tab === 'thumbnail' && <ThumbnailTab ed={ed} onReset={thumbReset} onFonts={() => setTab('video')} />}
+        {tab === 'assistant' && <ChannelAssistantPanel channel={ch} />}
+      </div>
+      {(ed.dirty || ed.err || ed.msg) && (
+        <div className={`ch-savebar ${ed.dirty ? '' : 'idle'}`}>
+          {ed.err ? <span className="small bad grow" style={{ whiteSpace: 'pre-line' }}>{ed.err}</span>
+            : ed.dirty ? <span className="small grow">Chưa lưu: <b>{ed.dirtyTabs.map((t) => TAB_LABEL[t]).join(', ')}</b></span>
+            : <span className="small grow">{ed.msg}</span>}
+          {ed.dirty && <>
+            <button className="ghost small" disabled={ed.saving} onClick={ed.discard}>Bỏ thay đổi</button>
+            <button className="primary" disabled={ed.saving || !!ed.invalid} title={ed.invalid} onClick={() => ed.save()}>{ed.saving ? 'Đang lưu…' : 'Lưu'}</button>
+          </>}
+          {!ed.dirty && ed.err && <button className="ghost small" onClick={() => ed.setErr('')}>Đóng</button>}
+        </div>
+      )}
+      {asking && <AskAssistant channel={ch} onClose={() => setAsking(false)} onStarted={() => { setAsking(false); setHasAssistant(true); setTab('assistant') }} />}
+      <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </div>
   )
 }

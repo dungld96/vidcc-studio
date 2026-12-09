@@ -22,7 +22,8 @@ src/main/            Electron main process (Node)
   guard.ts           agent deny rules + hook    bundle.ts     error bundle ("Gói lỗi")
   env.ts             external tools, toolkit venv, Git Bash
 src/preload/         safe API for the UI (contextIsolation)
-src/renderer/        React UI (Vietnamese)
+src/renderer/        React UI (Vietnamese); the channel page: pages/Channel.tsx + components/channel/
+                     (editor.ts holds every part in one state, saved by channels:save → saveChannelEdits)
 src/shared/types.ts  every file contract shared by app, toolkit and playbook
 toolkit/             Python scripts the agent and the app both run (standalone, `@@vidcc {json}` progress)
 toolkit/vidcc/common.py  shared helpers: locks, fonts, channel style, audio duration, partial files

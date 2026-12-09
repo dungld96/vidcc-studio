@@ -19,8 +19,9 @@ export default function SfxLibrary(props: { channel: ChannelSummary }) {
   }
   return (
     <section className="card">
-      <h2>Thư viện sound effect</h2>
-      <p className="small muted">Âm riêng của kênh: file của bạn và âm agent đã tải cho video trước (bấm “Lưu vào thư viện kênh” ở tab Âm thanh). Agent dùng được trong mọi dự án của kênh, cùng âm tự tạo. Dự án đã có nhận thư viện mới khi bấm “Cập nhật theo kênh”.</p>
+      <div className="ch-sec-head"><h2>Thư viện âm của kênh</h2>
+        <span className="ch-info" title="File của bạn và âm agent đã tải cho video trước (bấm “Lưu vào thư viện kênh” ở tab Âm thanh của dự án). Agent dùng được trong mọi dự án của kênh. Dự án đã có nhận thư viện mới khi bấm “Cập nhật theo kênh”.">ⓘ</span>
+        <span className="small muted">thêm / xoá có hiệu lực ngay</span></div>
       {list && list.length > 0 && (
         <table className="sfx-cues small">
           <thead><tr><th>Tên</th><th>Loại</th><th>Nguồn · giấy phép</th><th /></tr></thead>

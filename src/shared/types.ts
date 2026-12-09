@@ -65,6 +65,17 @@ export interface ChannelConfig {
 /** A new project's starting point. `brief`, `mode`, `light` fill the form; `render` / `audio` become the project's
  * work/render.json / work/audio.json (only the keys set); `notes` is copied into the project (channel/notes.md) as the
  * channel's standing instructions to the agent and follows "Cập nhật theo kênh". */
+/** What the channel page saves in one go ("Lưu"): only the parts that changed. */
+export interface ChannelEdits {
+  name?: string
+  language?: string
+  defaults?: ChannelDefaults
+  /** the delivery folder's link ('' = none) */
+  driveUrl?: string
+  style?: { style: ChannelStyle; guide: string }
+  thumb?: { style: ThumbStyle; guide: string }
+}
+
 export interface ChannelDefaults {
   brief: string
   notes: string

@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
@@ -535,6 +535,7 @@ function registerIpc() {
   h('assistant:preview', (cid: string) => assistant.previewDraft(cid))
   h('assistant:apply', (cid: string) => assistant.applyDraft(cid))
   h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
+  h('channels:save', (cid: string, e: ChannelEdits) => channels.saveChannelEdits(cid, e))
   h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
   h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))

@@ -1,5 +1,7 @@
 # Plan: thiết kế lại trang ⚙ Kênh
 
+**Trạng thái: đã làm** (bước 1–6). Còn để sau: "Nghe thử kênh" (ROADMAP 1.9).
+
 Ảnh hiện tại: `channel-page-current.png`. Mockup tab Âm thanh: `channel-page-mock-amthanh.png` (dựng bằng CSS của app;
 khối "Nghe thử kênh" ở cột phải và khối guide.md trong Âm thanh không làm, xem mục 2 và 5).
 

@@ -113,7 +113,7 @@ App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của k
 - [x] Giao diện: "Phong cách sản xuất" trong trang kênh (nghe thử từng âm tự động); tab Âm thanh có danh sách sound effect
 - [x] Trợ lý kênh soạn cả hồ sơ phong cách
 - [ ] "Nghe thử kênh" ở trang kênh: 30 giây mở đầu mẫu (nhạc nền theo bảng âm + tâm trạng, kèm các âm tự đặt), cần một lệnh toolkit tạo bản nghe thử
-- [ ] Thiết kế lại trang ⚙ Kênh: 5 tab theo chủ đề, một thanh Lưu chung (`docs/plans/channel-page-redesign.md`)
+- [x] Thiết kế lại trang ⚙ Kênh: 5 tab theo chủ đề, một thanh Lưu chung (`docs/plans/channel-page-redesign.md`)
 - [x] Thumbnail theo thể loại (`thumbnail_ai`, `thumbnail.md` của mẫu phong cách)
 - **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng
   văn mà không sửa code; kênh cũ ra video giống hệt trước.

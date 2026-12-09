@@ -6,6 +6,7 @@ import ProjectView from './pages/Project'
 import SettingsPage from './pages/Settings'
 import ChannelPage, { NewChannel } from './pages/Channel'
 import { api } from './lib'
+import { confirmLeave } from './unsaved'
 import { useChannels } from './channels'
 import { useUpdate } from './components/UpdateCard'
 import logo from './assets/logo.png'
@@ -16,7 +17,12 @@ export type View = { name: 'home'; notice?: string[] } | { name: 'new' } | { nam
 const NEW_CHANNEL = '__new__'
 
 export default function App() {
-  const [view, setView] = useState<View>({ name: 'home' })
+  const [view, setViewNow] = useState<View>({ name: 'home' })
+  // leaving a page with unsaved edits (the channel page) asks first
+  const setView = (v: View) => {
+    if (v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))) return
+    if (confirmLeave()) setViewNow(v)
+  }
   const [needsSetup, setNeedsSetup] = useState(false)
   const [saved, setSaved] = useState<string | null | undefined>(undefined)   // Settings → currentChannel
   const channels = useChannels()
@@ -30,6 +36,7 @@ export default function App() {
   // The channel the app works in (3.5): the one last chosen, else the first one
   const current = channels && saved !== undefined ? (channels.find((c) => c.id === saved) ?? channels[0] ?? null) : null
   const choose = (id: string) => {
+    if (!confirmLeave()) return
     if (id === NEW_CHANNEL) return setView({ name: 'channel-new' })
     setSaved(id)
     api.settings.save({ currentChannel: id })

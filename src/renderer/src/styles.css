@@ -258,3 +258,30 @@ button.link:hover { text-decoration: underline; }
 .sfx-cues input[type=range] { width: 110px; }
 .sfx-panel .report { margin: 6px 0; padding-left: 16px; }
 .sfx-fetched { margin-top: 10px; } .sfx-fetched ul { margin: 4px 0; padding-left: 16px; } .sfx-fetched li { margin: 3px 0; }
+
+/* ⚙ Kênh: header, tabs by topic, one save bar */
+.ch-page { max-width: 1180px; padding-bottom: 0; }
+.ch-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.ch-head h1 { margin: 0 0 4px; }
+.ch-pill { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
+.ch-pill.ok { color: #9ad29a; border-color: #2f5a33; }
+.ch-dot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--warn); margin-left: 6px; vertical-align: middle; }
+.ch-body { padding: 14px 0; }
+.ch-sec-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.ch-sec-head h2 { margin: 0; }
+.ch-info { color: var(--muted); font-size: 13px; cursor: help; }
+.ch-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-chip { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 16px; padding: 1px 2px 1px 10px; }
+.ch-chip.on { border-color: var(--accent); background: #2a2418; }
+.ch-two { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+.ch-side { position: sticky; top: 0; }
+.ch-previews { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.ch-previews img { width: 100%; border-radius: 6px; display: block; margin-bottom: 4px; }
+.ch-menu { position: relative; }
+.ch-menu-list { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 280px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.ch-menu-list button { text-align: left; border: none; }
+.ch-savebar { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 0 12px; background: #1d1a12; border: 1px solid #6a5420; border-radius: 10px; }
+.ch-savebar.idle { background: var(--panel); border-color: var(--line); }
+@media (max-width: 1000px) { .ch-two { grid-template-columns: 1fr; } .ch-side { position: static; } }
+.ch-side .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ch-side input { width: 100%; min-width: 0; box-sizing: border-box; }

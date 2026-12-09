@@ -91,7 +91,7 @@ export function writeProfile(dir: string, style: ThumbStyle, guide: string): voi
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
-function validate(st: ThumbStyle): void {
+export function validate(st: ThumbStyle): void {
   const need = ['canvas', 'colors', 'fonts', 'sizes', 'image', 'rules', 'headline', 'text', 'font_files']
   const miss = need.filter((k) => !(k in st))
   if (miss.length) throw new Error(`style.json thiếu mục: ${miss.join(', ')}`)
