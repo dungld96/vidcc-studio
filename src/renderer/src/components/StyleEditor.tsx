@@ -12,6 +12,9 @@ const COLORS: [string, string][] = [
 const MOOD_VI: [MusicMood, string][] = [['somber', 'Trầm buồn'], ['tense', 'Căng thẳng'], ['hopeful', 'Hy vọng / vui'], ['calm', 'Êm dịu']]
 const MOMENTS: [keyof SfxStyle['accents'], string][] = [['opening', 'Tiêu đề mở đầu'], ['chapter', 'Thẻ chương'], ['map', 'Bản đồ'], ['label', 'Nhãn tên']]
 
+// One player for the "▶" buttons: a new click stops the sound still playing.
+const player = new Audio()
+
 /** "⚙ Kênh → Phong cách sản xuất" (1.9): the channel's look, music and sound effects (style.json) and the guide the agent
  * follows (guide.md). New projects copy it; existing ones take it with "Cập nhật theo kênh". */
 export default function StyleEditor(props: { channel: ChannelSummary }) {
@@ -24,6 +27,11 @@ export default function StyleEditor(props: { channel: ChannelSummary }) {
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  const listen = (name: string | null | undefined) => {
+    if (!name) return
+    setErr('')
+    api.audio.sfxSample(name).then((url) => { player.pause(); player.src = url; return player.play() }).catch((e) => setErr(errMsg(e)))
+  }
   const load = () => api.style.get(ch.id).then((r) => { setSt(r.style); setGuide(r.guide); setDirty(false) }).catch((e) => setErr(errMsg(e)))
   useEffect(() => {
     load()
@@ -117,10 +125,14 @@ export default function StyleEditor(props: { channel: ChannelSummary }) {
         <div className="grid2">
           {MOMENTS.map(([k, label]) => (
             <label key={k} className="field"><span>Tự động ở {label.toLowerCase()}</span>
-              <select value={sfx.accents?.[k] ?? ''} onChange={(e) => setSfx({ accents: { ...sfx.accents, [k]: e.target.value || null } })}>
-                <option value="">— không —</option>
-                {accentSounds.map((x) => <option key={x.name} value={x.name}>{soundName(x.name)}</option>)}
-              </select></label>
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
+                <select style={{ flex: 1 }} value={sfx.accents?.[k] ?? ''} onChange={(e) => setSfx({ accents: { ...sfx.accents, [k]: e.target.value || null } })}>
+                  <option value="">— không —</option>
+                  {accentSounds.map((x) => <option key={x.name} value={x.name}>{soundName(x.name)}</option>)}
+                </select>
+                <button type="button" className="ghost small" title="Nghe thử âm này" disabled={!sfx.accents?.[k]}
+                  onClick={(e) => { e.preventDefault(); listen(sfx.accents?.[k]) }}>▶</button>
+              </div></label>
           ))}
         </div>
         <div className="grid3">

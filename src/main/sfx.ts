@@ -1,7 +1,9 @@
 // Sound effects in the app (1.9): the Audio tab reads toolkit/sfx.py's state and edits through it (--by human), so the
 // checks and the file contract (work/sfx.json, its lock) stay in one place. The human's cues are theirs from then on.
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { app } from 'electron'
 import { promisify } from 'node:util'
 import type { ChannelStyle, SfxEdit, SfxSound, SfxState } from '@shared/types'
 import { toolEnv, toolkitDir, toolkitPython, toolkitReady, TOOLKIT_MISSING } from './env'
@@ -26,6 +28,17 @@ let cat: SfxSound[] | null = null
 export async function catalog(): Promise<SfxSound[]> {
   cat ??= JSON.parse(await run(['--catalog'])) as SfxSound[]
   return cat
+}
+
+/** Where the made sounds' samples are kept: one folder per app version, since the toolkit (and its sounds) ships with it. */
+export const sampleDir = () => join(app.getPath('userData'), 'sfx-samples', app.getVersion())
+
+/** A made sound alone, to listen to on the channel page ("▶" next to a choice): vidcc://s/<name>.wav. */
+export async function sample(name: string): Promise<string> {
+  if (!(await catalog()).some((x) => x.name === name)) throw new Error(`Không có âm “${name}”.`)
+  const file = join(sampleDir(), `${name}.wav`)
+  if (!existsSync(file)) await run(['--sample', name, file])
+  return `vidcc://s/${encodeURIComponent(name)}.wav`
 }
 
 export async function state(id: string): Promise<SfxState> {

@@ -65,6 +65,12 @@ function handleProtocol(req: Request): Response {
       return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
     } catch { return new Response('forbidden', { status: 403 }) }
   }
+  if (u.hostname === 's') {   // a made sound's sample (channel page): vidcc://s/<name>.wav
+    try {
+      const f = safeJoin(sfx.sampleDir(), [projectId, ...rest].join('/'))
+      return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
+    } catch { return new Response('forbidden', { status: 403 }) }
+  }
   if (u.hostname === 'stock') {
     const c = channels.getClip(projectId)
     if (!c || !existsSync(c.path)) return new Response('not found', { status: 404 })
@@ -586,6 +592,7 @@ function registerIpc() {
   h('audio:musicStatus', (id: string) => musicStatus(id))
   h('project:style', (id: string) => sfx.projectStyle(id))
   h('sfx:catalog', () => sfx.catalog())
+  h('sfx:sample', (name: string) => sfx.sample(name))
   h('sfx:state', (id: string) => sfx.state(id))
   hp('sfx:edit', async (id: string, e: SfxEdit) => {
     const st = await sfx.edit(id, e)

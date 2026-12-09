@@ -148,6 +148,8 @@ const api = {
     /** the project's copy of its channel's style (null: a project from before styles) */
     style: (id: string) => inv<ChannelStyle | null>('project:style', id),
     sfxCatalog: () => inv<SfxSound[]>('sfx:catalog'),
+    /** a made sound alone, to listen to: its vidcc:// URL */
+    sfxSample: (name: string) => inv<string>('sfx:sample', name),
     sfx: (id: string) => inv<SfxState>('sfx:state', id),
     sfxEdit: (id: string, e: SfxEdit) => inv<SfxState>('sfx:edit', id, e),
     save: (id: string, p: Partial<AudioConfig>) => inv<AudioConfig>('audio:save', id, p),

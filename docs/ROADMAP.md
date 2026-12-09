@@ -110,7 +110,7 @@ App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của k
 - [x] Nhạc nền: bảng âm (`chamber`, `bright`) và mood theo kênh
 - [x] Sound effect tự tạo (`sfx.py`): âm nhấn tự đặt theo kế hoạch cảnh + agent thêm theo `guide.md`, trong giới hạn của kênh
 - [x] Thư viện sound effect của kênh; tải âm từ Wikimedia Commons / Freesound (chỉ giấy phép kênh cho, có ghi công)
-- [x] Giao diện: "Phong cách sản xuất" trong trang kênh; tab Âm thanh có danh sách sound effect
+- [x] Giao diện: "Phong cách sản xuất" trong trang kênh (nghe thử từng âm tự động); tab Âm thanh có danh sách sound effect
 - [x] Trợ lý kênh soạn cả hồ sơ phong cách
 - [x] Thumbnail theo thể loại (`thumbnail_ai`, `thumbnail.md` của mẫu phong cách)
 - **Xong khi:** hai kênh khác thể loại tạo từ hai mẫu ra video khác hẳn nhau về hình, nhạc, sound effect và giọng

@@ -46,7 +46,7 @@ playbook/            AGENT.md (production agent), CHANNEL.md (channel assistant)
     project.json      name, brief, sources, mode/autoRun, intro/outro, light, the channel snapshot
     .vidcc/           session.json, agent_run.json, usage.json, events.jsonl (activity log),
                       app_notes.jsonl, toolkit_wait.json, logs/
-<userData>/           settings, queue.json, limits.json, telegram.json, slack.json, logs/,
+<userData>/           settings, queue.json, limits.json, telegram.json, slack.json, logs/, sfx-samples/,
                       channels/<id>/google-token.bin, toolkit venv
 ```
 
@@ -169,6 +169,8 @@ and keeps its old key when there are none. Also the channel's library (`<channel
 Wikimedia Commons and Freesound, only licences the channel accepts (never NC/unclear), credits via `sfx.py credits`.
 Freesound goes through the app's 127.0.0.1 proxy (`freesound.ts`, `VIDCC_FREESOUND_PROXY`) that adds
 `freesoundApiKey` (encrypted, blanked in the bundle).
+The channel page plays a made sound on its own ("▶" next to each accent): `sfx.py --sample <name> <out.wav>` →
+`<userData>/sfx-samples/<app version>/<name>.wav`, served as `vidcc://s/<name>.wav`.
 
 The channel assistant drafts all of it: fields `title`, `production` (style guide.md), `look`, `music`, `sfx`
 (`draft/style/`, merged deep).
@@ -237,7 +239,7 @@ python toolkit/plan.py <project>                    # shot list
 python toolkit/review_shots.py <project> sheets|flag|ok|candidates|swap|status
 python toolkit/render.py <project> [--still 12.5]   # render changed segments / one frame; --check: stale segments
 python toolkit/music.py <project> [--mood somber]   # generated score; --status / --if-stale
-python toolkit/sfx.py <project> sounds|add|check|search|get|credits
+python toolkit/sfx.py <project> sounds|add|check|search|get|credits   # --sample <name> <out.wav>: one sound alone
 python toolkit/mix.py <project> [--preview 0 60]    # music + sfx under the voice, -14 LUFS
 python toolkit/assemble.py <project> [--light]      # render stale segments, join, verify, music + mix; --light: 720p copy
 python toolkit/title.py <project> rules|set|pick|check
