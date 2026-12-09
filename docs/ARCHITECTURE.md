@@ -1,0 +1,253 @@
+# Architecture
+
+How VidCC Studio is built, for whoever changes it. The rules are in `CLAUDE.md`; the user guide is `README.md`;
+the production agent's own instructions (and the project folder's file contracts) are `playbook/AGENT.md`.
+Every module in `src/main/` starts with a comment saying what it does: read it before changing the module.
+Numbers like (0.2) or (3.5) are `docs/ROADMAP.md` items.
+
+## Map
+
+```
+src/main/            Electron main process (Node)
+  index.ts           startup, IPC handlers, recovery after a restart, createProject
+  agent.ts           one Claude Code process per project (stream-json both ways)
+  auto.ts            autonomous mode            queue.ts      production queue
+  usage.ts           usage and plan limits      jobs.ts       toolkit jobs started by the app
+  projects.ts        project folders, snapshots, fs.watch       locks.ts  shared locks (withLock)
+  channels.ts        channels, intro/outro library, migration   assistant.ts  channel assistant
+  thumbprofile.ts    channel thumbnail profiles thumbs.ts     thumbnails made with another image AI
+  style.ts           channel production style   sfx.ts / sfxlibrary.ts / freesound.ts  sound effects
+  remote.ts          bot commands and notes     telegram.ts / slack.ts  bot transports
+  google.ts          Drive OAuth, upload        updater.ts    self-update
+  guard.ts           agent deny rules + hook    bundle.ts     error bundle ("Gói lỗi")
+  env.ts             external tools, toolkit venv, Git Bash
+src/preload/         safe API for the UI (contextIsolation)
+src/renderer/        React UI (Vietnamese)
+src/shared/types.ts  every file contract shared by app, toolkit and playbook
+toolkit/             Python scripts the agent and the app both run (standalone, `@@vidcc {json}` progress)
+toolkit/vidcc/common.py  shared helpers: locks, fonts, channel style, audio duration, partial files
+toolkit/styles/      production-style templates per genre (history-doc, lively)
+skills/yt-thumbnail/ the thumbnail skill (make.py, check.py, prompt.py, profiles/, tests/golden.py)
+playbook/            AGENT.md (production agent), CHANNEL.md (channel assistant)
+```
+
+## On disk
+
+```
+<projectsRoot>/<channel>/
+  channel.json        ChannelConfig: name, one language, intro/outro library, defaults, Drive folder, rev
+  thumbnail/          thumbnail profile (style.json, guide.md, fonts/, examples/)
+  style/              production style (style.json: look, music, sfx; guide.md)
+  sfx/                the channel's sound-effect library
+  clips/              intro/outro files
+  assistant/          channel assistant: draft/, human.json, research.md
+  versions/           the channel before each save / apply (20 kept)
+  <project>/          the file contracts are in playbook/AGENT.md → "Project layout"; besides those:
+    project.json      name, brief, sources, mode/autoRun, intro/outro, light, the channel snapshot
+    .vidcc/           session.json, agent_run.json, usage.json, events.jsonl (activity log),
+                      app_notes.jsonl, toolkit_wait.json, logs/
+<userData>/           settings, queue.json, limits.json, telegram.json, slack.json, logs/,
+                      channels/<id>/google-token.bin, toolkit venv
+```
+
+Files are the source of truth: the UI reads them (`projects.ts` watches), never chat text.
+
+## Agent (`agent.ts`)
+
+- One long-lived `claude -p --input-format stream-json --output-format stream-json --verbose` per project, cwd = project
+  folder, playbook via `--append-system-prompt-file`, `--add-dir <toolkit>`, `--permission-mode` from Settings
+  (`acceptEdits` by default), `--allowedTools` (`ALLOWED_TOOLS`), `--settings` with the deny rules and the guard hook,
+  `--permission-prompts none`. Never `--bare` (it cannot use the Pro/Max login).
+- User message: `{"type":"user","message":{"role":"user","content":…},"parent_tool_use_id":null,"session_id":…}`.
+  Interrupt: a `control_request` with `subtype: "interrupt"`.
+- The session id in `.vidcc/session.json` is resumable only after the first `system/init` (which repeats every turn).
+  A resume that finds no conversation (`startup_failure_reason: resume_target_not_found`: folder moved, cleaned up,
+  other machine) starts a new session briefed from the files, the brief and the recent chat (`recoveryPrompt`).
+- A human message no turn picked up is re-sent once if Claude Code dies first.
+- What the human does in the app reaches the agent as notes, never as a chat message: `notifyAgent` →
+  `.vidcc/app_notes.jsonl` → the `toolkit/notes.py` hook adds them as `additionalContext` on the next prompt / tool
+  result. No extra turn, no interruption, nothing lost while the agent is stopped.
+
+## After a quit or crash (0.2)
+
+- `.vidcc/agent_run.json` (`inTurn`, queued human messages, pid, session id) is kept current while the agent runs and
+  left as it was by a quit (`stopAll`) or a crash.
+- At start `recoverAfterRestart` (`index.ts`) stops what outlived the last run (an app-owned lock holder, or a Claude
+  Code whose command line names our session id) and resumes cut-short turns with `resumePrompt`. A stop by hand
+  ("Tắt agent") does not resume.
+- `settleStages` turns `running` stages into `interrupted` whenever nothing works on the project (no agent process,
+  app job or live lock).
+- Half-written files are cleared by whoever takes the `render` lock (`clear_partials` in `vidcc/common.py`,
+  `removePartials` in `jobs.ts`); `fetch_assets.py` drops broken images (`check_library`) and reopens their queries.
+  Files are fsync'ed before the rename that makes them final.
+
+## Usage and plan limits (0.3, `usage.ts`)
+
+- Each `result` adds that turn's share to `.vidcc/usage.json` (`model_usage_since_last_result`). `modelUsage` and
+  `total_cost_usd` are per-process totals: never add those.
+- `rate_limit_event` → `<userData>/limits.json` (the plan's windows, account-wide).
+- A refused turn (`rate_limit_event` status `rejected`, `api_error_status` 429, or Claude Code's limit text) is not an
+  error: agent status `limited`, a wait until the reset (+1 min; 15 min when unknown) kept in `agent_run.json` `limit`,
+  then `limitResumePrompt`. A message or "Tiếp tục ngay" ends the wait; "Tắt agent" cancels it.
+- An `api_retry` 429 is Claude Code waiting by itself: `limited` until the next assistant event.
+
+## Autonomous mode (0.5, `auto.ts`)
+
+- `project.json` `mode: "auto"` + `autoRun` (no `outcome` = running). `startAuto` runs `preflight` (inputs, toolkit,
+  intro/outro files, Git Bash) then the kickoff; failing it leaves the run `blocked` (retry or guided).
+- Every turn end (`agent.onTurnEnd` → `auto.onTurnEnd`): a `failed` stage ends the run as failed; `deliver` done +
+  complete `output/` (`missingOutputs`: incl. report.md's `## Quyết định tự đưa ra` and a title passing the hard
+  checks) ends it as delivered; otherwise a "continue" nudge (3 in a row with nothing changed on disk, or 40 in all:
+  stalled). The run does not end while a planned picture is unsharpened (`unsharpened`).
+- Any end switches back to `mode: "guided"` and leaves the agent a note. While it runs the main process refuses edits
+  (`hp`/`ha` handlers in `index.ts`) and the UI is read-only; "Dừng & chuyển sang thủ công" is `auto.handover`.
+- The agent learns the mode from the kickoff, `VIDCC_MODE` and `project.json`; `state.py approval` needs
+  `--decision`/`--reason` in auto mode and records `answered_by: "agent"`.
+
+## Production queue (3.1, `queue.ts`)
+
+- `<userData>/queue.json` (`QueueState`), account-wide. Only autonomous runs, one at a time, started by "Chạy hàng đợi".
+- `auto.startFromQueue` switches a project to `mode: "auto"` with a fresh run; `auto.onRunEnd` reports every end
+  (failed/stalled/blocked/handed_over are noted and skipped); the finished project's Claude Code is stopped and the next
+  starts. Pause = start no other.
+- A queued project waits for its input import (`importEnded`); batch-created projects are guided with no `autoStart`,
+  so only the queue starts them. After a restart `queue.afterRestart` settles the running entry and goes on.
+
+## Shot review (1.2, `toolkit/review_shots.py`)
+
+Sheets of shots with their narration; `flag`/`ok` into `work/qa.json` (an entry counts only while the shot shows the
+same asset). `swap` writes `plan.json` under the `plan` lock, refuses locked shots and marks the shot
+`"picked": "qa"`, which `plan.py` keeps for the same slot (`--fresh` drops it). `picked` is not a pixel key. The Shots
+tab shows the flags (`qaOf` in `types.ts`).
+
+## Channels (3.5, `channels.ts`)
+
+- A project copies what it uses at creation (`project.json` `channel` = `ChannelSnapshot`, `intro`/`outro`, and the
+  `channel/` folder). A later channel change bumps `rev` and reaches a project only by "Cập nhật theo kênh".
+- Membership is where the folder is (`ProjectSummary.channelId`); a project directly in the root has none and is moved
+  by hand. `Settings.currentChannel` is the channel the app shows.
+- `migrateToChannels` runs once (`<userData>/channels-migrated`), after the orphans are stopped and before resuming: old
+  root projects and `<userData>/stock` go into a channel named after the thumbnail skill's brand.
+- Clip references are absolute and re-found by id when a channel folder moves (`relinkClips`).
+- `ChannelConfig.defaults` (brief, notes, mode, light, render, audio, title) start a new project
+  (`applyDefaultsToProject`): only the keys set go into `work/render.json` / `work/audio.json`, the agent fills the
+  rest; notes → `channel/notes.md`.
+- Google: a channel may sign in with its own account (`<userData>/channels/<id>/google-token.bin`, `accountFor` in
+  `google.ts`), else the shared one; its `driveFolder` is where new projects deliver.
+- The agent may not edit `channel.json`, `clips/`, `thumbnail/`, `style/`, `sfx/` nor the project's `channel/` copy
+  (deny rules in `guard.ts`).
+
+**Channel assistant** (step 5, `assistant.ts`, `playbook/CHANNEL.md`, `toolkit/channel.py`): `<channel>/assistant/` is
+a project-like folder (`kind: 'channel-assistant'`, hidden from `listProjects` unless `{ assistants: true }`) run by
+the same agent machinery. It changes only `assistant/draft/`, only through `channel.py` (a source per field); a field
+in `human.json` (written by the app's `--by human` edits) becomes a proposal. New channels start as
+`status: 'draft'` (no projects); `applyDraft` (human only, `channel.py check` must pass) backs up to `versions/` and
+copies the draft in.
+
+**Thumbnail profile** (`thumbprofile.ts`): template per language from the skill's `profiles/<ja|en>`, copied into
+projects at creation / "Cập nhật theo kênh" / start for older projects; preview. The scripts read the project's copy
+(`channel/thumbnail/`, `thumbprofile.py`).
+
+**YouTube title** (3.7, `toolkit/title.py`): `ChannelDefaults.title` (`TitleRules`: guide = the channel's prompt,
+min/max characters, candidates; unset → `titleRulesOf(language)`) → `channel/title.json`. `title.py set` writes
+`output/title.txt` + `output/titles.json` (`TitleFile`, `title` lock) and checks it: no word on both the title and the
+delivered thumbnail but the topic (`shared_words` / `thumb_words` in the skill's `thumbprofile.py`, also used by
+`check.py`; hard for the agent's title). The human's pick or typed title (`pickTitle` in `index.ts` →
+`title.py pick --by human`) is `by: "human"` and never replaced. `description.txt` carries no title line.
+
+**Production style** (1.9, `style.ts`, `toolkit/styles/<template>/`): `<channel>/style/` = `style.json`
+(`ChannelStyle`: `look` for render.py, `music.palette`/`moods` for music.py, `sfx` for sfx.py) + `guide.md` (the
+agent's production guide). Copied into `channel/style/` like the thumbnail profile; read by `channel_style` in
+`vidcc/common.py` over the templates. `history-doc` holds what was in the code before (same pixels, hashes, music);
+channels from before get it with sound effects off. A template may also carry `thumbnail_ai` and `thumbnail.md` (the
+genre's part of the thumbnail guide).
+
+**Sound effects** (`toolkit/sfx.py`, `work/sfx.json`): procedural sounds; automatic accents computed from the plan
+(muted ones listed); the human's cues (`by: human` / `locked`) never changed by the agent; `mix.py` builds the tracks
+and keeps its old key when there are none. Also the channel's library (`<channel>/sfx/`, `sfxlibrary.ts`, copied to
+`channel/sfx/`: `lib:<id>`) and sounds fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from
+Wikimedia Commons and Freesound, only licences the channel accepts (never NC/unclear), credits via `sfx.py credits`.
+Freesound goes through the app's 127.0.0.1 proxy (`freesound.ts`, `VIDCC_FREESOUND_PROXY`) that adds
+`freesoundApiKey` (encrypted, blanked in the bundle).
+
+The channel assistant drafts all of it: fields `title`, `production` (style guide.md), `look`, `music`, `sfx`
+(`draft/style/`, merged deep).
+
+## Remote control bots (3.6, `remote.ts`)
+
+- `remote.ts` holds the commands, the "moi" wizard and the notes; the transports hand it the paired person's texts and
+  button data (`remote.onText` / `onButton`): `telegram.ts` (long polling) and `slack.ts` (Socket Mode:
+  `apps.connections.open` + WebSocket, every envelope acked at once, event ids deduped, a new socket on `disconnect`
+  or system resume).
+- Each is off unless `Settings.telegramEnabled` / `slackEnabled`. Tokens (`telegramBotToken`, `slackBotToken`,
+  `slackAppToken`) are encrypted like `imageApiKey` and blanked in the error bundle. One paired person each, private chat / DM only
+  (`<userData>/telegram.json`, `slack.json`); both can be on, notes go to both.
+- On purpose they only create one `mode: "auto"` project from a Drive link (`createProject` in `index.ts`), refused
+  while anything runs (`busyReason`); show status; hand over; `tieptuc` restarts a stopped, undelivered autonomous run
+  (`auto.startFromQueue`, same refusals). Notes come from `auto.onRunStart` / `onRunEnd`, `agent.onLimitHit` and
+  `importFailed`. Uploads stay human clicks on the PC.
+- `capnhat` / the note on `updater.onUpdateReady` offer "Khởi động lại để cập nhật": confirmed, only while nothing runs
+  (`deps.restartToUpdate` re-checks `busyList`, so the quit confirmation never shows); `remote-update.json` lets the
+  restarted app report the result.
+- Web calls use Electron's `net.fetch` (Windows proxy / VPN). `VIDCC_TELEGRAM_API` / `VIDCC_SLACK_API` override the APIs
+  for testing.
+
+## Self-update (0.4, `updater.ts`)
+
+electron-updater with the generic provider (the repo is private: no GitHub Releases). CI bakes
+`vars.VIDCC_UPDATE_URL` into `app-update.yml` and, on a `v*` tag matching `package.json`, uploads installer + blockmap
+then `latest.yml` (S3-compatible). Downloads by itself; installs only on a quit (`autoInstallOnAppQuit`) or "Khởi động
+lại để cập nhật" (`requestQuit(win, true)`: same confirm and stop as a quit), never mid-run. `VIDCC_UPDATE_URL` at run
+time overrides the feed. Server setup and releasing: `docs/UPDATES.md`.
+
+## Rendering
+
+- Cache is content-based (size + head/tail sha1), so moving a project doesn't re-render. Segments are named by their
+  hash (`seg_<hash>.mp4`), shot ids are start times, the hash takes only what makes pixels (`PIXEL_KEYS`), and
+  re-planning keeps unchanged shots' pictures: a local change re-renders locally.
+- The narration's length (= the video's) is measured by decoding it (`audio_duration`), never from a header: VBR MP3s
+  without a Xing header and joined MP3s make ffmpeg and ffprobe guess from the bitrate.
+- Fonts ship in `toolkit/fonts` (`scripts/fonts.mjs`, SIL OFL): Noto Serif/Sans JP Bold, Be Vietnam Pro ExtraBold,
+  Noto Serif Bold. The channel's pair (`use_project_fonts`) draws both its thumbnails and its video (subtitles: sans;
+  chapter cards, name tags: serif). `VIDCC_FONT_SERIF` / `VIDCC_FONT_SANS` override them.
+- Sharpening (`enhance.py`): Real-ESRGAN `realesr-general-x4v3` (BSD-3, `toolkit/models/`) converted to ONNX by
+  `scripts/convert_realesrgan.py`, run through OpenCV: no PyTorch, no GPU. Softness is measured from real detail (edge
+  width), not pixel count. Sharpening only: no colourising, no face model.
+- Project files reach the renderer through `vidcc://p/<projectId>/<path>` (Range-capable).
+
+## Toolkit runtime
+
+- The toolkit runs only with the app's venv (`toolkitPython()`), never the Python from Settings (that one only builds
+  the venv and runs the stdlib-only hooks). Without the venv, toolkit jobs fail with `TOOLKIT_MISSING` and the agent
+  does not start: what it was sent waits in `.vidcc/toolkit_wait.json` until "Cài bộ công cụ" succeeds.
+- On Windows the agent also waits there for Git Bash (`gitBashProblem` in `env.ts`: Settings path, usual folders, the
+  Git for Windows registry key, `git.exe` on PATH; never WSL's bash); "Kiểm tra lại" or saving the path releases it.
+- Paths passed to the agent and toolkit are forward-slash (Git Bash on Windows).
+
+Commands (each standalone, run with the venv's Python):
+
+```bash
+python toolkit/fetch_assets.py <project>            # fetch by work/research/queries.json (LoC, Commons)
+python toolkit/contact_sheet.py <project>           # numbered sheets to vet assets
+python toolkit/assets.py <project> reject '#12' --reason "modern photo"
+python toolkit/clips.py <project> contact <film_id> # preview a film; cut: clips from work/clips/specs.json
+python toolkit/maps.py <project>                    # maps from work/gen/maps.json
+python toolkit/enhance.py <project> scan|run|status # find soft pictures, fetch originals / AI-sharpen
+python toolkit/plan.py <project>                    # shot list
+python toolkit/review_shots.py <project> sheets|flag|ok|candidates|swap|status
+python toolkit/render.py <project> [--still 12.5]   # render changed segments / one frame; --check: stale segments
+python toolkit/music.py <project> [--mood somber]   # generated score; --status / --if-stale
+python toolkit/sfx.py <project> sounds|add|check|search|get|credits
+python toolkit/mix.py <project> [--preview 0 60]    # music + sfx under the voice, -14 LUFS
+python toolkit/assemble.py <project> [--light]      # render stale segments, join, verify, music + mix; --light: 720p copy
+python toolkit/title.py <project> rules|set|pick|check
+python toolkit/state.py <project> stage render running --progress 0.4
+python toolkit/channel.py <assistant dir> show|set|keep|preview|check
+```
+
+## Testing without Windows
+
+Build a 5-minute fixture project and run the toolkit chain; drive the UI with Playwright
+`_electron.launch({ args: ['.', '--no-sandbox'] })` under `xvfb-run` (launch with `'.'`, or userData lands in
+`~/.config/Electron`). Agent smoke test: one stream-json line into `claude -p … --model haiku`. Thumbnails:
+`skills/yt-thumbnail/tests/golden.py` with the venv.

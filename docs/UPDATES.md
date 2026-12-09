@@ -81,9 +81,9 @@ Khoá chỉ nằm trong CI, không bao giờ vào app.
 
 App đang mở kiểm tra lúc khởi động và 4 giờ một lần; muốn ngay thì Cài đặt → **Kiểm tra cập nhật**.
 
-Merge vào `main` không chạy CI. Muốn một bộ cài để thử mà không phát hành: **Actions → Build Windows installer → Run workflow**
-trên một nhánh; bộ cài thử được giữ làm artifact 2 ngày. Bản đã phát hành lên máy chủ thì không lưu artifact, nên dung lượng artifact của GitHub (gói Free, repo private:
-khoảng 500 MB) đầy cũng không chặn việc phát hành.
+Merge vào `main` không chạy CI. Muốn một bộ cài để thử mà không phát hành: **Actions → Build Windows installer →
+Run workflow** trên một nhánh; bộ cài thử được giữ làm artifact 2 ngày. Bản đã phát hành lên máy chủ thì không lưu
+artifact, nên dung lượng artifact của GitHub (gói Free, repo private: khoảng 500 MB) đầy cũng không chặn việc phát hành.
 
 ## Cách 2: máy chủ web của bạn, tải lên bằng tay
 

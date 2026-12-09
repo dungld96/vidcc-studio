@@ -27,7 +27,7 @@ your tool calls and the stage board, so don't narrate every command.
 ## Project layout (file contracts — the app reads these)
 
 ```
-input/                 script (.txt/.docx/.md), narration audio, subtitles (.srt), references
+input/                       script (.txt/.docx/.md), narration audio, subtitles (.srt), references
 channel/                     the app's copy of the channel (read only): style/ (guide.md + style.json: how the channel's videos look and sound), thumbnail/, title.json, notes.md
 work/research/queries.json   your search plan (see fetch_assets.py)
 work/assets/manifest.json    asset library: id, keys, file, source, title, page, license, status
@@ -43,11 +43,11 @@ work/audio.json              background music + loudness settings (the human may
 work/sfx.json                sound effects you or the human placed (sfx.py; the automatic accents follow the plan)
 work/sfx/                    sounds fetched for this video (sfx.py get: library.json with each one's licence and credit)
 work/audio/                  music.wav (generated score), sfx_accents.wav / sfx_ambience.wav, mix.m4a (final mixed audio)
-.vidcc/app_notes.jsonl       what the human did in the app (delivered to you automatically)
 work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
 output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, title.txt + titles.json (title.py), description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
 .vidcc/approvals.json        open questions for the human (state.py approval)
+.vidcc/app_notes.jsonl       what the human did in the app (delivered to you automatically)
 .vidcc/locks/<name>.lock     who is writing what right now (toolkit and app take these; never edit)
 .vidcc/logs/                 full output of toolkit runs the app started (read them when an app job failed)
 ```
@@ -165,53 +165,52 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    `plan.py` keeps the picture of every shot whose timing did not change, except where the
    keyword now matching there points elsewhere or its keys gained new assets (new material
    is used where it belongs); `plan.py . --fresh` picks everything again (re-renders it all).
-8. **deliver** — Background music: pick the mood that fits the narration, among the channel's
-   (`channel/style/style.json` → `music.moods`; its guide says when to use which), and write
-   `work/audio.json`, e.g.
-   `{"music": true, "source": "generated", "mood": "somber", "level_db": -10}`. If
-   `work/audio.json` already holds settings (the channel's defaults, or the human's changes in the
-   app: mood, level, a chosen variation `"seed"`), keep them and only add what is missing. `assemble.py` composes the score (`music.py`; recomposed by itself
-   whenever mood, variation, accents or the plan's timing changed — `music.py . --status`
-   tells), ducks it under the voice and normalises to -14 LUFS (`mix.py`).
-   Sound effects, when the channel uses them (`sfx.py . sounds` says whether they are on, the automatic accents
-   and the sounds you may use): the accents on the opening title, chapter cards, maps and name tags are placed
-   by themselves from the plan. Add what the channel's style guide asks for, on the narration's clock
-   (`sfx.py . add <sound> --at <s> [--dur <s> for a bed] [--gain <dB>] --note "why"`; times from the SRT
-   cues), then `sfx.py . check` and fix its ✗ and ! (too many accents in a minute, two at once, overlapping
-   beds). Cues the human added, changed or locked in the app are theirs (`set`/`remove` exit 3): keep them.
-   Besides the sounds made by the toolkit there are the channel's library (`lib:<id>`, listed by `sounds`) and,
-   when the channel allows it, real recordings from the internet: `sfx.py . search "<English words>" [--bed]`
-   (Wikimedia Commons and Freesound; it shows only licences the channel accepts), listen to nothing but read the
-   titles and descriptions, then `sfx.py . get <ref> --name <short> --what "<what it is>" [--bed]` and use it as
-   `dl:<id>`. Prefer a made or library sound when it does the job; fetch when the scene needs a specific real sound
-   (a temple bell, a steam train, a crowd in a square). Every sound that needs a credit goes into
-   `description.txt`'s credits: `sfx.py . credits` prints the lines.
-   `mix.py` mixes them in (accents at the channel's level, beds ducked under the voice like the music).
-   Check with `mix.py . --preview <start> 60` if unsure. Then
-   `assemble.py .` (it also writes a 720p preview copy when `project.json` has
-   `"light": true`; don't add one otherwise). Make the thumbnail with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all passing `check.py`, the pick saved as `output/thumbnail.jpg`. Write
-   `output/description.txt` in the narration's language, as the channel's style guide says (chapters
-   from `output/chapters.txt`; always the sources/credits of the material used, sound effects included:
-   `sfx.py . credits`). **No title line**:
-   the human pastes it into YouTube's description box as it is, and the title has its own box.
-   Write the YouTube title with **`title.py`**, together with the thumbnail headline:
-   `title.py . rules` prints the channel's rules (`channel/title.json`: its guide, the length in
-   characters, how many candidates). Write that many candidates to a JSON file
-   (`[{"text": "...", "why": "one line: why it works"}]`), each following the guide, then
-   `title.py . set --file <that file> --pick <n> --headline "<the thumbnail headline>"`; it writes
-   `output/title.txt` and `output/titles.json` and checks it. Fix what it marks ✗ (length out of the
-   channel's range, over 100 characters, `<` `>`) and pick or rewrite again; heed its ! warnings unless
-   the channel's guide says otherwise. Without a guide: the concrete thing first (a number, a person,
-   a scene from this video), no leading 【…】 tag; phones show only the first ~25 characters.
-   **No word on both** (the headline gives the surprise, the title says what the video is and carries
-   the search keywords): `title.py` reads the words really drawn on `output/thumbnail.jpg` and refuses
-   (✗) a title that repeats any of them except the topic (the thumbnail's label and its spec's
-   `topic`: the event, the main person, the place). Rewrite the title, or the headline if the title
-   needs that word more; never stretch `topic` to get past it. After you change a thumbnail, run
-   `title.py . check`.
-   A title the human picked or typed in the app (`titles.json` `"by": "human"`) stays: `set` only
-   updates your candidates (exit 3). Write `output/report.md`: sources, rejected material, known issues.
-   Mark `deliver` done and tell the human what's ready. The app handles uploads.
+8. **deliver** — in this order:
+   - **Music.** Pick the mood that fits the narration, among the channel's (`channel/style/style.json` →
+     `music.moods`; its guide says when to use which), and write `work/audio.json`, e.g.
+     `{"music": true, "source": "generated", "mood": "somber", "level_db": -10}`. If `work/audio.json` already
+     holds settings (the channel's defaults, or the human's changes in the app: mood, level, a chosen variation
+     `"seed"`), keep them and only add what is missing. `assemble.py` composes the score (`music.py`; recomposed
+     by itself whenever mood, variation, accents or the plan's timing changed — `music.py . --status` tells),
+     ducks it under the voice and normalises to -14 LUFS (`mix.py`).
+   - **Sound effects**, when the channel uses them (`sfx.py . sounds` says whether they are on, the automatic
+     accents and the sounds you may use). The accents on the opening title, chapter cards, maps and name tags are
+     placed by themselves from the plan. Add what the channel's style guide asks for, on the narration's clock
+     (`sfx.py . add <sound> --at <s> [--dur <s> for a bed] [--gain <dB>] --note "why"`; times from the SRT cues),
+     then `sfx.py . check` and fix its ✗ and ! (too many accents in a minute, two at once, overlapping beds).
+     Cues the human added, changed or locked in the app are theirs (`set`/`remove` exit 3): keep them.
+     Besides the sounds made by the toolkit there are the channel's library (`lib:<id>`, listed by `sounds`) and,
+     when the channel allows it, real recordings from the internet: `sfx.py . search "<English words>" [--bed]`
+     (Wikimedia Commons and Freesound; it shows only licences the channel accepts); you cannot listen, so read the
+     titles and descriptions, then `sfx.py . get <ref> --name <short> --what "<what it is>" [--bed]` and use it as
+     `dl:<id>`. Prefer a made or library sound when it does the job; fetch when the scene needs a specific real
+     sound (a temple bell, a steam train, a crowd in a square). `mix.py` mixes them in (accents at the channel's
+     level, beds ducked under the voice like the music). Check with `mix.py . --preview <start> 60` if unsure.
+   - **Assemble**: `assemble.py .` (it also writes a 720p preview copy when `project.json` has `"light": true`;
+     don't add one otherwise).
+   - **Thumbnail** with the **yt-thumbnail** skill (`.claude/skills/yt-thumbnail/SKILL.md`): 2–3 variants, all
+     passing `check.py`, the pick saved as `output/thumbnail.jpg`.
+   - **Description**: `output/description.txt` in the narration's language, as the channel's style guide says:
+     chapters from `output/chapters.txt`; always the sources/credits of the material used, sound effects included
+     (`sfx.py . credits` prints the lines). **No title line**: the human pastes it into YouTube's description box
+     as it is, and the title has its own box.
+   - **Title** with **`title.py`**, written together with the thumbnail headline. `title.py . rules` prints the
+     channel's rules (`channel/title.json`: its guide, the length in characters, how many candidates). Write that
+     many candidates to a JSON file (`[{"text": "...", "why": "one line: why it works"}]`), each following the
+     guide, then `title.py . set --file <that file> --pick <n> --headline "<the thumbnail headline>"`; it writes
+     `output/title.txt` and `output/titles.json` and checks it. Fix what it marks ✗ (length out of the channel's
+     range, over 100 characters, `<` `>`) and pick or rewrite again; heed its ! warnings unless the channel's guide
+     says otherwise. Without a guide: the concrete thing first (a number, a person, a scene from this video), no
+     leading 【…】 tag; phones show only the first ~25 characters.
+     **No word on both** (the headline gives the surprise, the title says what the video is and carries the search
+     keywords): `title.py` reads the words really drawn on `output/thumbnail.jpg` and refuses (✗) a title that
+     repeats any of them except the topic (the thumbnail's label and its spec's `topic`: the event, the main
+     person, the place). Rewrite the title, or the headline if the title needs that word more; never stretch
+     `topic` to get past it. After you change a thumbnail, run `title.py . check`.
+     A title the human picked or typed in the app (`titles.json` `"by": "human"`) stays: `set` only updates your
+     candidates (exit 3).
+   - **Report**: `output/report.md`: sources, rejected material, known issues.
+   - Mark `deliver` done and tell the human what's ready. The app handles uploads.
 
 ## Working with the human's edits
 
@@ -224,9 +223,8 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
   chapter titles) in the channel's language. The channel's own files (`../channel.json`,
   `../clips/`, `../thumbnail/`) and the project's copy of them (`channel/`) are the human's:
   read them, never change them.
-- `channel/title.json` is how the channel writes its YouTube titles (`title.py . rules` prints it): follow its
-  guide when you write the candidates. The human may pick another candidate or type a title in the app
-  (`output/titles.json` `"by": "human"`): that title is theirs; never replace it.
+- The human may pick another title candidate or type a title in the app (`output/titles.json` `"by": "human"`):
+  that title is theirs; never replace it.
 - `channel/style/` is how the channel makes its videos: `guide.md` (tone, material, what to reject,
   music, sound effects, description) and `style.json` (the numbers the toolkit reads: the video's look,
   the music's palette and moods, sound effects). Read the guide before you start and follow it at every
