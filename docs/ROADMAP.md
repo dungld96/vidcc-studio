@@ -173,6 +173,7 @@ tài khoản Google) → **dự án** (đầu vào, brief riêng). Dự án ché
 - [x] Bước 4: mặc định cho dự án mới, ghi chú cho agent, thư mục Drive và tài khoản Google theo kênh
 - [x] Bước 5: trợ lý tạo kênh (`playbook/CHANNEL.md`), màn hình duyệt theo nguồn, sửa tay thắng, kích hoạt khi `channel.py check` đạt
 - [x] Đổi ngôn ngữ trong bản nháp kéo theo hồ sơ thumbnail (mẫu `ja` / `en`), để trợ lý không bị kẹt ở `check`
+- [x] File nháp hỏng JSON (sửa tay) được báo rõ: file, dòng, cột; không còn báo nhầm "cần bộ công cụ Python"
 - **Xong khi:** từ một câu ý tưởng ra kênh dùng được; tạo dự án mới không phải chọn lại gì ngoài đầu vào.
 
 ### 3.6 Điều khiển từ xa qua Telegram bot / Slack bot `[~]`

@@ -132,20 +132,22 @@ export function startAssistant(cid: string, opts: { idea: string; autoDecide?: b
 }
 
 // ------------------------------------------------------------------ toolkit/channel.py
-async function channelPy(cid: string, args: string[]): Promise<{ code: number; stdout: string }> {
+async function channelPy(cid: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   if (!toolkitReady()) throw new Error(TOOLKIT_MISSING)
   const dir = aDir(cid)
   try {
     const r = await pexec(toolkitPython(), [join(toolkitDir(), 'channel.py'), dir, ...args],
       { cwd: dir, env: { ...toolEnv(), VIDCC_OWNER: 'app' }, windowsHide: true, timeout: 120000, maxBuffer: 8 << 20 })
-    return { code: 0, stdout: r.stdout }
+    return { code: 0, stdout: r.stdout, stderr: r.stderr }
   } catch (e) {
     const x = e as { code?: number; stdout?: string; stderr?: string; message: string }
     if (typeof x.code !== 'number') throw new Error(x.message)
-    if (x.code !== 1 && x.code !== 3) throw new Error((x.stderr || x.stdout || x.message).trim().split('\n').pop())
-    return { code: x.code, stdout: x.stdout ?? '' }
+    if (x.code !== 1 && x.code !== 3) throw new Error(lastLine(x.stderr || x.stdout || x.message))
+    return { code: x.code, stdout: x.stdout ?? '', stderr: x.stderr ?? '' }
   }
 }
+
+const lastLine = (s: string) => s.trim().split('\n').pop()?.trim() || s.trim()
 
 function event<T>(stdout: string, kind: string): T | null {
   for (const l of stdout.split('\n').reverse()) {
@@ -155,8 +157,14 @@ function event<T>(stdout: string, kind: string): T | null {
   return null
 }
 
+/** null only without the toolkit; a check that failed is a problem that says why (e.g. a draft file broken by hand). */
 async function runCheck(cid: string): Promise<DraftCheck | null> {
-  try { return event<DraftCheck>((await channelPy(cid, ['check'])).stdout, 'channel_check') } catch { return null }
+  if (!toolkitReady()) return null
+  const failed = (why: string): DraftCheck => ({ ok: false, missing: [], problems: [{ field: 'channel.py check', text: `không chạy được: ${why}` }], assumed: [], proposals: 0 })
+  try {
+    const r = await channelPy(cid, ['check'])
+    return event<DraftCheck>(r.stdout, 'channel_check') ?? failed(lastLine(r.stderr || r.stdout) || 'không rõ lý do')
+  } catch (e) { return failed((e as Error).message) }
 }
 
 function assertIdle(cid: string): void {

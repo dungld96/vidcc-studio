@@ -88,6 +88,9 @@ needs one. The human reviews `assumption` fields first, so mark honestly.
    Set the language as soon as you know it (see the `language` field: it re-bases the thumbnail profile).
    If `check` says the thumbnail profile's language differs from the channel's, `set language` again: you never
    edit the draft's files yourself.
+   Never ask the human to edit a draft file by hand either: every field has a `set`, and the review screen edits
+   them. If `check` names a draft file that is not valid JSON (someone edited it), tell the human that file and
+   the line `check` gives; nothing else works on the draft until it is fixed.
 3. **Research** the niche with WebSearch / WebFetch, properly: this configuration steers every video of the
    channel, so it is worth several searches, not one. Cover at least: (a) 3–5 channels in this niche **and
    language** and what they publish (length, structure, tone); (b) their title patterns and the stock phrases

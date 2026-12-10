@@ -144,7 +144,9 @@ the same agent machinery. It changes only `assistant/draft/`, only through `chan
 in `human.json` (written by the app's `--by human` edits) becomes a proposal. `set`/`keep language` brings the draft's
 thumbnail profile to the language (`follow_language`): another template (`ja` for ja/zh/ko, else `en`) resets its
 language parts (`sizes headline ai rules` and the fields `fonts text preview guide`, as assumptions; the human's ones
-become proposals). New channels start as
+become proposals). A draft JSON file that does not parse is a `check` problem naming the file, line and column (the
+other commands stop with it); `runCheck` returns null only without the toolkit, a failed check is a problem saying
+why. New channels start as
 `status: 'draft'` (no projects); `applyDraft` (human only, `channel.py check` must pass) backs up to `versions/` and
 copies the draft in.
 

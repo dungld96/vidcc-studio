@@ -28,6 +28,8 @@ human accepts or rejects in the app.
 `set language` / `keep language` also bring the thumbnail profile to the language: when its template changes (ja for
 ja/zh/ko, en otherwise: `templateFor` in src/main/thumbprofile.ts), the profile's language parts start again from the
 new template (fonts text preview guide, as assumptions; the human's own become proposals) and the rest stays. Writes hold the draft's lock ("draft"), like every shared file.
+A draft file that is not valid JSON (a hand edit gone wrong) is reported with its line and column: `check` lists it
+as a problem, the other commands stop with that message.
 `check` exits 1 until the draft is complete: every field set and sourced, the profile valid, the fonts able to
 draw the brand and sample words, and the sample thumbnails made (`preview`) and passing check.py.
 """
@@ -92,6 +94,29 @@ def template_for(language: str | None) -> str:
 
 
 # ----------------------------------------------------------------------------- the draft on disk
+DRAFT_JSON = (("draft/channel.json", dict), ("draft/thumbnail/style.json", dict), ("draft/style/style.json", dict),
+              ("draft/sources.json", dict), ("draft/proposals.json", list), ("draft/preview.json", dict), ("human.json", dict))
+
+
+def broken_files(root: Path) -> list[dict]:
+    """The draft's JSON files that cannot be read, as check problems (field = the file): the human sees which file and
+    where, instead of a crashed check."""
+    out = []
+    for rel, kind in DRAFT_JSON:
+        try:
+            v = read_json(root / rel, None)
+        except json.JSONDecodeError as e:
+            out.append({"field": rel, "text": f"không phải JSON hợp lệ (dòng {e.lineno}, cột {e.colno}: {e.msg}). "
+                                              "Sửa lại đúng chỗ đó trong file (chỉ giữ phần JSON, bỏ chữ hay dấu ``` dán thừa) rồi kiểm tra lại"})
+            continue
+        except (ValueError, OSError) as e:   # not UTF-8, or not readable
+            out.append({"field": rel, "text": f"không đọc được ({e})"})
+            continue
+        if v is not None and not isinstance(v, kind):
+            out.append({"field": rel, "text": f"nội dung phải là {'một object {…}' if kind is dict else 'một danh sách […]'}"})
+    return out
+
+
 class Draft:
     def __init__(self, root: Path):
         self.root = root
@@ -447,6 +472,15 @@ def main():
     sub.add_parser("preview")
     a = ap.parse_args()
     d = Draft(Path(a.dir).resolve())
+    bad = broken_files(d.root)
+    if bad:
+        if a.cmd == "check":
+            emit("channel_check", ok=False, missing=[], problems=bad, assumed=[], proposals=0)
+            for m in bad:
+                print(f"✗ {m['field']}: {m['text']}")
+            print("CHECK: not complete")
+            sys.exit(1)
+        die("; ".join(f"{m['field']}: {m['text']}" for m in bad))
     if a.cmd in ("set", "keep"):
         cmd_set(d, a, keep=a.cmd == "keep")
     elif a.cmd == "preview":
