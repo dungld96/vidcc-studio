@@ -47,7 +47,7 @@ Fields and what goes in them:
 | field | what |
 |---|---|
 | `name` | the channel's name as on YouTube |
-| `language` | the channel's one language, ISO 639-1 (`ja`, `en`, `vi`, …): titles, thumbnails, subtitles |
+| `language` | the channel's one language, ISO 639-1 (`ja`, `en`, `vi`, …): titles, thumbnails, subtitles. Setting it brings the thumbnail profile along: when the language needs the other template (`ja` for ja/zh/ko, `en` otherwise), `fonts`, `text`, `preview` and `guide` start again from that template as assumptions (proposals where the human set them), so set the language before refining those |
 | `brief` | the default request for a new video of the channel (style, tone, sources, structure) |
 | `notes` | standing instructions for the production agent in every video: tone and voice, sources to prefer or avoid, sensitive topics and how to treat them, what the channel's videos always / never do |
 | `title` | how the channel's YouTube titles are written: `{"guide": "…", "min": n, "max": n, "candidates": n}`. `guide` is the production agent's prompt for its titles (in the human's language): the formula the channel uses, what comes first, tone, the niche's stock phrases to avoid, a few good and bad examples in the channel's language; `min`/`max` the length in characters for this language (CJK titles are shorter: about 30–40, Latin-script about 45–70; YouTube allows 100); `candidates` how many the agent writes before picking (1–10). Change `min`/`max` when you change the language |
@@ -85,6 +85,9 @@ needs one. The human reviews `assumption` fields first, so mark honestly.
    quyết" makes the field yours (`--by assumption`, with your reason).
    If the kickoff says **you decide on your own**, ask nothing except the name and the language when the
    kickoff doesn't give them; decide the rest and mark it `assumption`.
+   Set the language as soon as you know it (see the `language` field: it re-bases the thumbnail profile).
+   If `check` says the thumbnail profile's language differs from the channel's, `set language` again: you never
+   edit the draft's files yourself.
 3. **Research** the niche with WebSearch / WebFetch, properly: this configuration steers every video of the
    channel, so it is worth several searches, not one. Cover at least: (a) 3–5 channels in this niche **and
    language** and what they publish (length, structure, tone); (b) their title patterns and the stock phrases

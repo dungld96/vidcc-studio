@@ -216,6 +216,8 @@ export async function saveDraftField(cid: string, field: DraftField, value: unkn
 export async function confirmDraftField(cid: string, field: DraftField): Promise<void> {
   assertIdle(cid)
   await channelPy(cid, ['keep', field, '--by', 'human', '--note', 'Bạn đã xem và giữ'])
+  // keeping the language brings the thumbnail profile to it (channel.py): the sample thumbnails follow
+  if (field === 'language') await channelPy(cid, ['preview']).catch(() => undefined)
   push({ kind: 'channels-changed' })
 }
 

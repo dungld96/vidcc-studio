@@ -141,7 +141,10 @@ tab shows the flags (`qaOf` in `types.ts`).
 **Channel assistant** (step 5, `assistant.ts`, `playbook/CHANNEL.md`, `toolkit/channel.py`): `<channel>/assistant/` is
 a project-like folder (`kind: 'channel-assistant'`, hidden from `listProjects` unless `{ assistants: true }`) run by
 the same agent machinery. It changes only `assistant/draft/`, only through `channel.py` (a source per field); a field
-in `human.json` (written by the app's `--by human` edits) becomes a proposal. New channels start as
+in `human.json` (written by the app's `--by human` edits) becomes a proposal. `set`/`keep language` brings the draft's
+thumbnail profile to the language (`follow_language`): another template (`ja` for ja/zh/ko, else `en`) resets its
+language parts (`sizes headline ai rules` and the fields `fonts text preview guide`, as assumptions; the human's ones
+become proposals). New channels start as
 `status: 'draft'` (no projects); `applyDraft` (human only, `channel.py check` must pass) backs up to `versions/` and
 copies the draft in.
 
