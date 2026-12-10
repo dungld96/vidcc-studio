@@ -14,13 +14,13 @@ const LABEL: Record<DraftField, string> = {
   look: 'Diện mạo video (màu, font, thẻ chương, phụ đề)', music: 'Nhạc nền tự soạn (bảng âm, tâm trạng)', sfx: 'Sound effect',
   production: 'Hướng dẫn sản xuất cho agent (guide.md)'
 }
+// the same five groups, in the same order, as the tabs of an active channel's page
 const GROUPS: [string, DraftField[]][] = [
-  ['Nhận diện', ['name', 'brand', 'colors']],
-  ['Ngôn ngữ & chữ', ['language', 'text', 'fonts']],
-  ['Thumbnail', ['layouts', 'preview', 'guide']],
-  ['Nội dung & giọng văn', ['brief', 'notes', 'title']],
-  ['Phong cách sản xuất', ['production', 'look', 'music', 'sfx']],
-  ['Video & âm thanh', ['mode', 'light', 'render', 'audio']]
+  ['Chung', ['name', 'language', 'mode', 'light']],
+  ['Nội dung', ['brief', 'notes', 'title', 'production']],
+  ['Video', ['fonts', 'look', 'render']],
+  ['Âm thanh', ['music', 'sfx', 'audio']],
+  ['Thumbnail', ['brand', 'colors', 'text', 'layouts', 'preview', 'guide']]
 ]
 const SOURCE: Record<DraftSource, [string, string]> = {
   user: ['Bạn trả lời', 'src-user'], research: ['Trợ lý tìm hiểu', 'src-research'], assumption: ['Trợ lý giả định', 'src-assumption'], human: ['Bạn sửa', 'src-human']

@@ -49,9 +49,9 @@ export default function StockLibrary(props: { channel: ChannelSummary }) {
 
   return (
     <section className="card">
-      <h2>Intro / Outro của kênh</h2>
-      <p className="small muted">Dùng cho các dự án của kênh này. Mỗi dự án tự chọn intro/outro (hoặc không dùng) khi tạo và ở tab Bàn giao; “mặc định” chỉ là lựa chọn được chọn sẵn, đổi được. File được chép vào thư mục kênh (<code>clips/</code>).</p>
-      <div className="grid2 stock-grid">{column('intro')}{column('outro')}</div>
+      <div className="ch-sec-head"><h2>Intro / Outro</h2>
+        <span className="ch-info" title="Mỗi dự án tự chọn intro/outro (hoặc không dùng) khi tạo và ở tab Bàn giao; “mặc định” chỉ là lựa chọn được chọn sẵn. File được chép vào thư mục kênh (clips/).">ⓘ</span>
+        <span className="small muted">thêm / xoá có hiệu lực ngay</span></div>      <div className="grid2 stock-grid">{column('intro')}{column('outro')}</div>
       {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
       <ConfirmModal state={confirm} close={() => setConfirm(null)} />
     </section>

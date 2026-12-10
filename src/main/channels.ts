@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { CHANNEL_DEFAULTS, snapshotOf, titleRulesOf, titleRulesProblem } from '@shared/types'
-import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelStyle, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
+import type { ChannelClipRef, ChannelConfig, ChannelDefaults, ChannelEdits, ChannelStyle, ChannelSummary, ProjectMeta, StockClip, StockClipEntry, StockKind, ThumbStyle } from '@shared/types'
 import { getSettings, saveSettings } from './settings'
 import { push } from './bus'
 import { withLock } from './locks'
@@ -348,6 +348,43 @@ export function ensureProjectProfiles(): void {
       try { style.copyStyleToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('style copy', p.dir, e) }
     }
   }
+}
+
+/** The channel page's "Lưu": every changed part checked first, then written together under the channel's lock with
+ * one backup in versions/. Projects see it after "Cập nhật theo kênh" (rev bumped by editChannel / here). */
+export function saveChannelEdits(id: string, e: ChannelEdits): ChannelConfig {
+  const name = e.name?.trim()
+  if (e.name !== undefined && !name) throw new Error('Tên kênh không được để trống')
+  if (name && listChannels().some((c) => c.id !== id && c.name.trim().toLowerCase() === name.toLowerCase())) throw new Error(`Đã có kênh tên “${name}”`)
+  let drive: ChannelConfig['driveFolder'] | undefined
+  if (e.driveUrl !== undefined) {
+    const url = e.driveUrl.trim()
+    if (!url) drive = null
+    else {
+      const folderId = google.parseFolderId(url)
+      if (!folderId) throw new Error('Link thư mục Google Drive không hợp lệ')
+      drive = { folderId, url }
+    }
+  }
+  if (e.defaults && e.defaults.mode !== 'guided' && e.defaults.mode !== 'auto') throw new Error('Cách làm không hợp lệ')
+  if (e.thumb) thumb.validate(e.thumb.style)
+  return editChannel(id, (c, dir) => {
+    const language = e.language || c.language
+    const title = e.defaults?.title ?? c.defaults.title
+    if (title && (e.defaults || e.language)) {
+      const bad = titleRulesProblem(titleRulesOf(language, title))
+      if (bad) throw new Error(bad)
+    }
+    backupChannel(dir)
+    if (name) c.name = name
+    if (e.language) c.language = e.language
+    if (e.defaults) c.defaults = { ...c.defaults, ...e.defaults }
+    if (drive !== undefined) c.driveFolder = drive
+    if (e.style) style.writeStyle(dir, e.style.style, e.style.guide)
+    if (e.thumb) thumb.writeProfile(dir, e.thumb.style, e.thumb.guide)
+    if (e.style || e.thumb) c.rev = (c.rev ?? 1) + 1
+    return { ...c }
+  })
 }
 
 // ------------------------------------------------------------------ production style (1.9)

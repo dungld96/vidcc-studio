@@ -14,6 +14,7 @@
   python sfx.py <project> get <ref> --name <short name> --what "what it is" [--bed]   (a search result → dl:<id>)
   python sfx.py <project> credits                     the description's lines for the sounds that need credit
   python sfx.py --catalog                             every sound as JSON (the app's channel page)
+  python sfx.py --sample <sound> <out.wav>            one made sound on its own, to listen to (the app's channel page)
 
 The channel decides (channel/style/style.json "sfx"): enabled, which sound plays on each kind of moment
 ("accents": opening, chapter, map, label), how many accents a minute at most, whether ambience beds are used, the
@@ -52,6 +53,7 @@ SR = 48000
 REF_DBFS = -14.0      # a sound at 0 dB: its loud part at this RMS, which mix.py lines up with the narration
 FADE = 1.5            # beds fade in/out
 SFX_V = 1             # bump when a sound changes: the tracks are rebuilt
+SAMPLE_BED = 8.0      # how long a bed's sample is (--sample)
 
 
 # ----------------------------------------------------------------------------- the sounds
@@ -544,9 +546,22 @@ def catalog() -> list[dict]:
     return [{"name": n, "bed": bed, "what": what} for n, (bed, what, _) in SOUNDS.items()]
 
 
+def sample(name: str, out: Path) -> None:
+    """One made sound alone, as the mix uses it before the channel's level (a bed: SAMPLE_BED seconds)."""
+    if name not in SOUNDS:
+        die(f"unknown sound: {name}")
+    bed = SOUNDS[name][0]
+    l, r = make(name, int(SAMPLE_BED * SR) if bed else None, 1)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _write(out, l, r)
+
+
 def main():
     if sys.argv[1:] == ["--catalog"]:
         print(json.dumps(catalog(), ensure_ascii=False))
+        return
+    if sys.argv[1:2] == ["--sample"] and len(sys.argv) == 4:
+        sample(sys.argv[2], Path(sys.argv[3]))
         return
     ap = argparse.ArgumentParser()
     ap.add_argument("project")

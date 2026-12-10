@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
@@ -62,6 +62,12 @@ function handleProtocol(req: Request): Response {
   if (u.hostname === 'c') {   // a channel's files (thumbnail preview): vidcc://c/<channelId>/<path>
     try {
       const f = safeJoin(channels.channelDir(projectId), rest.join('/'))
+      return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
+    } catch { return new Response('forbidden', { status: 403 }) }
+  }
+  if (u.hostname === 's') {   // a made sound's sample (channel page): vidcc://s/<name>.wav
+    try {
+      const f = safeJoin(sfx.sampleDir(), [projectId, ...rest].join('/'))
       return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
     } catch { return new Response('forbidden', { status: 403 }) }
   }
@@ -529,6 +535,7 @@ function registerIpc() {
   h('assistant:preview', (cid: string) => assistant.previewDraft(cid))
   h('assistant:apply', (cid: string) => assistant.applyDraft(cid))
   h('channels:update', (cid: string, patch: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => channels.updateChannel(cid, patch))
+  h('channels:save', (cid: string, e: ChannelEdits) => channels.saveChannelEdits(cid, e))
   h('channels:updateDefaults', (cid: string, patch: { defaults?: Partial<ChannelDefaults>; driveUrl?: string | null }) => channels.updateChannelDefaults(cid, patch))
   h('channels:defaultsFromProject', (pid: string) => channels.defaultsFromProject(projectDir(pid)))
   h('channels:setDefaultClip', (cid: string, kind: StockKind, clipId: string | null) => channels.setDefaultClip(cid, kind, clipId))
@@ -586,6 +593,7 @@ function registerIpc() {
   h('audio:musicStatus', (id: string) => musicStatus(id))
   h('project:style', (id: string) => sfx.projectStyle(id))
   h('sfx:catalog', () => sfx.catalog())
+  h('sfx:sample', (name: string) => sfx.sample(name))
   h('sfx:state', (id: string) => sfx.state(id))
   hp('sfx:edit', async (id: string, e: SfxEdit) => {
     const st = await sfx.edit(id, e)
