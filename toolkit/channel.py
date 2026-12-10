@@ -24,7 +24,12 @@ Sources: user (the human answered a question), research (found out, say what in 
 assistant decided without being told: the human checks these first). `human` is the app's alone.
 
 A field the human set by hand is never changed: `set` writes the value as a proposal instead (exit 3), which the
-human accepts or rejects in the app. Writes hold the draft's lock ("draft"), like every shared file.
+human accepts or rejects in the app.
+`set language` / `keep language` also bring the thumbnail profile to the language: when its template changes (ja for
+ja/zh/ko, en otherwise: `templateFor` in src/main/thumbprofile.ts), the profile's language parts start again from the
+new template (fonts text preview guide, as assumptions; the human's own become proposals) and the rest stays. Writes hold the draft's lock ("draft"), like every shared file.
+A draft file that is not valid JSON (a hand edit gone wrong) is reported with its line and column: `check` lists it
+as a problem, the other commands stop with that message.
 `check` exits 1 until the draft is complete: every field set and sourced, the profile valid, the fonts able to
 draw the brand and sample words, and the sample thumbnails made (`preview`) and passing check.py.
 """
@@ -79,9 +84,39 @@ AUDIO_KEYS = {"music", "mood", "level_db", "duck_db", "chapter_accents"}
 TITLE_KEYS = {"guide", "min", "max", "candidates"}
 MOODS = ("somber", "tense", "hopeful", "calm")
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+CJK_TEMPLATE = ("ja", "zh", "ko")      # the languages the ja template serves (templateFor in src/main/thumbprofile.ts)
+LANG_KEYS = ("sizes", "headline", "ai", "rules")   # the template's language parts that are no draft field
+LANG_FIELDS = ("fonts", "text", "preview", "guide")
+
+
+def template_for(language: str | None) -> str:
+    return "ja" if language in CJK_TEMPLATE else "en"
 
 
 # ----------------------------------------------------------------------------- the draft on disk
+DRAFT_JSON = (("draft/channel.json", dict), ("draft/thumbnail/style.json", dict), ("draft/style/style.json", dict),
+              ("draft/sources.json", dict), ("draft/proposals.json", list), ("draft/preview.json", dict), ("human.json", dict))
+
+
+def broken_files(root: Path) -> list[dict]:
+    """The draft's JSON files that cannot be read, as check problems (field = the file): the human sees which file and
+    where, instead of a crashed check."""
+    out = []
+    for rel, kind in DRAFT_JSON:
+        try:
+            v = read_json(root / rel, None)
+        except json.JSONDecodeError as e:
+            out.append({"field": rel, "text": f"không phải JSON hợp lệ (dòng {e.lineno}, cột {e.colno}: {e.msg}). "
+                                              "Sửa lại đúng chỗ đó trong file (chỉ giữ phần JSON, bỏ chữ hay dấu ``` dán thừa) rồi kiểm tra lại"})
+            continue
+        except (ValueError, OSError) as e:   # not UTF-8, or not readable
+            out.append({"field": rel, "text": f"không đọc được ({e})"})
+            continue
+        if v is not None and not isinstance(v, kind):
+            out.append({"field": rel, "text": f"nội dung phải là {'một object {…}' if kind is dict else 'một danh sách […]'}"})
+    return out
+
+
 class Draft:
     def __init__(self, root: Path):
         self.root = root
@@ -246,6 +281,53 @@ def cmd_set(d: Draft, a, keep: bool = False) -> None:
         write_json(d.dir / "proposals.json", [x for x in d.proposals if x.get("field") != a.field])
     emit("channel_set", field=a.field, by=a.by)
     print(f"{a.field} set ({a.by})")
+    if a.field == "language":
+        follow_language(d, value)
+
+
+def follow_language(d: Draft, language: str) -> None:
+    """The thumbnail profile follows the channel's language. Another template (ja <-> en): its language parts start
+    again from that template; the fields among them are assumptions to refine, or proposals when the human set
+    them. The brand, colours, layouts and the rest stay."""
+    st = read_json(d.style_file, {}) or {}
+    old = st.get("language") or "ja"          # thumbprofile.load's default
+    if old == language:
+        return
+    st["language"] = language
+    if template_for(old) == template_for(language):
+        write_json(d.style_file, st)
+        emit("channel_profile_language", language=language, template=template_for(language), rebased=[])
+        print(f"thumbnail profile: language {language} (same template)")
+        return
+    t = skill_scripts().parent / "profiles" / template_for(language)
+    tpl = read_json(t / "style.json", {}) or {}
+    for k in LANG_KEYS:
+        if k in tpl:
+            st[k] = tpl[k]
+        else:
+            st.pop(k, None)
+    new = {"fonts": tpl.get("font_files"), "text": tpl.get("text"), "preview": tpl.get("preview"),
+           "guide": (t / "guide.md").read_text(encoding="utf-8")}
+    human, src, props = d.human, d.sources, d.proposals
+    note = f"Mẫu thumbnail {template_for(language)} theo ngôn ngữ kênh ({language}): xem lại cho kênh"
+    rebased, proposed = [], []
+    for f in LANG_FIELDS:
+        if f in human:
+            props = [x for x in props if x.get("field") != f] + [{"field": f, "value": new[f], "by": "assumption", "note": note}]
+            proposed.append(f)
+            continue
+        if f != "guide":
+            st[FIELDS[f][1][0]] = new[f]
+        rebased.append(f)
+        src[f] = {"by": "assumption", "note": note}
+    write_json(d.style_file, st)
+    if "guide" in rebased:
+        d.put("guide", new["guide"])
+    write_json(d.dir / "sources.json", src)
+    write_json(d.dir / "proposals.json", props)
+    emit("channel_profile_language", language=language, template=template_for(language), rebased=rebased, proposed=proposed)
+    print(f"thumbnail profile: template {template_for(language)} for {language}; from the template: {' '.join(rebased) or '-'}"
+          + (f"; proposed (the human's): {' '.join(proposed)}" if proposed else "") + ". Refine them, then preview.")
 
 
 # ----------------------------------------------------------------------------- check
@@ -302,7 +384,8 @@ def check(d: Draft) -> dict:
             if not (isinstance(t.get(k), (int, float)) and t[k] > 0):
                 problems.append({"field": "text", "text": f"Giới hạn chữ {k} phải là số dương"})
         if prof["language"] != ch.get("language"):
-            problems.append({"field": "language", "text": f"Hồ sơ thumbnail theo ngôn ngữ {prof['language']}, kênh là {ch.get('language')}"})
+            problems.append({"field": "language", "text": f"Hồ sơ thumbnail theo ngôn ngữ {prof['language']}, kênh là {ch.get('language')}: "
+                                                         "đặt lại ngôn ngữ (set language, hoặc “Giữ nguyên” ở mục Ngôn ngữ) để hồ sơ theo"})
         words = " ".join([str(prof.get("channel") or "")] + [str(x) for x in (prof.get("preview") or {}).get("headline") or []]
                          + [str((prof.get("preview") or {}).get("label") or "")])
         for role in ("sans", "serif"):
@@ -389,6 +472,15 @@ def main():
     sub.add_parser("preview")
     a = ap.parse_args()
     d = Draft(Path(a.dir).resolve())
+    bad = broken_files(d.root)
+    if bad:
+        if a.cmd == "check":
+            emit("channel_check", ok=False, missing=[], problems=bad, assumed=[], proposals=0)
+            for m in bad:
+                print(f"✗ {m['field']}: {m['text']}")
+            print("CHECK: not complete")
+            sys.exit(1)
+        die("; ".join(f"{m['field']}: {m['text']}" for m in bad))
     if a.cmd in ("set", "keep"):
         cmd_set(d, a, keep=a.cmd == "keep")
     elif a.cmd == "preview":
