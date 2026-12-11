@@ -4,6 +4,8 @@
 // copy (<project>/channel/style/), which the toolkit reads (channel_style in vidcc/common.py): changing the channel
 // never changes an existing project until "Cập nhật theo kênh". Channels made before styles get the base template
 // (history-doc), which is what every video looked and sounded like then, with sound effects off (they did not exist).
+// One template per genre (history, war, mystery, biography, nature, science, sleep, business, myth, explainer): the
+// channel assistant may take another one for the draft (channel.py template).
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChannelStyle, StyleTemplate } from '@shared/types'
@@ -19,7 +21,7 @@ export function listTemplates(): StyleTemplate[] {
   if (!existsSync(templates())) return []
   return readdirSync(templates()).filter((d) => existsSync(join(templates(), d, 'style.json'))).map((id) => {
     const st = JSON.parse(readFileSync(join(templates(), id, 'style.json'), 'utf-8')) as ChannelStyle
-    return { id, name: st.name || id }
+    return { id, name: st.name || id, description: st.description || '' }
   }).sort((a, b) => (a.id === BASE_TEMPLATE ? -1 : b.id === BASE_TEMPLATE ? 1 : a.name.localeCompare(b.name)))
 }
 

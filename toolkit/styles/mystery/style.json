@@ -1,0 +1,98 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "mystery",
+ "name": "Bí ẩn & vụ án có thật",
+ "description": "Vụ án, mất tích, hiện tượng chưa lời giải: hình tối, tông lạnh, viền tối đậm; nhạc ambient nền trầm, âm trầm kéo dài và nhịp tim ở đoạn hồi hộp.",
+ "look": {
+  "grade": {
+   "saturation": 0.6,
+   "contrast": 1.1,
+   "tint": [
+    0.94,
+    0.99,
+    1.06
+   ]
+  },
+  "vignette": 0.75,
+  "zoom": [
+   0.06,
+   0.12
+  ],
+  "card_dim": 0.22,
+  "fonts": {
+   "card": "serif",
+   "label": "sans",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#E6ECF2",
+   "subtitle": "#8FB3C9",
+   "chapter_number": "#8FB3C9",
+   "chapter_title": "#F0F4F8",
+   "chapter_rule": "#5E8AA6",
+   "label_bg": "#05080B",
+   "label_bar": "#8FB3C9",
+   "label_text": "#E6ECF2",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#000000"
+  },
+  "label_opacity": 0.75
+ },
+ "music": {
+  "palette": "ambient",
+  "moods": [
+   "tense",
+   "somber",
+   "calm"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "riser",
+   "chapter": "whoosh",
+   "map": null,
+   "label": null
+  },
+  "max_per_minute": 2,
+  "ambience": true,
+  "sounds": [
+   "whoosh",
+   "boom",
+   "riser",
+   "tick",
+   "heartbeat",
+   "wind",
+   "rain",
+   "rumble",
+   "drone"
+  ],
+  "accent_db": -16,
+  "ambience_db": -27,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a mystery and true-crime documentary channel",
+  "style": "moody, atmospheric painting at night or dusk, deep blue shadows and a single warm light, an empty place or a silhouette; suspense without horror; clearly a painting, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "gore, blood, wounds or dead bodies",
+   "a real victim's face",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

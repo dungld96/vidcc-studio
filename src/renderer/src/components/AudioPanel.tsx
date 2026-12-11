@@ -17,6 +17,12 @@ const MOODS: Record<string, [MusicMood, string, string][]> = {
     ['calm', 'Nhẹ nhàng', 'La thứ, nhịp chậm hơn, thưa: đoạn kể nhẹ.'],
     ['tense', 'Gay cấn', 'Đô thứ, nhịp nhanh nhất: một bước ngoặt.'],
     ['somber', 'Lắng', 'Rê thứ, chậm: đoạn trầm hiếm hoi.']
+  ],
+  ambient: [
+    ['tense', 'U tối', 'Đô thứ, nền dây trầm kéo dài, không nhịp: hồi hộp, bí ẩn.'],
+    ['somber', 'Trầm lắng', 'Rê thứ, nền dây chậm, nốt piano lẻ: mất mát, suy ngẫm.'],
+    ['hopeful', 'Mênh mang', 'Fa trưởng, nền dây sáng, rộng: khám phá, tiến bộ.'],
+    ['calm', 'Tĩnh lặng', 'La thứ, rất thưa và êm: giải thích, nghe khi ngủ.']
   ]
 }
 
@@ -84,7 +90,7 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
                     </button>
                   ))}
                 </div>
-                <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> {palette === 'bright' ? 'Câu marimba ngắn và nhạc dâng nhẹ ở đầu mỗi chương' : 'Câu piano ngắn và dàn dây dâng nhẹ ở đầu mỗi chương'}</label>
+                <label className="check small"><input type="checkbox" checked={cfg.chapter_accents} onChange={(e) => save({ chapter_accents: e.target.checked })} /> {palette === 'bright' ? 'Câu marimba ngắn và nhạc dâng nhẹ ở đầu mỗi chương' : palette === 'ambient' ? 'Vài nốt piano chậm và nền dâng nhẹ ở đầu mỗi chương' : 'Câu piano ngắn và dàn dây dâng nhẹ ở đầu mỗi chương'}</label>
                 <p className="small muted">Nhạc được soạn riêng cho video này bằng thuật toán (không dùng nhạc có sẵn) nên không lo bản quyền hay Content ID. Đổi tâm trạng xong, nhạc tự soạn lại khi nghe thử hoặc ghép video.</p>
                 {musicSt && <MusicLine st={musicSt} />}
               </>

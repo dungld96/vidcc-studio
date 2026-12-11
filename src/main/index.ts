@@ -518,7 +518,7 @@ function registerIpc() {
   h('channels:list', () => channels.listChannels())
   // a new channel is a draft, filled by the assistant ("Tạo với trợ lý") or by hand ("Tự điền"), and activated after review
   h('channels:create', (input: { name: string; language: string; profileFrom?: string | null; template?: string;
-    assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) => {
+    assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean; template?: boolean } } | null; manual?: boolean }) => {
     const c = channels.createChannel({ name: input.name, language: input.language, profileFrom: input.profileFrom, template: input.template,
       draft: !!(input.assistant || input.manual) })
     if (input.assistant) assistant.startAssistant(c.id, input.assistant)

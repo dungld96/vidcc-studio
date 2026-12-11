@@ -1,7 +1,8 @@
 {
  "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
  "template": "lively",
- "name": "Vui tươi",
+ "name": "Giải thích vui nhộn (explainer)",
+ "description": "Giải thích, top list, chuyện thú vị: hình màu tươi, đổi hình nhanh, chữ hiện đại; nhạc marimba vui, nhiều âm nhấn (bụp, đinh, vút) theo nhịp lời kể.",
  "look": {
   "grade": {
    "saturation": 1.08,

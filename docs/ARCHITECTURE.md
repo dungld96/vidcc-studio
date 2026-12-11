@@ -27,7 +27,7 @@ src/renderer/        React UI (Vietnamese); the channel page: pages/Channel.tsx 
 src/shared/types.ts  every file contract shared by app, toolkit and playbook
 toolkit/             Python scripts the agent and the app both run (standalone, `@@vidcc {json}` progress)
 toolkit/vidcc/common.py  shared helpers: locks, fonts, channel style, audio duration, partial files
-toolkit/styles/      production-style templates per genre (history-doc, lively)
+toolkit/styles/      production-style templates per genre (history-doc, war, mystery, biography, nature, science, sleep, business, myth, lively)
 skills/yt-thumbnail/ the thumbnail skill (make.py, check.py, prompt.py, profiles/, tests/golden.py)
 playbook/            AGENT.md (production agent), CHANNEL.md (channel assistant)
 ```
@@ -166,7 +166,11 @@ delivered thumbnail but the topic (`shared_words` / `thumb_words` in the skill's
 agent's production guide). Copied into `channel/style/` like the thumbnail profile; read by `channel_style` in
 `vidcc/common.py` over the templates. `history-doc` holds what was in the code before (same pixels, hashes, music);
 channels from before get it with sound effects off. A template may also carry `thumbnail_ai` and `thumbnail.md` (the
-genre's part of the thumbnail guide).
+genre's part of the thumbnail guide). Each template's `name` and `description` (Vietnamese) are what the picker shows
+(`TemplatePicker` in `Channel.tsx`). The channel assistant lists them with `channel.py templates` and takes one for the
+draft with `channel.py template <id>` (the human's own fields become proposals); with "Để trợ lý chọn" the kickoff
+(`meta.assistant.pickTemplate`) tells it to. Music palettes: `chamber`, `bright`, `ambient` (`music.py` `PALETTES`;
+a new one also goes in `sounds.ts` `PALETTES` and `AudioPanel`'s moods).
 
 **Sound effects** (`toolkit/sfx.py`, `work/sfx.json`): procedural sounds; automatic accents computed from the plan
 (muted ones listed); the human's cues (`by: human` / `locked`) never changed by the agent; `mix.py` builds the tracks

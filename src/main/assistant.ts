@@ -98,7 +98,7 @@ function initDraft(cid: string, sources: 'none' | 'template' | 'current', given:
 
 /** The assistant's folder (created once) and a draft to work on (a new one when nothing is waiting to be applied). */
 export function ensureWorkspace(cid: string, opts: { autoDecide?: boolean; model?: string; idea?: string; sources?: 'none' | 'template' | 'current';
-  given?: { name?: boolean; language?: boolean } } = {}): string {
+  given?: { name?: boolean; language?: boolean; template?: boolean } } = {}): string {
   const dir = aDir(cid)
   mkdirSync(join(dir, '.vidcc'), { recursive: true })
   let meta = readMeta(dir)
@@ -111,7 +111,9 @@ export function ensureWorkspace(cid: string, opts: { autoDecide?: boolean; model
   }
   meta = {
     ...meta, name: `Trợ lý kênh ${c.name}`,
-    assistant: { channelId: cid, autoDecide: opts.autoDecide ?? meta.assistant?.autoDecide ?? false },
+    assistant: { channelId: cid, autoDecide: opts.autoDecide ?? meta.assistant?.autoDecide ?? false,
+      // a new channel whose production style the human left to the assistant ("Để trợ lý chọn"): channel.py template
+      pickTemplate: opts.given ? opts.given.template === false : meta.assistant?.pickTemplate },
     ...(opts.model !== undefined ? { model: opts.model || undefined } : {}),
     ...(opts.idea !== undefined ? { brief: opts.idea } : {})
   }
@@ -124,7 +126,7 @@ export function ensureWorkspace(cid: string, opts: { autoDecide?: boolean; model
 }
 
 /** Start (or talk to) the assistant: the kickoff the first time, else the human's request as a message. */
-export function startAssistant(cid: string, opts: { idea: string; autoDecide?: boolean; model?: string; given?: { name?: boolean; language?: boolean } }): string {
+export function startAssistant(cid: string, opts: { idea: string; autoDecide?: boolean; model?: string; given?: { name?: boolean; language?: boolean; template?: boolean } }): string {
   const id = ensureWorkspace(cid, { ...opts, sources: getChannel(cid).status === 'draft' ? 'none' : 'current' })
   const started = existsSync(join(aDir(cid), '.vidcc', 'session.json'))
   agent.sendMessage(id, started ? opts.idea : agent.kickoffPrompt(id))

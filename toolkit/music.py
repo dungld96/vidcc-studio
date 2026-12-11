@@ -17,7 +17,8 @@ booms), no vibrato or chorus wobble, a top end rolled off well below the voice's
 presence range, and no random pings. A sparse piano phrase recurs every few chords;
 at each chapter card the progression restarts with a short piano motif and a gentle
 string swell. "somber" ends on a major chord under the last chapter.
-That is the "chamber" palette; the channel may pick "bright" instead (channel/style/style.json "music.palette").
+That is the "chamber" palette; the channel may pick "bright" or "ambient" instead (channel/style/style.json
+"music.palette").
 Memory use is constant: events are rendered into a rolling buffer.
 """
 from __future__ import annotations
@@ -37,7 +38,7 @@ from vidcc.common import (audio_config, channel_style, ffmpeg_bin, hold_lock, pr
 
 SR = 32000
 WINDOW = 30.0
-TAIL = 12.0          # longest event (chord + release), seconds
+TAIL = 24.0          # longest event (an ambient pad: two calm chords + release), seconds
 
 # Chords are mid-register triads (MIDI); "bass" is a soft octave note, never below MIDI 38 (73 Hz).
 # Phrases: (beat offset in seconds, MIDI note, velocity).
@@ -148,8 +149,9 @@ def piano_note(m, vel, n):
 # ----------------------------------------------------------------------------- palettes (1.9)
 # The channel picks the palette (channel/style/style.json "music.palette"): "chamber" is the felt piano and strings
 # every video had before; "bright" is a lighter, quicker score for lively channels: a marimba-like mallet arpeggio,
-# a plucked bass on the beat, a thin pad and a soft shaker, on the same progressions.
-PALETTES = ("chamber", "bright")
+# a plucked bass on the beat, a thin pad and a soft shaker, on the same progressions; "ambient" is a slow, dark
+# pad with no pulse and only a lone soft piano note now and then (mystery, science, sleep, modern documentaries).
+PALETTES = ("chamber", "bright", "ambient")
 BRIGHT_BEAT = {"hopeful": 0.5, "calm": 0.7, "tense": 0.42, "somber": 0.62}   # seconds per beat
 
 
@@ -236,10 +238,47 @@ def schedule_bright(mood, dur, chapters, accents, rng):
     return events
 
 
+def schedule_ambient(mood, dur, chapters, accents, rng):
+    """The "ambient" palette: each chord held twice as long under a slow-swelling string pad (no piano chord, no
+    pulse), a soft bass an octave down, and a lone piano note high above every other chord. Chapters restart the
+    progression with the mood's motif played slowly and quietly."""
+    m = MOODS[mood]
+    L = m["chord_len"] * 2
+    events = []
+    ending_start = dur - len(m["ending"]) * L - 8
+    marks = sorted(c for c in chapters if 0 < c < ending_start - L) if accents else []
+    t, i = 0.0, 0
+    while t < dur - 2:
+        if marks and t >= marks[0] - L / 2:
+            t, i = max(t, marks.pop(0)), 0
+            for dt, note, v in m["motif"]:
+                events.append((t + dt * 1.6, "piano", {"m": note, "v": v * 0.7, "pan": 0.5}))
+            events.append((t, "swell", {}))
+            while marks and marks[0] < t + L:
+                marks.pop(0)
+        if t >= ending_start:
+            name, root = m["ending"][min(int((t - ending_start) // L), len(m["ending"]) - 1)]
+        else:
+            name, root = m["prog"][i % len(m["prog"])]
+        notes = TRIADS[name]
+        events.append((t, "pad", {"notes": [notes[0] - 12] + notes, "len": L, "g": m["strings"] * 1.1}))
+        events.append((t, "bass", {"m": max(38, root), "len": L}))
+        if i % 2 == 1 and t < ending_start:
+            note = notes[int(rng.integers(0, 3))] + 12
+            events.append((t + L * (0.3 + 0.3 * float(rng.random())), "piano",
+                           {"m": note, "v": 0.08 + 0.03 * float(rng.random()), "pan": 0.3 + 0.4 * float(rng.random())}))
+        t += L
+        i += 1
+    events.sort(key=lambda e: e[0])
+    return events
+
+
 def schedule(mood, dur, chapters, accents, rng, palette="chamber"):
     """Events: (start s, kind, params). Chapters restart the progression (with a motif)."""
     if palette == "bright":
         return schedule_bright(mood, dur, chapters, accents, rng)
+    if palette == "ambient":
+        return schedule_ambient(mood, dur, chapters, accents, rng)
     m = MOODS[mood]
     L = m["chord_len"]
     events = []
@@ -289,6 +328,17 @@ def render(kind, p):
             L += sl
             R += sr
         return L * env, R * env
+    if kind == "pad":                                       # the ambient palette's strings: slower in and out
+        ln = p["len"] + 6.0
+        n = int(ln * SR)
+        t = np.arange(n) / SR
+        env = np.clip(t / 5.0, 0, 1) ** 2 * np.clip((ln - t) / 6.0, 0, 1) * p["g"]
+        L, R = np.zeros(n), np.zeros(n)
+        for m in p["notes"]:
+            sl, sr = string_voice(m, n)
+            L += sl
+            R += sr
+        return filt(L, hi=1100, order=1) * env, filt(R, hi=1100, order=1) * env
     if kind == "bass":
         ln = p["len"] + 2.0
         n = int(ln * SR)
@@ -384,7 +434,8 @@ def main():
     win, tail = int(WINDOW * SR), int(TAIL * SR)
     buf = np.zeros((2, win + tail))
     ei = 0
-    scale = 0.35 * (4.0 if palette == "bright" else 1.0)   # fixed (chamber peaks reach ~2.0): same for every window, no clipping
+    # fixed (chamber peaks reach ~2.0): same for every window, no clipping; the palettes' levels matched by RMS
+    scale = 0.35 * {"bright": 4.0, "ambient": 2.5}.get(palette, 1.0)
     for w0 in range(0, n_total, win):
         w1 = min(n_total, w0 + win)
         while ei < len(events) and events[ei][0] * SR < w1:

@@ -1,7 +1,8 @@
 {
  "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file. This template is what every channel had before channels had styles: changing a value here changes existing channels' videos.",
  "template": "history-doc",
- "name": "Tài liệu lịch sử",
+ "name": "Lịch sử: tư liệu lưu trữ",
+ "description": "Lịch sử nói chung, kể nghiêm túc: ảnh và phim lưu trữ đúng thời kỳ, tông nâu cổ, chữ có chân; nhạc piano mộc và dàn dây, sound effect rất thưa.",
  "look": {
   "_comment": "render.py: the picture's grade, the frame, the cards, name tags and subtitles",
   "grade": {

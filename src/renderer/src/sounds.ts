@@ -10,5 +10,6 @@ export const soundName = (s: string | null | undefined) => (s ? SOUND_VI[s] ?? s
 
 export const PALETTES: [string, string][] = [
   ['chamber', 'Piano mộc + dàn dây (trầm, chậm: tài liệu, kể chuyện)'],
-  ['bright', 'Tươi sáng: marimba rải, bass gảy, shaker (nhanh, vui)']
+  ['bright', 'Tươi sáng: marimba rải, bass gảy, shaker (nhanh, vui)'],
+  ['ambient', 'Ambient: nền dây kéo dài, không nhịp, nốt piano lẻ (bí ẩn, khoa học, ru ngủ, hiện đại)']
 ]

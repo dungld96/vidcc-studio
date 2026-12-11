@@ -105,9 +105,12 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 ### 1.9 Bản sắc riêng của từng kênh `[~]`
 App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của kênh (mẫu theo thể loại, chép vào từng dự án).
 - [x] Hồ sơ phong cách `<kênh>/style/` (`style.json` + `guide.md`), mẫu tài liệu lịch sử và vui tươi; kênh cũ ra video như trước
+- [x] Mười mẫu theo thể loại (lịch sử lưu trữ, quân sự, bí ẩn & vụ án, tiểu sử, thiên nhiên & địa lý, khoa học & vũ trụ,
+      ru ngủ, kinh tế, thần thoại, giải thích vui nhộn), mỗi mẫu có mô tả; chọn khi tạo kênh hoặc "Để trợ lý chọn"
+      (`channel.py template`)
 - [x] Playbook trung tính: nguồn tư liệu, tiêu chí loại ảnh, mood nhạc, mô tả theo `guide.md` của kênh
 - [x] Diện mạo video theo `look` của kênh (mẫu lịch sử giữ đúng pixel và hash)
-- [x] Nhạc nền: bảng âm (`chamber`, `bright`) và mood theo kênh
+- [x] Nhạc nền: bảng âm (`chamber`, `bright`, `ambient`) và mood theo kênh
 - [x] Sound effect tự tạo (`sfx.py`): âm nhấn tự đặt theo kế hoạch cảnh + agent thêm theo `guide.md`, trong giới hạn của kênh
 - [x] Thư viện sound effect của kênh; tải âm từ Wikimedia Commons / Freesound (chỉ giấy phép kênh cho, có ghi công)
 - [x] Giao diện: "Phong cách sản xuất" trong trang kênh (nghe thử từng âm tự động); tab Âm thanh có danh sách sound effect

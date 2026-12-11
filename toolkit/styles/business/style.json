@@ -1,0 +1,100 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "business",
+ "name": "Kinh tế & kinh doanh",
+ "description": "Công ty, thương hiệu, thị trường, tiền: hình sạch, hiện đại, nhiều biểu đồ và con số; nhạc ambient hiện đại, tiếng tách và đinh khi con số xuất hiện.",
+ "look": {
+  "grade": {
+   "saturation": 0.92,
+   "contrast": 1.06,
+   "tint": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  "vignette": 0.3,
+  "zoom": [
+   0.05,
+   0.1
+  ],
+  "card_dim": 0.32,
+  "fonts": {
+   "card": "sans",
+   "label": "sans",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#FFFFFF",
+   "subtitle": "#2ED47A",
+   "chapter_number": "#2ED47A",
+   "chapter_title": "#FFFFFF",
+   "chapter_rule": "#2ED47A",
+   "label_bg": "#0E1116",
+   "label_bar": "#2ED47A",
+   "label_text": "#FFFFFF",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#0E1116"
+  },
+  "label_opacity": 0.85
+ },
+ "music": {
+  "palette": "ambient",
+  "moods": [
+   "hopeful",
+   "tense",
+   "calm",
+   "somber"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "riser",
+   "chapter": "swoosh",
+   "map": "pop",
+   "label": "click"
+  },
+  "max_per_minute": 4,
+  "ambience": false,
+  "sounds": [
+   "whoosh",
+   "swoosh",
+   "riser",
+   "pop",
+   "ding",
+   "click",
+   "tick",
+   "boom",
+   "heartbeat",
+   "drone"
+  ],
+  "accent_db": -15,
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a business and economics documentary channel",
+  "style": "clean, cinematic digital illustration: a founder, a product or a city skyline, strong single light, a dark modern background with one brand-like accent colour; clearly an illustration, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "real company logos or trademarks",
+   "piles of cash or gold clichés",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

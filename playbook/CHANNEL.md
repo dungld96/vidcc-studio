@@ -39,6 +39,10 @@ Change the draft **only** with `channel.py`, never by editing these files:
   long text (write it to a file first, e.g. `notes.txt`, `guide.md` in the assistant folder).
 - `channel.py . keep <field> --by <source> --note "why"` — keep the current value (from the template) and
   record why it fits.
+- `channel.py . templates` — the production-style templates, one per genre (id, name, what it suits, which is
+  current). `channel.py . template <id> --by <source> --note "why"` — start the production style again from one:
+  `look`, `music`, `sfx`, `production` and the genre's part of the thumbnail profile (its AI picture style and the
+  genre section of `guide`); the human's own fields among them become proposals.
 - `channel.py . preview` — make two sample thumbnails with the draft profile and check them.
 - `channel.py . check` — what is missing or wrong; exit 0 when the draft is complete.
 
@@ -64,7 +68,7 @@ Fields and what goes in them:
 | `guide` | the channel's thumbnail writing guide (markdown, in English like the template): headline examples in the channel's language, the niche's stock phrases to avoid, label format, what its pictures show and avoid |
 | `production` | the channel's production guide for the video agent (markdown, in English, the template's structure): tone; material (sources, how many pictures a minute, colour or period pictures); what to reject; when to use which music mood; how to use sound effects (which moments, how often, beds or not, what never to do); the description's format. This is where the genre lives: a calm history channel and a bright explainer differ here |
 | `look` | the video's look: `{"grade": {"saturation": 0–1.3, "contrast": ~1.05, "tint": [r, g, b] ~1}, "vignette": 0–0.8, "zoom": [min, max] Ken Burns (0.06–0.2), "card_dim": 0.2–0.6, "fonts": {"card"/"label"/"subtitle": "serif"|"sans"}, "colors": {title, subtitle, chapter_number, chapter_title, chapter_rule, label_bg, label_bar, label_text, sub_text, sub_stroke: "#RRGGBB"}, "label_opacity": 0–1}`. Old, faded pictures want low saturation and a warm tint; a bright channel full colour and little vignette |
-| `music` | `{"palette": "chamber"|"bright", "moods": [...]}`: `chamber` = felt piano and strings, slow (documentary, storytelling); `bright` = mallet arpeggio, plucked bass, shaker, quicker (lively, explainer). `moods`: which of `somber`, `tense`, `hopeful`, `calm` the agent may pick |
+| `music` | `{"palette": "chamber"|"bright"|"ambient", "moods": [...]}`: `chamber` = felt piano and strings, slow (documentary, storytelling); `bright` = mallet arpeggio, plucked bass, shaker, quicker (lively, explainer); `ambient` = long string pad, no pulse, a lone piano note now and then (mystery, science, sleep, modern documentaries). `moods`: which of `somber`, `tense`, `hopeful`, `calm` the agent may pick |
 | `sfx` | sound effects: `{"enabled": bool, "accents": {"opening"/"chapter"/"map"/"label": a sound or null}, "max_per_minute": n, "ambience": bool, "sounds": [...], "accent_db": dB under the voice (-30 … -8), "ambience_db": (-40 … -18)}`. Sounds: accents `whoosh swoosh boom riser pop ding click`, beds `tick heartbeat wind rain sea fire rumble drone`. Serious channels: few, soft, felt more than heard; lively ones: part of the rhythm |
 
 Sources (`--by`): `user` — the human told you (an answer or their idea); `research` — you found it out
@@ -103,10 +107,13 @@ needs one. The human reviews `assumption` fields first, so mark honestly.
    a finding (or say it is a judgement call).
 4. **Fill every field** with `set` / `keep`, each with its source and a one-line note. Write `notes`,
    `title` (its guide, from the title patterns you found in (b)), `guide` and `production` with care: they
-   steer every future video. The guides follow their template's structure. The draft starts from the
-   production-style template the human picked (history documentary or lively): adapt `production`, `look`,
-   `music` and `sfx` to the channel's genre and tone from your research (e.g. how the niche's videos look,
-   how much they use sound effects), rather than keeping the template as it is.
+   steer every future video. The guides follow their template's structure. The production style starts from
+   a template per genre (`channel.py . templates`: history archive, military history, mystery and true crime,
+   biography, nature and geography, science and space, sleep storytelling, business, mythology, lively
+   explainer). When the human picked one, keep it as the base (take another only with their agreement); when
+   they left it to you (the kickoff says so), take the closest one with `template` first. Either way adapt
+   `production`, `look`, `music` and `sfx` to this channel's genre and tone from your research (e.g. how the
+   niche's videos look, how much they use sound effects), rather than keeping the template as it is.
 5. **Preview and fix**: `channel.py . preview`, look at the images with Read, fix fields until they pass
    (shorter sample words, other colours, limits that fit the language), preview again.
 6. **Check**: `channel.py . check` until it says complete. Then tell the human in a few lines what you
