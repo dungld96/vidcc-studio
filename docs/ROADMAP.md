@@ -183,10 +183,11 @@ tài khoản Google) → **dự án** (đầu vào, brief riêng). Dự án ché
 - [x] Telegram (long polling) và Slack (Socket Mode), không mở cổng; token mã hoá; ghép nối một người, chat riêng
 - [x] `moi` (một dự án Tự động từ link Drive, từ chối khi có việc đang chạy), `trangthai`, `dung`, `huy`, `tieptuc`
 - [x] Thông báo bắt đầu / hết hạn mức / kết thúc; lỗi mạng tự thử lại
+- [x] Nút “Tải lên Google Drive” trong tin báo bàn giao (khi dự án có thư mục Drive và tài khoản Google của kênh đã kết nối), bot gửi lại link
 - [x] `capnhat`: khởi động lại để cập nhật từ bot (chỉ khi không có việc gì chạy), báo kết quả sau khi mở lại
 - [ ] Chạy thật với một bot Telegram trên Windows
 - [ ] Chạy thật với một app Slack trên Windows
-- Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên Drive / YouTube từ bot.
+- Không làm (cố ý): hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent, gửi file, tải lên YouTube từ bot (Drive chỉ qua nút trong tin báo bàn giao).
 - **Xong khi:** từ điện thoại tạo một dự án bằng link Drive, nhận thông báo bắt đầu và bàn giao, không chạm vào máy tính.
 
 ### 3.7 Tiêu đề video theo kênh `[x]`

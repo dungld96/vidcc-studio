@@ -1,12 +1,14 @@
 // Remote control (3.6): what the chat bots do, whatever carries them (Telegram: telegram.ts, Slack: slack.ts).
 // It does few things on purpose: create ONE fully autonomous project from a Google Drive link and start it,
 // show what runs, stop the autonomous run, start a stopped one again, and send a note when a run starts, waits for the plan's limit or
-// ends. No queue, no guided projects, no approvals, no chat with the agent, no uploads (those stay on the PC).
+// ends. The delivery note carries a "Tải lên Drive" button when the project has a Drive destination and its channel's
+// Google account is connected: the upload starts only when the paired person presses it (a human click, as on the PC).
+// No queue, no guided projects, no approvals, no chat with the agent, no other uploads (those stay on the PC).
 // A transport handles its own connection, pairing (one person) and buttons, and hands this module the paired
 // person's texts and button presses; every note goes to every transport that is on and paired.
 import { app } from 'electron'
 import { randomBytes } from 'node:crypto'
-import { readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
 import type { AutoRun, ChannelSummary, NewProjectInput, ProjectState, ProjectSummary } from '@shared/types'
@@ -16,7 +18,7 @@ import * as channels from './channels'
 import { gitBashProblem, toolkitReady } from './env'
 import * as google from './google'
 import { runningJobs } from './jobs'
-import { listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
+import { channelIdOfDir, listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
 import * as queue from './queue'
 import { getSettings } from './settings'
 import { getLimits, videoMinutes } from './usage'
@@ -33,6 +35,8 @@ export interface Deps {
   /** quit, install the downloaded update and start again, the way "Khởi động lại để cập nhật" does; false (nothing
    * happens) when something runs or no update is ready, since nobody is at the PC to answer the quit confirmation */
   restartToUpdate: () => boolean
+  /** upload output files (relative paths) to the project's Drive destination, as the Delivery tab's button does */
+  upload: (id: string, files: string[]) => Promise<string[]>
 }
 let deps: Deps | null = null
 
@@ -74,7 +78,7 @@ export function help(ch: Bot): string {
     `${ch.p}huy: huỷ ${ch.p}moi đang làm dở`,
     `${ch.p}capnhat: phiên bản app, kiểm tra và cài bản mới (khởi động lại app)`,
     '',
-    'Bot chỉ tạo dự án Tự động, mỗi lần một dự án. Duyệt, sửa và tải lên Drive làm trên máy tính.'
+    'Bot chỉ tạo dự án Tự động, mỗi lần một dự án. Duyệt và sửa làm trên máy tính. Tin báo bàn giao có nút tải lên Drive khi kênh đã kết nối Google Drive.'
   ].join('\n')
 }
 
@@ -116,6 +120,7 @@ export async function onButton(ch: Bot, data: string): Promise<void> {
   if (kind === 's') return stopButton(ch, nonce, rest[0])
   if (kind === 'r') return resumeButton(ch, nonce, rest[0])
   if (kind === 'u') return updateButton(ch, nonce, rest[0])
+  if (kind === 'd') return driveButton(ch, nonce)
 }
 
 // ------------------------------------------------------------------ capnhat (self-update from afar)
@@ -466,7 +471,7 @@ async function setBrief(ch: Bot, text: string | null): Promise<void> {
     `Tên: ${w.name}`,
     `Mô tả: ${w.brief.trim() ? cut(w.brief.trim(), 800) : '(không có)'}`,
     'Cách làm: Tự động hoàn toàn',
-    'Bàn giao: file trong output/ trên máy tính; tải lên Drive bấm trên máy tính.'
+    'Bàn giao: file trong output/ trên máy tính; tin báo bàn giao có nút tải lên Drive nếu kênh đã kết nối Google Drive.'
   ].join('\n'), [[{ text: '▶️ Tạo & chạy', data: `w:${w.nonce}:go` }, { text: 'Huỷ', data: `w:${w.nonce}:cancel` }]])
 }
 
@@ -515,11 +520,55 @@ function runEnded(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?:
     try { min = videoMinutes(projectDir(id)) } catch { /* folder gone */ }
     let title = ''
     try { title = readFileSync(join(projectDir(id), 'output', 'title.txt'), 'utf-8').trim() } catch { /* none */ }
+    const drive = driveReady(id)
     return notifyAll(`✅ Đã bàn giao “${name}”${min ? `: video ${Math.round(min)} phút` : ''}${took ? `, làm trong ${took}` : ''}.` +
-      `${title ? `\nTiêu đề YouTube: ${title}` : ''}\nMở app trên máy tính để xem và tải lên Drive.`)
+      `${title ? `\nTiêu đề YouTube: ${title}` : ''}` +
+      (drive ? `\nBấm nút để tải lên Drive (${drive}), hoặc mở app trên máy tính để xem.` : '\nMở app trên máy tính để xem và tải lên Drive.'),
+      drive ? [[{ text: '☁️ Tải lên Google Drive', data: `d:${id}` }]] : undefined)
   }
   if (outcome === 'handed_over') return notifyAll(`⏹ Đã dừng “${name}” và chuyển sang thủ công. Làm tiếp trên máy tính.`)
   notifyAll(`❌ “${name}” không hoàn thành (${OUTCOME_VI[outcome]})${reason ? `: ${reason}` : ''}.\nDự án đã về chế độ có duyệt; xem trên máy tính.`)
+}
+
+// ------------------------------------------------------------------ "Tải lên Drive" on the delivery note
+// What the Delivery tab would upload for a finished video; whichever of them exist. The button carries the project id
+// (a UUID: fits Telegram's 64-byte callback data) so it still works after the app restarts; a pressed note loses its
+// buttons (telegram.ts / slack.ts), and a second press while one upload runs is refused.
+const DRIVE_FILES = ['final.mp4', 'thumbnail.jpg', 'title.txt', 'description.txt', 'chapters.txt']
+const uploading = new Set<string>()
+
+/** Where the project's outputs would go, when a bot may offer the upload: the project has a Drive destination (the
+ * channel's folder or the input's folder) and the account its channel uses is signed in. null: no button. */
+function driveReady(id: string): string | null {
+  try {
+    const dir = projectDir(id)
+    const meta = readMeta(dir)
+    if (!meta?.deliverTo?.folderId || !getSettings().googleClientId) return null
+    if (!google.isConnected(google.accountFor(channelIdOfDir(dir)))) return null
+    return meta.source.kind === 'drive' && meta.source.folderId === meta.deliverTo.folderId ? 'thư mục Drive nguồn của dự án' : 'thư mục Drive của kênh'
+  } catch { return null }
+}
+
+async function driveButton(ch: Bot, id: string): Promise<void> {
+  const m = metaOf(id)
+  if (!m || !deps) return ch.send('Không tìm thấy dự án này (đã bị xoá hoặc chuyển đi?).')
+  const where = driveReady(id)
+  if (!where) return ch.send(`Chưa tải lên được “${m.name}”: dự án không có thư mục Drive để giao hoặc tài khoản Google của kênh chưa kết nối. Tải lên trên máy tính (tab Bàn giao).`)
+  if (uploading.has(id) || runningJobs().some((j) => j.projectId === id && j.job.kind === 'upload')) {
+    return ch.send(`“${m.name}” đang được tải lên Drive rồi.`)
+  }
+  const dir = projectDir(id)
+  const files = DRIVE_FILES.filter((f) => existsSync(join(dir, 'output', f))).map((f) => `output/${f}`)
+  if (!files.some((f) => f.endsWith('.mp4'))) return ch.send(`“${m.name}” chưa có output/final.mp4 để tải lên.`)
+  uploading.add(id)
+  await ch.send(`⏫ Đang tải “${m.name}” lên ${where}: ${files.map((f) => f.slice(7)).join(', ')}. Bot báo khi xong.`).catch(() => undefined)
+  // the upload can take long: the transport's button handler is not held up by it
+  void deps.upload(id, files).then(
+    (links) => ch.notify(links.length
+      ? `✅ Đã tải “${m.name}” lên Google Drive:\n${links.join('\n')}`
+      : `⏹ Đã huỷ tải “${m.name}” lên Drive (trên máy tính).`),
+    (e) => ch.notify(`❌ Tải “${m.name}” lên Drive không được: ${cut((e as Error).message, 500)}\nThử lại trên máy tính (tab Bàn giao).`)
+  ).finally(() => uploading.delete(id))
 }
 
 function limitHit(id: string, until: number): void {

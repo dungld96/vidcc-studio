@@ -77,7 +77,7 @@ Khi tạo dự án, chọn **Cách làm → Tự động hoàn toàn** nếu kh�
 - Agent tự duyệt tư liệu theo tiêu chí chặt hơn, không dùng tư liệu giấy phép chưa rõ, không tốn tiền, và ghi mọi quyết định thay bạn vào `output/report.md` (mục *Quyết định tự đưa ra*) và tab **Duyệt** (nhãn *Agent tự quyết*).
 - Bạn **chỉ xem được**: không nhắn, không duyệt, không sửa. Muốn can thiệp thì bấm **Dừng & chuyển sang thủ công**.
 - Agent hết lượt giữa chừng thì app tự nhắc làm tiếp; hết hạn mức thì chờ rồi làm tiếp; agent báo không làm được hoặc nhiều lần không có tiến triển thì dừng và trả dự án cho bạn kèm lý do.
-- Xong, dự án về chế độ có duyệt; tải lên Drive vẫn do bạn bấm.
+- Xong, dự án về chế độ có duyệt; tải lên Drive vẫn do bạn bấm (trên máy tính, hoặc nút trong tin báo bàn giao của bot).
 
 ### Hàng đợi sản xuất (nhiều video qua đêm)
 
@@ -118,7 +118,7 @@ Các lệnh:
 
 Trên Slack, lệnh gõ **không có dấu `/`** (Slack dành `/` cho lệnh của nó): `moi`, `trangthai`, `dung`, `huy`, `capnhat`; còn lại giống Telegram. Bot chỉ nghe tài khoản đã ghép, trong tin nhắn riêng; người khác trong workspace nhắn sẽ không được trả lời.
 
-Bot tự báo khi app tải xong một bản mới (kèm nút khởi động lại để cập nhật), khi một dự án Tự động bắt đầu (hoặc không chạy được), khi hết hạn mức gói Claude (kèm giờ chạy tiếp), và khi kết thúc (bàn giao xong, thất bại, không tiến triển, đã dừng). Để ít lỗi, bot cố ý làm ít việc: **không tạo được dự án khi đang có bất cứ việc gì chạy** (dự án tự động, agent đang làm, hàng đợi, đang nhập đầu vào hay render); không có hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent hay gửi file. **Tải lên Drive vẫn bấm trên máy tính.** Mất mạng thì bot tự thử lại; tắt nút gạt là bot dừng hẳn. Token được mã hoá, agent không thấy, gói lỗi không chứa chúng.
+Bot tự báo khi app tải xong một bản mới (kèm nút khởi động lại để cập nhật), khi một dự án Tự động bắt đầu (hoặc không chạy được), khi hết hạn mức gói Claude (kèm giờ chạy tiếp), và khi kết thúc (bàn giao xong, thất bại, không tiến triển, đã dừng). Để ít lỗi, bot cố ý làm ít việc: **không tạo được dự án khi đang có bất cứ việc gì chạy** (dự án tự động, agent đang làm, hàng đợi, đang nhập đầu vào hay render); không có hàng đợi, dự án có duyệt, duyệt tư liệu, nhắn tự do cho agent hay gửi file. **Tải lên Drive:** khi dự án có thư mục Drive để giao (thư mục Drive của kênh hoặc thư mục nguồn) và tài khoản Google của kênh đã kết nối, tin báo bàn giao có nút **☁️ Tải lên Google Drive**: bấm thì app tải `final.mp4`, `thumbnail.jpg`, `title.txt`, `description.txt`, `chapters.txt` lên và bot gửi lại link. Không có nút thì tải lên trên máy tính (tab Bàn giao). Mất mạng thì bot tự thử lại; tắt nút gạt là bot dừng hẳn. Token được mã hoá, agent không thấy, gói lỗi không chứa chúng.
 
 ### Hạn mức gói Claude
 
