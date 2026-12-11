@@ -197,7 +197,10 @@ The channel assistant drafts all of it: fields `title`, `production` (style guid
 - On purpose they only create one `mode: "auto"` project from a Drive link (`createProject` in `index.ts`), refused
   while anything runs (`busyReason`); show status; hand over; `tieptuc` restarts a stopped, undelivered autonomous run
   (`auto.startFromQueue`, same refusals). Notes come from `auto.onRunStart` / `onRunEnd`, `agent.onLimitHit` and
-  `importFailed`. Uploads stay human clicks on the PC.
+  `importFailed`. The delivery note carries "☁️ Tải lên Google Drive" (`d:<projectId>`) when the project has a
+  `deliverTo` folder and `google.accountFor(channel)` is signed in (`driveReady`); pressing it runs `deps.upload`
+  (`uploadOutputs` in `index.ts`, the Delivery tab's upload) on final.mp4, thumbnail.jpg, title.txt, description.txt,
+  chapters.txt, and the bot sends the links. Every other upload stays a human click on the PC.
 - `capnhat` / the note on `updater.onUpdateReady` offer "Khởi động lại để cập nhật": confirmed, only while nothing runs
   (`deps.restartToUpdate` re-checks `busyList`, so the quit confirmation never shows); `remote-update.json` lets the
   restarted app report the result.

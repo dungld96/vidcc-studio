@@ -313,6 +313,44 @@ const liveSnaps = new Set<string>()
 // quitting mid-upload: drop the links now (each can hold a whole old cut on disk)
 app.on('will-quit', () => { for (const l of liveSnaps) rmSync(l, { force: true }) })
 
+/** Upload output files (paths relative to the project) to the project's Drive destination (the channel's account),
+ * one cancellable job each; returns the links. Only ever started by a human: the Delivery tab's button, or the
+ * "Tải lên Drive" button on a bot's delivery note (remote.ts). */
+async function uploadOutputs(id: string, files: string[]): Promise<string[]> {
+  const dir = projectDir(id)
+  const meta = readMeta(dir)!
+  const parent = meta.deliverTo?.folderId ?? null
+  const account = google.accountFor(channelIdOfDir(dir))
+  const links: string[] = []
+  for (const rel of files) {
+    const { job, signal, end } = startAbortableJob(id, 'upload', `Tải lên Drive: ${rel}`)
+    const src = safeJoin(dir, rel)
+    const snap = uploadSnapshot(dir, src)
+    try {
+      const r = await google.uploadFile(snap.path, `${meta.name}_${rel.split('/').pop()}`, parent,
+        (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal, account)
+      const changed = snap.changed()
+      if (changed && !snap.linked) {   // read in place and the file moved under us: not trustworthy
+        await google.deleteFile(r.id, account).catch(() => {})
+        throw new Error(`${rel} đã được ghép lại trong lúc tải lên; đã xoá bản tải dở trên Drive. Hãy tải lại.`)
+      }
+      const note = changed ? ` (bản lúc bắt đầu tải; ${rel} đã được ghép lại sau đó, bản mới chưa tải lên)` : ''
+      updateJob(id, job, { status: 'done', progress: 1, message: (r.webViewLink || '') + note })
+      if (r.webViewLink) links.push(r.webViewLink)
+      agent.record(id, { type: 'app', text: `Đã tải ${rel} lên Google Drive${r.webViewLink ? ': ' + r.webViewLink : ''}${note}` })
+    } catch (e) {
+      const msg = signal.aborted ? 'Đã huỷ.' : (e as Error).message
+      updateJob(id, job, { status: 'failed', message: msg })
+      if (signal.aborted) break        // the rest of the batch is cancelled too
+      throw new Error(msg)
+    } finally {
+      snap.release()
+      end()
+    }
+  }
+  return links
+}
+
 /** "+ Thêm file" in the Inputs tab: copied without blocking, as a cancellable job. */
 async function addInputs(id: string, files: string[]): Promise<void> {
   const dir = projectDir(id)
@@ -697,40 +735,7 @@ function registerIpc() {
   })
   hp('tools:cancel', (id: string) => cancelJobs(id))
 
-  hp('deliver:upload', async (id: string, files: string[]) => {
-    const dir = projectDir(id)
-    const meta = readMeta(dir)!
-    const parent = meta.deliverTo?.folderId ?? null
-    const account = google.accountFor(channelIdOfDir(dir))
-    const links: string[] = []
-    for (const rel of files) {
-      const { job, signal, end } = startAbortableJob(id, 'upload', `Tải lên Drive: ${rel}`)
-      const src = safeJoin(dir, rel)
-      const snap = uploadSnapshot(dir, src)
-      try {
-        const r = await google.uploadFile(snap.path, `${meta.name}_${rel.split('/').pop()}`, parent,
-          (f) => updateJob(id, job, { progress: f, message: `${Math.round(f * 100)}%` }), signal, account)
-        const changed = snap.changed()
-        if (changed && !snap.linked) {   // read in place and the file moved under us: not trustworthy
-          await google.deleteFile(r.id, account).catch(() => {})
-          throw new Error(`${rel} đã được ghép lại trong lúc tải lên; đã xoá bản tải dở trên Drive. Hãy tải lại.`)
-        }
-        const note = changed ? ` (bản lúc bắt đầu tải; ${rel} đã được ghép lại sau đó, bản mới chưa tải lên)` : ''
-        updateJob(id, job, { status: 'done', progress: 1, message: (r.webViewLink || '') + note })
-        if (r.webViewLink) links.push(r.webViewLink)
-        agent.record(id, { type: 'app', text: `Đã tải ${rel} lên Google Drive${r.webViewLink ? ': ' + r.webViewLink : ''}${note}` })
-      } catch (e) {
-        const msg = signal.aborted ? 'Đã huỷ.' : (e as Error).message
-        updateJob(id, job, { status: 'failed', message: msg })
-        if (signal.aborted) break        // the rest of the batch is cancelled too
-        throw new Error(msg)
-      } finally {
-        snap.release()
-        end()
-      }
-    }
-    return links
-  })
+  hp('deliver:upload', (id: string, files: string[]) => uploadOutputs(id, files))
 
   // Opens folders and safe file types only; anything that could run (H6) is shown in its folder.
   h('shell:openPath', async (id: string, rel: string): Promise<'opened' | 'shown'> => {
@@ -765,7 +770,7 @@ app.whenReady().then(() => {
   agent.onTurnEnd(auto.onTurnEnd)
   queue.init()
   remote.init({
-    createProject, importing: () => [...importing],
+    createProject, importing: () => [...importing], upload: uploadOutputs,
     // the bots ask only while nothing runs; never with the quit confirmation, which nobody would answer
     restartToUpdate: () => {
       if (busyList().length || !updateReady() || shutdown.started) return false
