@@ -1,0 +1,101 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "war",
+ "name": "Lịch sử quân sự & chiến tranh",
+ "description": "Trận đánh, chiến dịch, vũ khí: ảnh thời chiến tương phản mạnh, tông lạnh, nhiều bản đồ; nhạc căng và trầm, tiếng ầm xa dưới các cảnh chiến trường.",
+ "look": {
+  "grade": {
+   "saturation": 0.55,
+   "contrast": 1.12,
+   "tint": [
+    0.97,
+    1.0,
+    1.02
+   ]
+  },
+  "vignette": 0.6,
+  "zoom": [
+   0.1,
+   0.18
+  ],
+  "card_dim": 0.26,
+  "fonts": {
+   "card": "sans",
+   "label": "sans",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#E8E6DF",
+   "subtitle": "#C9302C",
+   "chapter_number": "#C9302C",
+   "chapter_title": "#F2F0EA",
+   "chapter_rule": "#C9302C",
+   "label_bg": "#0B0D0F",
+   "label_bar": "#C9302C",
+   "label_text": "#EDEBE6",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#000000"
+  },
+  "label_opacity": 0.72
+ },
+ "music": {
+  "palette": "chamber",
+  "moods": [
+   "tense",
+   "somber",
+   "hopeful",
+   "calm"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "boom",
+   "chapter": "whoosh",
+   "map": "whoosh",
+   "label": null
+  },
+  "max_per_minute": 3,
+  "ambience": true,
+  "sounds": [
+   "whoosh",
+   "boom",
+   "riser",
+   "tick",
+   "heartbeat",
+   "wind",
+   "rain",
+   "sea",
+   "fire",
+   "rumble",
+   "drone"
+  ],
+  "accent_db": -16,
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a military history documentary channel",
+  "style": "dramatic, gritty historical painting of soldiers, ships or aircraft of the period, smoke and hard light, muted colours with one strong accent; clearly a painting, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "modern objects, clothing or technology",
+   "gore, wounds or dead bodies",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

@@ -1,0 +1,91 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "sleep",
+ "name": "Kể chuyện ru ngủ",
+ "description": "Video dài để nghe khi ngủ hay làm việc: hình dịu, tối, chuyển rất chậm; chỉ nhạc ambient êm dịu, không âm nhấn, chỉ mưa hay sóng rất khẽ.",
+ "look": {
+  "grade": {
+   "saturation": 0.6,
+   "contrast": 0.96,
+   "tint": [
+    1.04,
+    1.0,
+    0.93
+   ]
+  },
+  "vignette": 0.55,
+  "zoom": [
+   0.04,
+   0.08
+  ],
+  "card_dim": 0.25,
+  "fonts": {
+   "card": "serif",
+   "label": "serif",
+   "subtitle": "serif"
+  },
+  "colors": {
+   "title": "#EADFC9",
+   "subtitle": "#B8A27A",
+   "chapter_number": "#B8A27A",
+   "chapter_title": "#EFE6D4",
+   "chapter_rule": "#8C7A58",
+   "label_bg": "#0A0907",
+   "label_bar": "#8C7A58",
+   "label_text": "#EADFC9",
+   "sub_text": "#EDE6D8",
+   "sub_stroke": "#000000"
+  },
+  "label_opacity": 0.6
+ },
+ "music": {
+  "palette": "ambient",
+  "moods": [
+   "calm"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": null,
+   "chapter": null,
+   "map": null,
+   "label": null
+  },
+  "max_per_minute": 1,
+  "ambience": true,
+  "sounds": [
+   "wind",
+   "rain",
+   "sea",
+   "fire"
+  ],
+  "accent_db": -16,
+  "ambience_db": -32,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a calm history storytelling channel for sleep",
+  "style": "soft, dreamy painting at dusk or by candlelight, warm low light, gentle muted colours, a peaceful scene of everyday life in the past; clearly a painting, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "violence, gore, wounds or dead bodies",
+   "harsh, bright or saturated colours",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

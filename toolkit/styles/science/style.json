@@ -1,0 +1,100 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "science",
+ "name": "Khoa học & vũ trụ",
+ "description": "Vũ trụ, vật lý, công nghệ, y học: tông xanh lạnh, chữ hiện đại, nhiều sơ đồ; nhạc ambient mênh mang, âm trầm kéo dài, sound effect nhẹ.",
+ "look": {
+  "grade": {
+   "saturation": 0.9,
+   "contrast": 1.06,
+   "tint": [
+    0.95,
+    1.0,
+    1.06
+   ]
+  },
+  "vignette": 0.4,
+  "zoom": [
+   0.06,
+   0.12
+  ],
+  "card_dim": 0.3,
+  "fonts": {
+   "card": "sans",
+   "label": "sans",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#FFFFFF",
+   "subtitle": "#6FD3FF",
+   "chapter_number": "#6FD3FF",
+   "chapter_title": "#FFFFFF",
+   "chapter_rule": "#3FA9F5",
+   "label_bg": "#04101C",
+   "label_bar": "#3FA9F5",
+   "label_text": "#FFFFFF",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#04101C"
+  },
+  "label_opacity": 0.78
+ },
+ "music": {
+  "palette": "ambient",
+  "moods": [
+   "calm",
+   "hopeful",
+   "tense",
+   "somber"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "riser",
+   "chapter": "whoosh",
+   "map": "pop",
+   "label": null
+  },
+  "max_per_minute": 3,
+  "ambience": true,
+  "sounds": [
+   "whoosh",
+   "swoosh",
+   "riser",
+   "pop",
+   "ding",
+   "click",
+   "tick",
+   "heartbeat",
+   "drone",
+   "rumble"
+  ],
+  "accent_db": -16,
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a science and space documentary channel",
+  "style": "luminous, detailed digital illustration of the subject (a planet, a cell, a machine, a scientist at work), deep blue space-like background, glowing light; clearly an illustration, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "pseudo-scientific symbols or fake equations",
+   "gore",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

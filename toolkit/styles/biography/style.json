@@ -1,0 +1,98 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "biography",
+ "name": "Tiểu sử nhân vật",
+ "description": "Cuộc đời một con người: chân dung và ảnh đời thường, tông ấm dịu; nhạc piano mộc, tâm trạng theo từng chặng đời, ít sound effect.",
+ "look": {
+  "grade": {
+   "saturation": 0.8,
+   "contrast": 1.04,
+   "tint": [
+    1.05,
+    1.0,
+    0.94
+   ]
+  },
+  "vignette": 0.45,
+  "zoom": [
+   0.08,
+   0.15
+  ],
+  "card_dim": 0.3,
+  "fonts": {
+   "card": "serif",
+   "label": "serif",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#FBF2E2",
+   "subtitle": "#E0A86E",
+   "chapter_number": "#D9965A",
+   "chapter_title": "#FBF4E8",
+   "chapter_rule": "#D9965A",
+   "label_bg": "#140D08",
+   "label_bar": "#D9965A",
+   "label_text": "#FBF2E2",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#000000"
+  },
+  "label_opacity": 0.7
+ },
+ "music": {
+  "palette": "chamber",
+  "moods": [
+   "hopeful",
+   "somber",
+   "calm",
+   "tense"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "whoosh",
+   "chapter": "whoosh",
+   "map": null,
+   "label": null
+  },
+  "max_per_minute": 1,
+  "ambience": true,
+  "sounds": [
+   "whoosh",
+   "riser",
+   "tick",
+   "heartbeat",
+   "wind",
+   "rain",
+   "sea",
+   "fire"
+  ],
+  "accent_db": -16,
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a biography documentary channel",
+  "style": "warm, intimate portrait painting of one person at a decisive moment of their life, soft window light on the face, period setting behind; clearly a painting, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "modern objects, clothing or technology (unless the person is modern)",
+   "gore, wounds or dead bodies",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

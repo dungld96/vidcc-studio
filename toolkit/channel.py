@@ -6,6 +6,8 @@
   python channel.py <assistant_dir> keep <field> --by <source> [--note "why"]     (the value stays, its source is recorded)
   python channel.py <assistant_dir> check
   python channel.py <assistant_dir> preview
+  python channel.py <assistant_dir> templates                                    (the production-style templates, JSON)
+  python channel.py <assistant_dir> template <id> --by <source> [--note "why"]   (start the production style again from one)
 
 <assistant_dir> is <channel>/assistant/: the assistant works there, on a draft of the channel that the human
 reviews and, when it is complete, activates (the app copies it into the channel). The draft:
@@ -28,6 +30,9 @@ human accepts or rejects in the app.
 `set language` / `keep language` also bring the thumbnail profile to the language: when its template changes (ja for
 ja/zh/ko, en otherwise: `templateFor` in src/main/thumbprofile.ts), the profile's language parts start again from the
 new template (fonts text preview guide, as assumptions; the human's own become proposals) and the rest stays. Writes hold the draft's lock ("draft"), like every shared file.
+`template <id>` starts the production style again from a template of toolkit/styles (the genre: look, music, sfx,
+production, and the genre's part of the thumbnail profile: "ai" and the section of guide.md after the genre marker);
+the human's own fields among them become proposals.
 A draft file that is not valid JSON (a hand edit gone wrong) is reported with its line and column: `check` lists it
 as a problem, the other commands stop with that message.
 `check` exits 1 until the draft is complete: every field set and sourced, the profile valid, the fonts able to
@@ -91,6 +96,37 @@ LANG_FIELDS = ("fonts", "text", "preview", "guide")
 
 def template_for(language: str | None) -> str:
     return "ja" if language in CJK_TEMPLATE else "en"
+
+
+# ----------------------------------------------------------------------------- production-style templates
+GENRE = "\n<!-- genre: from the production style template -->\n"   # as in src/main/style.ts
+
+
+def style_templates() -> list[dict]:
+    out = []
+    for t in sorted(STYLES.iterdir()):
+        st = read_json(t / "style.json", None) if (t / "style.json").is_file() else None
+        if st:
+            out.append({"id": t.name, "name": st.get("name") or t.name, "description": st.get("description") or ""})
+    return out
+
+
+def with_genre(guide: str, template: str | None) -> str:
+    """The thumbnail guide with the template's genre section (thumbnail.md) after the language template's part
+    (applyThumbGuide in src/main/style.ts): another template replaces it, one without removes it."""
+    base = guide[:guide.index(GENRE)].rstrip() + "\n" if GENRE in guide else guide
+    add = STYLES / str(template or BASE_STYLE) / "thumbnail.md"
+    return base + GENRE + "\n" + add.read_text(encoding="utf-8") if add.is_file() else base
+
+
+def genre_ai(st: dict, template: str) -> dict | None:
+    """The thumbnail profile's "ai": the language template's, with the genre's picture style over it (applyThumbAi)."""
+    lang = read_json(skill_scripts().parent / "profiles" / template_for(st.get("language") or "ja") / "style.json", {}) or {}
+    own = {k: v for k, v in ((read_json(STYLES / template / "style.json", {}) or {}).get("thumbnail_ai") or {}).items()
+           if not k.startswith("_")}
+    if not lang.get("ai") and not own:
+        return st.get("ai")
+    return {**(lang.get("ai") or {}), **own}
 
 
 # ----------------------------------------------------------------------------- the draft on disk
@@ -306,8 +342,12 @@ def follow_language(d: Draft, language: str) -> None:
             st[k] = tpl[k]
         else:
             st.pop(k, None)
+    genre = (read_json(d.prod_file, {}) or {}).get("template")
+    ai = genre_ai(st, str(genre or BASE_STYLE))   # the new language's wording, the channel's genre over it
+    if ai is not None:
+        st["ai"] = ai
     new = {"fonts": tpl.get("font_files"), "text": tpl.get("text"), "preview": tpl.get("preview"),
-           "guide": (t / "guide.md").read_text(encoding="utf-8")}
+           "guide": with_genre((t / "guide.md").read_text(encoding="utf-8"), genre)}
     human, src, props = d.human, d.sources, d.proposals
     note = f"Mẫu thumbnail {template_for(language)} theo ngôn ngữ kênh ({language}): xem lại cho kênh"
     rebased, proposed = [], []
@@ -330,6 +370,58 @@ def follow_language(d: Draft, language: str) -> None:
           + (f"; proposed (the human's): {' '.join(proposed)}" if proposed else "") + ". Refine them, then preview.")
 
 
+def cmd_template(d: Draft, a) -> None:
+    """The production style starts again from another template: its look, music, sfx and production guide, and the
+    genre's part of the thumbnail profile. The human's own fields among them become proposals."""
+    ids = {t["id"]: t for t in style_templates()}
+    if a.id not in ids:
+        die(f"unknown template {a.id}; one of: {' '.join(ids)}")
+    p = Project(d.root)
+    hold_lock(p, "draft", wait=30)
+    tdir = STYLES / a.id
+    tpl = read_json(tdir / "style.json", {}) or {}
+    prod = read_json(d.prod_file, {}) or {}
+    prod.update(template=a.id, name=tpl.get("name") or a.id, description=tpl.get("description") or "")
+    if tpl.get("thumbnail_ai"):
+        prod["thumbnail_ai"] = tpl["thumbnail_ai"]
+    else:
+        prod.pop("thumbnail_ai", None)
+    write_json(d.prod_file, prod)
+    note = a.note or f"Mẫu phong cách “{ids[a.id]['name']}”"
+    human, src, props = d.human, d.sources, d.proposals
+    done, proposed = [], []
+    values = {"look": tpl.get("look") or {}, "music": tpl.get("music") or {}, "sfx": tpl.get("sfx") or {},
+              "production": (tdir / "guide.md").read_text(encoding="utf-8")}
+    for f, v in values.items():
+        if f in human:
+            props = [x for x in props if x.get("field") != f] + [{"field": f, "value": v, "by": a.by, "note": note}]
+            proposed.append(f)
+            continue
+        d.put(f, v)
+        src[f] = {"by": a.by, "note": note}
+        done.append(f)
+    st = read_json(d.style_file, {}) or {}
+    ai = genre_ai(st, a.id)
+    if ai is not None:
+        st["ai"] = ai
+    write_json(d.style_file, st)
+    guide = d.get("guide") or ""
+    g = with_genre(guide, a.id)
+    if g != guide:
+        if "guide" in human:
+            props = [x for x in props if x.get("field") != "guide"] + [{"field": "guide", "value": g, "by": a.by, "note": note}]
+            proposed.append("guide")
+        else:
+            d.put("guide", g)
+            done.append("guide")
+    write_json(d.dir / "sources.json", src)
+    write_json(d.dir / "proposals.json", props)
+    emit("channel_template", template=a.id, set=done, proposed=proposed)
+    print(f"production style: template {a.id} ({ids[a.id]['name']}); from it: {' '.join(done) or '-'}"
+          + (f"; proposed (the human's): {' '.join(proposed)}" if proposed else "")
+          + ". Adapt look, music, sfx and production to the channel, then preview.")
+
+
 # ----------------------------------------------------------------------------- check
 def production_problems(d: Draft) -> list[dict]:
     """The production style's numbers: what render.py, music.py and sfx.py can use."""
@@ -342,8 +434,9 @@ def production_problems(d: Draft) -> list[dict]:
     for k in ("card", "label", "subtitle"):
         if (look.get("fonts") or {}).get(k) not in (None, "serif", "sans"):
             out.append({"field": "look", "text": f"Font {k}: serif hoặc sans"})
-    if music.get("palette") not in (None, "chamber", "bright"):
-        out.append({"field": "music", "text": "Bảng âm nhạc: chamber hoặc bright"})
+    import music as MUSIC   # noqa: E402
+    if music.get("palette") not in (None, *MUSIC.PALETTES):
+        out.append({"field": "music", "text": "Bảng âm nhạc: " + " hoặc ".join(MUSIC.PALETTES)})
     bad = [m for m in music.get("moods") or [] if m not in MOODS]
     if bad or not music.get("moods"):
         out.append({"field": "music", "text": "Tâm trạng nhạc: một hoặc nhiều trong " + ", ".join(MOODS)})
@@ -470,6 +563,11 @@ def main():
     k.add_argument("--note", default="")
     sub.add_parser("check")
     sub.add_parser("preview")
+    sub.add_parser("templates")
+    t = sub.add_parser("template")
+    t.add_argument("id")
+    t.add_argument("--by", required=True, choices=SOURCES)
+    t.add_argument("--note", default="")
     a = ap.parse_args()
     d = Draft(Path(a.dir).resolve())
     bad = broken_files(d.root)
@@ -483,6 +581,13 @@ def main():
         die("; ".join(f"{m['field']}: {m['text']}" for m in bad))
     if a.cmd in ("set", "keep"):
         cmd_set(d, a, keep=a.cmd == "keep")
+    elif a.cmd == "templates":
+        cur = (read_json(d.prod_file, {}) or {}).get("template")
+        print(json.dumps([{**t, "current": t["id"] == cur} for t in style_templates()], ensure_ascii=False, indent=1))
+    elif a.cmd == "template":
+        if a.by == "human" and os.environ.get("VIDCC_OWNER") != "app":
+            die("--by human is the app's: the human's edits come from the app")
+        cmd_template(d, a)
     elif a.cmd == "preview":
         res = cmd_preview(d)
         bad = sum(1 for im in res["images"] for ln in im["check"] if not ln["ok"])
@@ -497,7 +602,7 @@ def main():
         r = check(d)
         if a.cmd == "show":
             ch, st, guide = d.load()
-            print(json.dumps({"channel": ch, "thumbnail": {k: st.get(k) for k in ("channel", "language", "font_files", "layouts", "text", "colors", "preview")},
+            print(json.dumps({"channel": ch, "style_template": (read_json(d.prod_file, {}) or {}).get("template"), "thumbnail": {k: st.get(k) for k in ("channel", "language", "font_files", "layouts", "text", "colors", "preview")},
                               "guide_chars": len(guide), "sources": d.sources, "human": sorted(d.human), "proposals": d.proposals, "check": r},
                              ensure_ascii=False, indent=1))
             return

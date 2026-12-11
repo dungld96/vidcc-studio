@@ -24,7 +24,9 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
   const [from, setFrom] = useState('')
   const [template, setTemplate] = useState('')
   const [templates, setTemplates] = useState<StyleTemplate[]>([])
-  useEffect(() => { api.style.templates().then((t) => { setTemplates(t); setTemplate((x) => x || t[0]?.id || '') }).catch(() => {}) }, [])
+  useEffect(() => { api.style.templates().then(setTemplates).catch(() => {}) }, [])
+  // with the assistant, '' = the assistant picks the template from the idea; by hand, a template must be picked
+  const tpl = how === 'manual' && !template ? templates[0]?.id ?? '' : template
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const taken = new Set((props.channels ?? []).map((c) => c.name.trim().toLowerCase()))
@@ -36,9 +38,9 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
     setBusy(true)
     try {
       const c = await api.channels.create(how === 'assistant'
-        ? { name: name.trim() || placeholder(), language: language || 'en', profileFrom: from || null, template: template || undefined,
-            assistant: { idea: idea.trim(), autoDecide, model: model || undefined, given: { name: !!name.trim(), language: !!language } } }
-        : { name: name.trim(), language, profileFrom: from || null, template: template || undefined, manual: true })
+        ? { name: name.trim() || placeholder(), language: language || 'en', profileFrom: from || null, template: tpl || undefined,
+            assistant: { idea: idea.trim(), autoDecide, model: model || undefined, given: { name: !!name.trim(), language: !!language, template: !!tpl || !!from } } }
+        : { name: name.trim(), language, profileFrom: from || null, template: tpl || undefined, manual: true })
       props.onCreated(c.id)
     } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
@@ -80,11 +82,10 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
         </div>
       </>}
       {!from && templates.length > 0 && (
-        <label className="field"><span>Phong cách sản xuất (hình, nhạc, sound effect, hướng dẫn agent) bắt đầu từ mẫu</span>
-          <select value={template} onChange={(e) => setTemplate(e.target.value)}>
-            {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
+        <div className="field"><span>Phong cách sản xuất (hình, nhạc, sound effect, hướng dẫn agent) bắt đầu từ mẫu theo thể loại</span>
+          <TemplatePicker templates={templates} value={tpl} onChange={setTemplate}
+            auto={how === 'assistant' ? 'Trợ lý chọn mẫu hợp nhất với ý tưởng kênh, rồi chỉnh lại theo những gì tìm hiểu được.' : undefined} />
+        </div>
       )}
       <label className="field"><span>Hồ sơ thumbnail {from ? 'và phong cách sản xuất ' : ''}bắt đầu từ</span>
         <select value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -97,6 +98,24 @@ export function NewChannel(props: { channels: ChannelSummary[] | null; onCreated
         <button className="primary" disabled={busy} onClick={create}>{how === 'assistant' ? 'Tạo kênh nháp & mở trợ lý' : 'Tạo kênh nháp'}</button>
         <button className="ghost" onClick={props.onCancel}>Huỷ</button>
       </div>
+    </div>
+  )
+}
+
+/** The production-style templates (one per genre) as a list of choices with what each suits; `auto` adds "let the
+ * assistant pick" ('' value). */
+export function TemplatePicker(props: { templates: StyleTemplate[]; value: string; onChange: (id: string) => void; auto?: string; current?: string }) {
+  const item = (id: string, name: string, desc: string) => (
+    <label key={id || 'auto'} className={`tpl-item ${props.value === id ? 'on' : ''}`}>
+      <input type="radio" name="style-template" checked={props.value === id} onChange={() => props.onChange(id)} />
+      <span><b>{name}</b>{id && id === props.current ? <span className="ch-pill ok" style={{ marginLeft: 6 }}>đang dùng</span> : null}
+        {desc && <span className="small muted" style={{ display: 'block' }}>{desc}</span>}</span>
+    </label>
+  )
+  return (
+    <div className="tpl-list">
+      {props.auto !== undefined && item('', '✨ Để trợ lý chọn theo ý tưởng', props.auto)}
+      {props.templates.map((t) => item(t.id, t.name, t.description))}
     </div>
   )
 }
@@ -154,9 +173,7 @@ function ChannelMenu(props: { ed: ChannelEditor; onThumbReset: () => void }) {
       <div className="modal" onClick={() => setPick(null)}>
         <div className="modal-body confirm" onClick={(e) => e.stopPropagation()}>
           <h3>⚠ Đổi mẫu phong cách sản xuất</h3>
-          <select value={pick} onChange={(e) => setPick(e.target.value)}>
-            {templates.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === current ? ' (đang dùng)' : ''}</option>)}
-          </select>
+          <TemplatePicker templates={templates} value={pick} onChange={setPick} current={current} />
           <p>Màu sắc và font chữ trong video, nhạc nền, sound effect và Hướng dẫn sản xuất (guide.md) của kênh trở về mẫu “{t?.name}”.
             Bản hiện tại được giữ trong thư mục versions/ của kênh.{ed.dirty ? ' Thay đổi chưa lưu ở các phần này sẽ mất.' : ''}</p>
           <div className="row" style={{ justifyContent: 'flex-end' }}>

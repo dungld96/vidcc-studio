@@ -156,6 +156,7 @@ export interface ChannelSummary extends ChannelConfig {
 export interface ChannelStyle {
   template?: string
   name?: string
+  description?: string
   look?: {
     grade?: { saturation?: number; contrast?: number; tint?: [number, number, number] }
     vignette?: number
@@ -185,7 +186,8 @@ export interface SfxStyle {
   online?: { enabled: boolean; sources: ('commons' | 'freesound')[]; licenses: string[] }
   [k: string]: unknown
 }
-export interface StyleTemplate { id: string; name: string }
+/** A production-style template (toolkit/styles/<id>): one per genre; `description` says what kind of channel it suits. */
+export interface StyleTemplate { id: string; name: string; description: string }
 
 /** <channel>/thumbnail/style.json (skills/yt-thumbnail/profiles/*): the keys the app edits are typed, the rest pass through. */
 export interface ThumbStyle {
@@ -257,7 +259,7 @@ export interface ProjectMeta {
   /** 'channel-assistant' (3.5 step 5): not a video but the channel assistant's workspace (<channel>/assistant/),
    * run by the same agent machinery with playbook/CHANNEL.md; never listed among the projects */
   kind?: 'project' | 'channel-assistant'
-  assistant?: { channelId: string; autoDecide: boolean }
+  assistant?: { channelId: string; autoDecide: boolean; pickTemplate?: boolean }
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
   /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the

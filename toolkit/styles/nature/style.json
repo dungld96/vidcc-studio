@@ -1,0 +1,98 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "nature",
+ "name": "Thiên nhiên & địa lý",
+ "description": "Đất nước, núi sông, động vật, khí hậu: ảnh màu tự nhiên, rõ nét, chuyển động chậm; nhạc êm và hy vọng, nền gió, sóng, mưa đúng nơi chốn.",
+ "look": {
+  "grade": {
+   "saturation": 1.0,
+   "contrast": 1.04,
+   "tint": [
+    1.0,
+    1.01,
+    0.99
+   ]
+  },
+  "vignette": 0.3,
+  "zoom": [
+   0.06,
+   0.13
+  ],
+  "card_dim": 0.35,
+  "fonts": {
+   "card": "sans",
+   "label": "sans",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#FFFFFF",
+   "subtitle": "#9FD8B4",
+   "chapter_number": "#9FD8B4",
+   "chapter_title": "#FFFFFF",
+   "chapter_rule": "#5DB37E",
+   "label_bg": "#0C1A12",
+   "label_bar": "#5DB37E",
+   "label_text": "#FFFFFF",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#0C1A12"
+  },
+  "label_opacity": 0.75
+ },
+ "music": {
+  "palette": "chamber",
+  "moods": [
+   "calm",
+   "hopeful",
+   "tense",
+   "somber"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "whoosh",
+   "chapter": "whoosh",
+   "map": "whoosh",
+   "label": null
+  },
+  "max_per_minute": 2,
+  "ambience": true,
+  "sounds": [
+   "whoosh",
+   "riser",
+   "wind",
+   "rain",
+   "sea",
+   "fire",
+   "rumble",
+   "drone"
+  ],
+  "accent_db": -16,
+  "ambience_db": -26,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a nature and geography documentary channel",
+  "style": "vivid, natural-colour landscape or wildlife painting with great depth and golden-hour light, one clear subject (an animal, a mountain, a river); clearly a painting, never a fake photograph",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "people in the foreground unless the story is about them",
+   "gore or dead animals",
+   "a fake-photograph look",
+   "borders or frames"
+  ]
+ }
+}

@@ -1,0 +1,100 @@
+{
+ "_comment": "A channel's production style (VidCC 1.9). The numbers the toolkit reads; how to use them is in guide.md next to this file.",
+ "template": "myth",
+ "name": "Thần thoại & truyền thuyết",
+ "description": "Thần thoại, truyền thuyết, sử thi: tranh cổ, bản khắc, tông vàng ấm và chữ có chân; nhạc piano và dàn dây giàu cảm xúc, nền gió và lửa.",
+ "look": {
+  "grade": {
+   "saturation": 0.85,
+   "contrast": 1.08,
+   "tint": [
+    1.06,
+    1.0,
+    0.9
+   ]
+  },
+  "vignette": 0.6,
+  "zoom": [
+   0.08,
+   0.16
+  ],
+  "card_dim": 0.26,
+  "fonts": {
+   "card": "serif",
+   "label": "serif",
+   "subtitle": "sans"
+  },
+  "colors": {
+   "title": "#F6E7C1",
+   "subtitle": "#E2B15A",
+   "chapter_number": "#D9A441",
+   "chapter_title": "#FAF0D7",
+   "chapter_rule": "#D9A441",
+   "label_bg": "#120C05",
+   "label_bar": "#D9A441",
+   "label_text": "#F6E7C1",
+   "sub_text": "#FFFFFF",
+   "sub_stroke": "#000000"
+  },
+  "label_opacity": 0.72
+ },
+ "music": {
+  "palette": "chamber",
+  "moods": [
+   "tense",
+   "somber",
+   "hopeful",
+   "calm"
+  ]
+ },
+ "sfx": {
+  "enabled": true,
+  "accents": {
+   "opening": "boom",
+   "chapter": "whoosh",
+   "map": null,
+   "label": null
+  },
+  "max_per_minute": 2,
+  "ambience": true,
+  "sounds": [
+   "whoosh",
+   "boom",
+   "riser",
+   "heartbeat",
+   "wind",
+   "rain",
+   "sea",
+   "fire",
+   "rumble",
+   "drone"
+  ],
+  "accent_db": -16,
+  "ambience_db": -28,
+  "online": {
+   "_comment": "Sounds from Wikimedia Commons / Freesound (sfx.py search + get). Licences: cc0, pd, cc-by (credit in the description), cc-by-sa; non-commercial and unclear ones are never offered.",
+   "enabled": true,
+   "sources": [
+    "commons",
+    "freesound"
+   ],
+   "licenses": [
+    "cc0",
+    "pd",
+    "cc-by"
+   ]
+  }
+ },
+ "thumbnail_ai": {
+  "_comment": "Merged into the channel's thumbnail profile (\"ai\": scripts/prompt.py) when the channel takes this template: the genre's picture style for an image-generation AI.",
+  "channel": "a mythology and legends channel",
+  "style": "epic, richly coloured classical painting of a god, hero or creature from the myth, dramatic sky and golden light, in the manner of old master paintings; clearly a painting",
+  "avoid": [
+   "any text, letters, numbers, logos, signatures or watermarks",
+   "gore, wounds or dead bodies",
+   "nudity",
+   "modern objects",
+   "borders or frames"
+  ]
+ }
+}

@@ -265,6 +265,12 @@ button.link:hover { text-decoration: underline; }
 .ch-head h1 { margin: 0 0 4px; }
 .ch-pill { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
 .ch-pill.ok { color: #9ad29a; border-color: #2f5a33; }
+/* production-style templates (TemplatePicker): one row per genre with what it suits */
+.tpl-list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; margin-top: 4px; }
+.tpl-item { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.tpl-item:hover { border-color: #4a5160; }
+.tpl-item.on { border-color: var(--accent); background: var(--panel2); }
+.tpl-item input { margin-top: 3px; }
 .ch-dot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--warn); margin-left: 6px; vertical-align: middle; }
 .ch-body { padding: 14px 0; }
 .ch-sec-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }

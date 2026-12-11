@@ -230,6 +230,7 @@ function assistantKickoff(dir: string, meta: ProjectMeta): string {
   const src = readJson<Record<string, unknown>>(join(dir, 'draft', 'sources.json'), {}) ?? {}
   const parent = readJson<{ status?: string }>(join(dir, '..', 'channel.json'), {}) ?? {}
   const given = [src.name ? `tên kênh "${draft.name}"` : '', src.language ? `ngôn ngữ ${draft.language}` : ''].filter(Boolean)
+  const style = readJson<{ name?: string }>(join(dir, 'draft', 'style', 'style.json'), {}) ?? {}
   const ask = [!src.name ? 'tên kênh' : '', !src.language ? 'ngôn ngữ' : ''].filter(Boolean)
   return [
     parent.status === 'draft'
@@ -241,6 +242,9 @@ function assistantKickoff(dir: string, meta: ProjectMeta): string {
     meta.brief || '(không có mô tả thêm)',
     '',
     given.length ? `Người dùng đã cho: ${given.join(', ')}.` : 'Người dùng chưa cho tên kênh và ngôn ngữ.',
+    ...(parent.status !== 'draft' ? [] : meta.assistant?.pickTemplate
+      ? ['Người dùng để bạn chọn mẫu phong cách sản xuất: xem `channel.py . templates`, chọn mẫu hợp thể loại kênh nhất bằng `channel.py . template <id>` (ghi nguồn và lý do) trước khi chỉnh look, music, sfx, production.']
+      : [`Người dùng đã chọn mẫu phong cách sản xuất "${style.name ?? ''}": giữ làm gốc; chỉ đổi sang mẫu khác (channel.py . template) khi người dùng đồng ý.`]),
     meta.assistant?.autoDecide
       ? `Chế độ TỰ QUYẾT: không hỏi gì${ask.length ? ` ngoài ${ask.join(' và ')}` : ''}; tự quyết mọi mục còn lại và ghi nguồn assumption kèm lý do.`
       : 'Chế độ HỎI TỪNG CÂU: hỏi những gì chỉ người dùng biết, mỗi lần một câu, có phương án và khuyến nghị (state.py approval).',

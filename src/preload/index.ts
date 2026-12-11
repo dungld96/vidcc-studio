@@ -92,7 +92,7 @@ const api = {
     /** profileFrom: start the thumbnail profile from that channel's instead of the language's template; assistant /
      * manual: a draft channel filled by the channel assistant or by hand, activated after review (3.5 step 5) */
     create: (i: { name: string; language: string; profileFrom?: string | null; template?: string;
-      assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean } } | null; manual?: boolean }) =>
+      assistant?: { idea: string; autoDecide: boolean; model?: string; given: { name: boolean; language: boolean; template?: boolean } } | null; manual?: boolean }) =>
       inv<ChannelConfig>('channels:create', i),
     update: (cid: string, p: Partial<Pick<ChannelConfig, 'name' | 'language'>>) => inv<ChannelConfig>('channels:update', cid, p),
     setDefaultClip: (cid: string, kind: StockKind, clipId: string | null) => inv<void>('channels:setDefaultClip', cid, kind, clipId),

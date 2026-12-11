@@ -156,6 +156,7 @@ export function VideoTab({ ed }: { ed: ChannelEditor }) {
       </select></label>
   )
   return <>
+    {st?.name && <p className="small muted">Phong cách sản xuất bắt đầu từ mẫu <b>{st.name}</b>{st.description ? `: ${st.description}` : '.'} Đổi mẫu khác ở nút ⋯ đầu trang.</p>}
     {th && st && (
       <Section title="Font" hint="Hai font của kênh dùng cho cả video và thumbnail. Đổi font thì các đoạn video có chữ được render lại ở lần sau.">
         <div className="grid2">
