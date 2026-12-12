@@ -52,6 +52,8 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 - [x] Trong lúc chạy chỉ xem; "Dừng & chuyển sang thủ công"
 - [x] Kết thúc ở `output/` đủ file đã qua kiểm tra, `report.md` có `## Quyết định tự đưa ra`; không tự tải lên
 - [x] Làm nét ảnh mờ là bước bắt buộc
+- [x] Thiếu / không tải được tư liệu không làm dừng lượt chạy: nguồn khác (thêm `openverse`), rồi hình tự tạo (bản đồ,
+      thẻ chữ, sơ đồ, đoạn chuyển động); nguồn bị chặn được báo rõ và để ngỏ truy vấn cho lần sau
 - [x] Chạy thật một video 45 phút ở chế độ Tự động với agent thật trên Windows
 - **Xong khi:** tạo dự án ở chế độ Tự động rồi không đụng tới, sáng ra có đủ `final.mp4`, thumbnail, mô tả, chương, report.
 
@@ -146,6 +148,7 @@ App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của k
 ### 3.1 Hàng đợi sản xuất `[~]`
 - [x] Nhiều dự án (thư mục / link Drive, cả dự án chưa bàn giao), chỉ chế độ Tự động, chạy lần lượt; bỏ qua video
       hỏng kèm lý do; thông báo Windows; chạy tiếp sau khi mở lại app. Giữ máy thức là việc của người dùng
+- [x] Mọi lượt Tự động đều đi qua hàng đợi (tạo dự án Tự động, "Thử lại", bot): không bao giờ hai video chạy cùng lúc
 - [ ] Chạy thật qua đêm 3 video trên Windows
 - **Xong khi:** để qua đêm 3 video, sáng ra chỉ còn bước duyệt.
 

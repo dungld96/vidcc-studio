@@ -282,6 +282,9 @@ export interface AutoRun {
   nudges: number        // "continue" messages the app sent when a turn ended early
   idle: number          // of those, in a row without any progress on disk
   sig?: string          // progress signature at the last nudge
+  /** times a material stage (research, review_assets, plan) marked failed was sent back to other sources and generated
+   * visuals instead of ending the run */
+  materialRetries?: number
 }
 
 /** Running in autonomous mode right now: the app refuses the human's edits. */

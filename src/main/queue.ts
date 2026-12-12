@@ -4,6 +4,8 @@
 // only when the human presses "Chạy hàng đợi"; "Tạm dừng" lets the current video finish and starts
 // no other. State lives in <userData>/queue.json (account-wide, like limits.json) and survives a
 // restart: the cut-short run resumes (0.2) and the queue goes on after it.
+// Every autonomous start goes through here (a project created in autonomous mode, "Thử lại", the bots):
+// `runOrQueue` puts it at the end and switches the queue on, so two runs never work at the same time.
 import { app, BrowserWindow, Notification } from 'electron'
 import { join } from 'node:path'
 import { autoRunning } from '@shared/types'
@@ -12,7 +14,7 @@ import * as agent from './agent'
 import * as auto from './auto'
 import { push } from './bus'
 import { gitBashProblem, toolkitReady } from './env'
-import { isDelivered, projectDir, readJson, readMeta, writeJson } from './projects'
+import { isDelivered, listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
 
 const file = () => join(app.getPath('userData'), 'queue.json')
 const NEXT_DELAY_MS = 3000   // between one run's end and the next start
@@ -86,6 +88,26 @@ export function add(ids: string[]): { added: string[]; refused: string[] } {
   return { added, refused }
 }
 
+/** Start an autonomous run for a project, in its turn: it joins the end of the queue (unless already in it) and the
+ * queue is switched on. Starts now when nothing else runs; otherwise after the runs before it. Never throws: a
+ * machine that is not ready shows as the project's blocked run (pre-flight), like any queued video. */
+export function runOrQueue(id: string): { queued: boolean; ahead: number; refused?: string } {
+  const s = q()
+  if (!inQueue(id)) {
+    const m = metaOf(id)
+    if (!m) return { queued: false, ahead: 0, refused: 'không tìm thấy dự án' }
+    if (autoRunning(m)) return { queued: false, ahead: 0 }
+    s.items.push({ projectId: id, name: m.name, addedAt: Date.now(), status: 'waiting' })
+  }
+  if (!s.running) { s.running = true; s.startedAt = Date.now() }
+  s.finishedAt = undefined
+  save()
+  advance()
+  const open = q().items.filter(isOpen)
+  const at = open.findIndex((i) => i.projectId === id)
+  return { queued: true, ahead: at < 0 || open[at].status === 'running' ? 0 : at }
+}
+
 /** Take a waiting project out of the queue (a running one is stopped from its own page). */
 export function remove(id: string): void {
   const s = q()
@@ -146,10 +168,17 @@ function end(item: QueueItem, outcome: NonNullable<QueueItem['outcome']>, reason
   else notify(`Hàng đợi bỏ qua: ${item.name}`, `${OUTCOME_VI[outcome]}${reason ? `: ${reason.replace(/[.\s]+$/, '')}` : ''}. Hàng đợi chạy tiếp video kế.`)
 }
 
-/** Start the next waiting project if the queue runs and nothing of it is running. */
+/** An autonomous run going on outside the queue's running entry (started before this rule, or by an older path). */
+function otherAutoRun(): boolean {
+  const mine = new Set(q().items.filter((i) => i.status === 'running').map((i) => i.projectId))
+  try { return listProjects().some((p) => autoRunning(p) && !mine.has(p.id)) } catch { return false }
+}
+
+/** Start the next waiting project if the queue runs and no autonomous run is going on (one at a time, always). */
 export function advance(): void {
   const s = q()
   if (!s.running || s.items.some((i) => i.status === 'running')) return
+  if (otherAutoRun()) return   // its end (auto.onRunEnd → runEnded) calls back
   for (const item of s.items.filter((i) => i.status === 'waiting')) {
     const m = metaOf(item.projectId)
     if (!m) { end(item, 'skipped', 'không tìm thấy dự án (đã xoá hoặc chuyển thư mục dự án?)'); continue }
@@ -177,7 +206,7 @@ export function advance(): void {
 /** An autonomous run ended (auto.onRunEnd): note it, free its Claude Code, start the next. */
 async function runEnded(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?: string): Promise<void> {
   const item = q().items.find((i) => i.projectId === id && i.status === 'running')
-  if (!item) return
+  if (!item) { setTimeout(advance, NEXT_DELAY_MS); return }   // a run outside the queue ended: the queue may go on
   end(item, outcome, reason)
   // An idle Claude Code per finished project would add up over a night; the project's page starts it again.
   try { await agent.stop(id) } catch (e) { console.error('queue: stopping the agent failed', e) }

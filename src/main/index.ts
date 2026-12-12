@@ -143,15 +143,24 @@ async function createProject(input: NewProjectInput): Promise<string> {
     : input.deliverToChannelFolder && channel.driveFolder ? { kind: 'drive', folderId: channel.driveFolder.folderId } : null
   const meta: ProjectMeta = {
     id, name: input.name, brief: input.brief, createdAt: Date.now(), source, deliverTo, light: input.light,
-    intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel), autoStart: input.autoStart || input.mode === 'auto',
-    mode: input.mode === 'auto' ? 'auto' : 'guided',
+    intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel),
+    // autonomous: the production queue starts it in its turn (one run at a time), switching it to mode "auto" then
+    autoStart: input.mode === 'auto' ? false : input.autoStart, mode: 'guided',
     import: { status: 'running', at: Date.now() }
   }
   writeJson(join(dir, 'project.json'), meta)
   push({ kind: 'projects-changed' })
   watchProject(id)
+  if (input.mode === 'auto') queueAuto(id)
   void importInputs(id, false)
   return id
+}
+
+/** An autonomous run is wanted (new project, "Thử lại"): it waits its turn in the production queue. */
+function queueAuto(id: string): void {
+  const r = queue.runOrQueue(id)
+  if (r.refused) throw new Error(r.refused)
+  if (r.queued && r.ahead) agent.record(id, { type: 'app', text: `Đã đưa vào hàng đợi sản xuất: chạy tự động sau ${r.ahead} video phía trước (mỗi lần chỉ chạy một video).` })
 }
 
 /** "Thêm vào hàng đợi" (3.1): one project per folder / Drive link, named after the folder, with the
@@ -270,7 +279,7 @@ async function importInputs(id: string, again: boolean): Promise<void> {
     setImport(id, { status: 'done', at: Date.now() })
     agent.record(id, { type: 'app', text: `${again ? 'Đã nhập lại' : 'Đã nhập'} ${got.length} file đầu vào${got.length ? ': ' + got.join(', ') : ''}${kept ? ` (giữ ${kept} file đã có)` : ''}.` })
     if (queue.inQueue(id)) queue.importEnded(id)   // 3.1: the queue starts it in its turn
-    else if (meta.mode === 'auto' && !meta.autoRun) auto.startAuto(id)   // 0.5: checks the project, then kicks off
+    else if (meta.mode === 'auto' && !meta.autoRun) queueAuto(id)   // 0.5: in its turn, then checks the project and kicks off
     else if (meta.autoStart && meta.mode !== 'auto' && !existsSync(join(dir, '.vidcc', 'session.json'))) agent.sendMessage(id, agent.kickoffPrompt(id))
   } catch (e) {
     const cancelled = signal.aborted
@@ -527,7 +536,7 @@ function registerIpc() {
   hp('agent:stop', (id: string) => agent.stop(id))
   h('agent:resumeNow', (id: string) => agent.resumeNow(id))
   h('auto:handover', (id: string) => auto.handover(id))
-  h('auto:start', (id: string) => auto.startAuto(id))
+  h('auto:start', (id: string) => queueAuto(id))   // "Thử lại": in its turn, like every autonomous run
   // production queue (3.1): app-level, so not refused while a project runs on its own
   h('queue:get', () => queue.getQueue())
   h('queue:createBatch', (input: QueueBatchInput) => createBatch(input))

@@ -296,7 +296,7 @@ async function stopButton(ch: Bot, nonce: string, which: string): Promise<void> 
 // ------------------------------------------------------------------ /tieptuc
 // Starts again an autonomous run that ended without a delivery (stopped by /dung or on the PC, failed, stalled,
 // blocked): the project goes back to mode "auto" with a fresh run and the agent goes on from the project's files,
-// as the production queue does (auto.startFromQueue). Same refusals as /moi: one thing at a time.
+// through the production queue (queue.runOrQueue). Same refusals as /moi: one thing at a time.
 const RESUME_MAX = 5
 
 function resumable(): ProjectSummary[] {
@@ -341,7 +341,7 @@ async function resumeButton(ch: Bot, nonce: string, which: string): Promise<void
   const run = p.autoRun!
   agent.notifyAgent(id, `Người dùng yêu cầu chạy tự động lại từ xa (lượt trước: ${OUTCOME_VI[run.outcome!]}${run.reason ? `, ${run.reason}` : ''}). ` +
     'Làm tiếp từ các file hiện có. Công đoạn nào đang failed: thử lại theo cách khác và cập nhật trạng thái; nếu vẫn không được thì để failed kèm lý do.')
-  auto.startFromQueue(id)   // the run-start note follows (onRunStart: started, or blocked with the reason)
+  queue.runOrQueue(id)   // in its turn (nothing else runs here: resumeRefusal); onRunStart sends the start note
 }
 
 // ------------------------------------------------------------------ /moi

@@ -86,13 +86,17 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    - Which sources, how many pictures per minute and what kind of picture the channel wants are
      in its style guide (`channel/style/guide.md`). The sources: `loc` (Library of Congress
      photos/prints; filter by `"dates"` like `"1900/1910"` or results are modern), `commons`
-     (Wikimedia Commons; heavily rate-limited: specific subjects, 1–4 images per key), `loc_film`
-     (period films; then `clips.py contact` + `clips.py cut`). These archives search best in English.
+     (Wikimedia Commons; heavily rate-limited: specific subjects, 1–4 images per key), `openverse`
+     (openly licensed images from many museums, archives and Flickr Commons; only CC0, public domain,
+     CC BY, CC BY-SA come back, with the attribution in the asset's `license`: credit the CC BY / BY-SA
+     ones in the description, and vet them for period like any other), `loc_film` (period films; then
+     `clips.py contact` + `clips.py cut`). These archives search best in English.
    - Keys are short snake_case topics (`togo`, `port_arthur_siege`); one key can be
      fed by several queries/sources.
    - Fill gaps you cannot source with **generated material**: maps (`maps.py`; draw the
      borders of the narration's time by highlighting and labels), title cards are automatic.
      Never fabricate a "photo" of a real event; generated visuals must read as maps/diagrams/cards.
+   - A source that refuses us, or too little found, is never a reason to stop: see "Not enough material".
 4. **review_assets** — Vet everything before it reaches a render:
    `contact_sheet.py . --status pending`, then Read each sheet image and reject with
    `assets.py . reject '#12' '#31' --reason "..."`. Reject what the channel's style guide
@@ -212,6 +216,39 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    - **Report**: `output/report.md`: sources, rejected material, known issues.
    - Mark `deliver` done and tell the human what's ready. The app handles uploads.
 
+
+## Not enough material
+
+`fetch_assets.py` prints `SOURCE BLOCKED <source>: <why>` when an archive refuses us (Cloudflare 403,
+a long Retry-After, a rate limit on every request); it leaves that source's queries open for a later run
+and the research stage `running`. That, a search that finds little, or a picture count from the style
+guide you cannot reach is **never** a reason to mark a stage failed, end the turn or wait for the human.
+The video still gets made, in this order:
+
+1. **Other sources and queries.** Move the open queries to the sources that still work (`openverse`,
+   `commons`, `loc`); broaden them; search related subjects of the period (the places, buildings,
+   objects, documents, portraits of the people involved, paintings and prints made about the event);
+   period films (`loc_film`). Run `fetch_assets.py` once more later in the run (after the plan, say): it
+   retries the open queries, and a rate limit is often gone by then.
+2. **Use the library well.** Longer shots, a picture reused (`plan.py` keeps reuse ≤ 4), a detail of a
+   large picture as its own asset.
+3. **Generated visuals for what is still bare**, in the channel's look (colours from `channel/style/style.json`
+   → `look.colors`, its fonts through `vidcc.common.font`): maps (`maps.py`: places, fronts, routes,
+   borders); cards drawn with Python/PIL at 2560×1440 (a date or timeline card, the narration's quoted
+   words, a person's name and role, the figures the script gives, a simple diagram of who stood against
+   whom, a document-style card with a key sentence); short motion clips made with ffmpeg
+   (`$VIDCC_FFMPEG`: a route drawing itself on a map, a slow pan across a generated timeline, a counter).
+   Write the scripts in `work/gen/`, run them with `$VIDCC_PY` (`sys.path.insert(0, $VIDCC_TOOLKIT)`,
+   `from vidcc.common import project_from_argv, font`), register each file with
+   `assets.py . add <file> --key <key> --title "..." [--kind clip]` (status approved, licence "Created for
+   this project") and name it in `work/keywords.json` like any asset. They read as maps, diagrams and
+   cards, never as a "photo" of a real event or a likeness of a real person.
+4. **Say what happened**: in `output/report.md` (autonomous mode: under `## Quyết định tự đưa ra`) which
+   sources were blocked and which passages use generated visuals. In guided mode tell the human in your
+   turn summary, and go on unless they said otherwise: do not end a turn only to ask them for pictures.
+
+Only a broken input or a toolkit failure you cannot get past justifies `failed`.
+
 ## Working with the human's edits
 
 - Channel intro/outro are the human's choice (`project.json` → `intro` / `outro`, picked in the
@@ -285,11 +322,14 @@ above still applies, with these changes:
   draw maps/cards for the gaps.
 - "Ask before" becomes: material whose license is unclear is not used (reject it with the reason);
   never spend money, call paid APIs or install software; never deviate from the brief.
-- When the video cannot be made as briefed (no SRT or one that does not cover the narration, a broken
-  input, no usable material for a large part of the story, a toolkit failure you cannot get past), do
-  not improvise: mark the stage `failed` with a clear reason
-  (`state.py . stage <name> failed --message "..."`, in the language of the brief) and end the turn.
-  The app stops the run and hands the project back to the human.
+- Missing archival material is never the end of a run: a blocked archive, few results or a chapter with
+  nothing usable go through "Not enough material" (other sources, then generated maps, cards, diagrams and
+  motion clips). If you mark research, review_assets or plan `failed` anyway, the app sends you back to do
+  exactly that (twice) before it accepts the failure.
+- When the video cannot be made as briefed for another reason (no SRT or one that does not cover the
+  narration, a broken input, a toolkit failure you cannot get past), do not improvise: mark the stage
+  `failed` with a clear reason (`state.py . stage <name> failed --message "..."`, in the language of the
+  brief) and end the turn. The app stops the run and hands the project back to the human.
 - The shot review in step 5 is mandatory: render only once `review_shots.py . status` shows no open
   flags and nothing unreviewed (or the report explains what could not be fixed).
 - Sharpening is mandatory too (nobody presses "Làm nét ảnh mờ" for you): `enhance.py . run` after
@@ -306,8 +346,11 @@ above still applies, with these changes:
 
 ## Lessons learned (keep these)
 
-- Wikimedia returns HTTP 429 quickly for anonymous clients; the toolkit backs
-  off, but keep Commons requests few and targeted.
+- Wikimedia returns HTTP 429 quickly; the toolkit sends a User-Agent with contact
+  information, takes download URLs from the API and drops a source that refuses
+  us for the rest of the run, but keep Commons requests few and targeted.
+- The Library of Congress sometimes sits behind a Cloudflare challenge (403):
+  `fetch_assets.py` reports it as blocked; use the other sources.
 - LoC search ranks modern items first without `"dates"`; stereograph cards are
   auto-split, but check sheets for leftovers.
 - Burned-in subtitles must not break lines before small kana/punctuation; the

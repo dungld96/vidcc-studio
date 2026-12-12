@@ -309,6 +309,18 @@ def fsync_file(path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- progress / state
+# --------------------------------------------------------------------------- http identity
+# Wikimedia (and other archives) throttle or refuse clients whose User-Agent carries no contact information
+# ("robot policy" 429/403): https://meta.wikimedia.org/wiki/User-Agent_policy. VIDCC_HTTP_CONTACT overrides it.
+HTTP_CONTACT = "https://github.com/dungld96/vidcc-studio"
+
+
+def user_agent(purpose: str) -> str:
+    contact = os.environ.get("VIDCC_HTTP_CONTACT") or HTTP_CONTACT
+    py = f"{sys.version_info.major}.{sys.version_info.minor}"
+    return f"VidCC-Studio/1.4 ({contact}; {purpose}) Python-urllib/{py}"
+
+
 def emit(kind: str, **data) -> None:
     """Machine-readable line for the desktop app."""
     print("@@vidcc " + json.dumps({"kind": kind, **data}, ensure_ascii=False), flush=True)
