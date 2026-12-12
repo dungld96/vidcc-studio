@@ -134,7 +134,7 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
         {mode === 'guided'
           ? <p className="small muted">Agent làm và hỏi bạn ở những chỗ cần quyết định (duyệt tư liệu…). Bạn nhắn, sửa cảnh, duyệt bất cứ lúc nào.</p>
           : <>
-              <p className="small muted">Agent tự làm từ đầu vào tới bộ file sẵn sàng đăng YouTube (video, thumbnail, mô tả, chương, báo cáo), tự duyệt tư liệu và ghi lại mọi quyết định trong báo cáo. <b>Trong lúc chạy bạn chỉ xem được</b>: không nhắn, không duyệt, không sửa; muốn can thiệp thì bấm “Dừng & chuyển sang thủ công”. Hết hạn mức gói Claude thì agent chờ rồi tự làm tiếp. Xong, dự án về chế độ có duyệt; tải lên Drive / YouTube vẫn do bạn bấm.</p>
+              <p className="small muted">Agent tự làm từ đầu vào tới bộ file sẵn sàng đăng YouTube (video, thumbnail, mô tả, chương, báo cáo), tự duyệt tư liệu và ghi lại mọi quyết định trong báo cáo. <b>Trong lúc chạy bạn chỉ xem được</b>: không nhắn, không duyệt, không sửa; muốn can thiệp thì bấm “Dừng & chuyển sang thủ công”. Mỗi lần chỉ một video chạy tự động: nếu đang có video khác chạy, dự án vào hàng đợi sản xuất và tự chạy khi tới lượt. Không tải được tư liệu thì agent tìm nguồn khác hoặc tự tạo hình minh hoạ (bản đồ, thẻ chữ, sơ đồ, đoạn chuyển động), không dừng giữa chừng. Hết hạn mức gói Claude thì agent chờ rồi tự làm tiếp. Xong, dự án về chế độ có duyệt; tải lên Drive / YouTube vẫn do bạn bấm.</p>
               {!checks && <p className="small muted">Đang kiểm tra máy…</p>}
               {notReady.length > 0 && (
                 <div className="banner warn small">Chưa chạy tự động được vì máy còn thiếu:

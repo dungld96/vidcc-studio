@@ -27,10 +27,10 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from vidcc.common import ffmpeg_bin, read_json
+from vidcc.common import ffmpeg_bin, read_json, user_agent
 
 SR = 48000
-UA = "VidCC-Studio/0.1 (desktop video tool; sound effects with their licences)"
+UA = user_agent("desktop video tool; sound effects with their licences")
 COMMONS_API = os.environ.get("VIDCC_COMMONS_API", "https://commons.wikimedia.org/w/api.php")
 LICENSE_LABEL = {"cc0": "CC0", "pd": "Public domain", "cc-by": "CC BY", "cc-by-sa": "CC BY-SA", "own": "của kênh"}
 ACCENT_MAX = 6.0       # an accent from a file: its first seconds

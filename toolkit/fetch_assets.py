@@ -14,12 +14,19 @@ Optional "dates": "1900/1910" limits Library of Congress results to that range
 (strongly recommended — LoC search ranks modern items highly otherwise).
 
 source: "loc" (Library of Congress photos, IIIF), "commons" (Wikimedia Commons),
+        "openverse" (Openverse: openly licensed images from many museums/archives/Flickr;
+        only CC0, public domain mark, CC BY, CC BY-SA — the licence and attribution are recorded),
         "loc_film" (Library of Congress films — listed only, use clips.py to cut).
 
 Results are appended to work/assets/manifest.json with status "pending". The
 script is resumable: a (key, source, query) already present is skipped. It is
-polite to the servers (descriptive User-Agent, honours Retry-After) because
-both sites rate-limit aggressively.
+polite to the servers (User-Agent with contact information, honours short
+Retry-After) because these sites rate-limit aggressively.
+
+A source that refuses us (Cloudflare 403, a long Retry-After, repeated 429) is
+dropped for the rest of the run: its remaining queries are NOT marked done (a
+later run retries them), a line "SOURCE BLOCKED <source>: <why>" is printed and
+the stage message says so. Switch to another source or draw the gaps then.
 """
 from __future__ import annotations
 
@@ -39,25 +46,65 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vidcc.common import (Project, decided_by_human, emit, fsync_file, hold_lock, project_from_argv, read_json,
-                          replace_file, update_stage, write_json)  # noqa: E402
+                          replace_file, update_stage, user_agent, write_json)  # noqa: E402
 
-UA = "VidCC-Studio/0.1 (desktop documentary tool; non-commercial research)"
+UA = user_agent("desktop documentary tool; archival research")
 BAD_TITLE = re.compile(
     r"shunga|nude|erotic|porn|naked|logo|flag_of|coat_of_arms|icon|stamp|signature|autograph|"
     r"\.svg|\.gif|\.pdf|\.tif|\.webm|\.ogv|\.djvu|cosplay|DSC_?\d|IMG_\d|P\d{6,}", re.I)
 
 
+BLOCKED: dict[str, str] = {}   # host -> why it refused us this run
+_STRIKES: dict[str, int] = {}  # host -> refusals in a row
+LONG_WAIT = 60                 # a Retry-After longer than this (s) means "not today"
+
+
+def _block(host: str, why: str) -> None:
+    if host not in BLOCKED:
+        BLOCKED[host] = why
+        print(f"{host} refuses us ({why}); skipping it for the rest of this run", file=sys.stderr, flush=True)
+
+
+def _cloudflare(e) -> bool:
+    h = e.headers or {}
+    if (h.get("server") or "").lower() == "cloudflare" or h.get("cf-ray") or h.get("cf-mitigated"):
+        return True
+    try:
+        body = e.read(4000).decode("utf-8", "replace")
+    except Exception:
+        return False
+    return "cloudflare" in body.lower() or "Just a moment" in body
+
+
 def http_get(url: str, tries: int = 6, binary: bool = True):
+    host = urllib.parse.urlparse(url).netloc
     for i in range(tries):
+        if host in BLOCKED:
+            return None
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             data = urllib.request.urlopen(req, timeout=90).read()
+            _STRIKES[host] = 0
             return data if binary else data.decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
-            if e.code in (400, 403, 404, 410):
+            if e.code in (400, 404, 410):
+                return None
+            if e.code == 403:
+                if _cloudflare(e):
+                    _block(host, "403 Cloudflare challenge")
+                    return None
+                _STRIKES[host] = _STRIKES.get(host, 0) + 1
+                if _STRIKES[host] >= 5:
+                    _block(host, "403 on every request")
                 return None
             ra = e.headers.get("retry-after") if e.headers else None
-            time.sleep(float(ra) + 1 if ra and ra.isdigit() else 4 + 4 * i)
+            wait = float(ra) if ra and ra.isdigit() else 4 + 4 * i
+            if e.code == 429:
+                _STRIKES[host] = _STRIKES.get(host, 0) + 1
+                if wait > LONG_WAIT or _STRIKES[host] >= 4:
+                    _block(host, f"429 rate limit, asks to wait {int(wait)} s" if wait > LONG_WAIT else "429 on every request")
+                    return None
+            time.sleep(min(wait, LONG_WAIT) + 1)
         except Exception:
             time.sleep(4 + 4 * i)
     return None
@@ -133,6 +180,35 @@ def _commons_urls(name: str):
     return [f"{base}/thumb/{h[0]}/{h[:2]}/{q}/1280px-{q}", f"{base}/thumb/{h[0]}/{h[:2]}/{q}/960px-{q}"]
 
 
+def _commons_info(names: list[str]) -> dict[str, dict]:
+    """imageinfo for up to 50 files in one API call: the thumbnail URL the servers have (a standard width, served
+    from cache instead of rendered for us), the original, and the licence. Empty when the API refuses."""
+    if not names:
+        return {}
+    url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+        "action": "query", "format": "json", "formatversion": 2, "prop": "imageinfo",
+        "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1280, "iiextmetadatafilter": "LicenseShortName|Artist",
+        "titles": "|".join("File:" + n for n in names[:50])})
+    raw = http_get(url, tries=3, binary=False)
+    out: dict[str, dict] = {}
+    try:
+        pages = json.loads(raw or "{}").get("query", {}).get("pages", [])
+    except ValueError:
+        return out
+    for pg in pages:
+        ii = (pg.get("imageinfo") or [None])[0]
+        if not ii:
+            continue
+        meta = ii.get("extmetadata") or {}
+        lic = (meta.get("LicenseShortName") or {}).get("value") or ""
+        artist = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value") or "").strip()
+        urls = [u for u in (ii.get("thumburl"),) if u]
+        if ii.get("url") and (ii.get("size") or 0) < 25_000_000 and str(ii.get("mime", "")).startswith("image/"):
+            urls.append(ii["url"])
+        out[str(pg.get("title", "")).removeprefix("File:")] = {"urls": urls, "license": lic, "artist": artist[:120]}
+    return out
+
+
 def search_commons(q: str, n: int, dates: str | None = None):
     # The HTML search page is far less rate-limited than the API for anonymous clients.
     url = "https://commons.wikimedia.org/w/index.php?" + urllib.parse.urlencode(
@@ -140,17 +216,64 @@ def search_commons(q: str, n: int, dates: str | None = None):
     raw = http_get(url, binary=False)
     if not raw:
         return
-    seen = set()
+    names: list[str] = []
     for m in re.finditer(r'href="/wiki/File:([^"]+)"', raw):
-        nm = urllib.parse.unquote(html.unescape(m.group(1)))
-        if nm in seen or not re.search(r"\.(jpe?g|png)$", nm, re.I) or BAD_TITLE.search(nm):
+        nm = urllib.parse.unquote(html.unescape(m.group(1))).replace("_", " ")
+        if nm in names or not re.search(r"\.(jpe?g|png)$", nm, re.I) or BAD_TITLE.search(nm):
             continue
-        seen.add(nm)
-        yield {"uid": "commons:" + nm, "title": nm, "page": "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(nm),
-               "license": "Wikimedia Commons — see file page", "urls": _commons_urls(nm)}
+        names.append(nm)
+    info = _commons_info(names[: max(10, n * 3)])
+    for nm in names:
+        file_name = nm.replace(" ", "_")
+        i = info.get(nm, {})
+        lic = i.get("license")
+        yield {"uid": "commons:" + file_name, "title": file_name,
+               "page": "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(file_name),
+               "license": f"Wikimedia Commons — {lic}{' — ' + i['artist'] if i.get('artist') else ''}" if lic
+               else "Wikimedia Commons — see file page",
+               "urls": i.get("urls") or _commons_urls(file_name)}
 
 
-SOURCES = {"loc": search_loc, "commons": search_commons, "loc_film": search_loc_film}
+# --------------------------------------------------------------------------- Openverse
+OPENVERSE_LICENSES = {"cc0": "CC0", "pdm": "Public Domain Mark", "by": "CC BY", "by-sa": "CC BY-SA"}
+
+
+def search_openverse(q: str, n: int, dates: str | None = None):
+    """Openly licensed images aggregated by Openverse (museums, archives, Flickr Commons...). Only licences that allow
+    commercial use and modification; the attribution goes into the asset's licence (credit it in the description)."""
+    url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode({
+        "q": q, "license": ",".join(OPENVERSE_LICENSES), "page_size": min(50, max(20, n * 3)), "mature": "false"})
+    raw = http_get(url, tries=3, binary=False)
+    if not raw:
+        return
+    try:
+        results = json.loads(raw).get("results", [])
+    except ValueError:
+        return
+    for r in results:
+        lic = str(r.get("license") or "").lower()
+        title = str(r.get("title") or "")
+        if lic not in OPENVERSE_LICENSES or not r.get("url") or not r.get("id") or BAD_TITLE.search(title):
+            continue
+        if (r.get("width") or 9999) < 400 or (r.get("height") or 9999) < 400:
+            continue
+        name = f"{OPENVERSE_LICENSES[lic]} {r.get('license_version') or ''}".strip()
+        credit = r.get("attribution") or (f"by {r['creator']}" if r.get("creator") else "")
+        yield {"uid": "openverse:" + str(r["id"]), "title": title[:200] or str(r["id"]),
+               "page": r.get("foreign_landing_url") or r.get("detail_url"),
+               "license": f"{name} — {credit}"[:400] if credit else name,
+               "urls": [r["url"]] + ([r["thumbnail"]] if r.get("thumbnail") else [])}
+
+
+SOURCES = {"loc": search_loc, "commons": search_commons, "openverse": search_openverse, "loc_film": search_loc_film}
+# the hosts a source cannot work without: one of them blocked = the source is blocked
+SOURCE_HOSTS = {"loc": ("www.loc.gov", "tile.loc.gov"), "loc_film": ("www.loc.gov",),
+                "commons": ("commons.wikimedia.org", "upload.wikimedia.org"), "openverse": ("api.openverse.org",)}
+
+
+def blocked_why(src: str) -> str | None:
+    hit = [f"{h}: {BLOCKED[h]}" for h in SOURCE_HOSTS.get(src, ()) if h in BLOCKED]
+    return "; ".join(hit) or None
 
 
 # --------------------------------------------------------------------------- image post-processing
@@ -255,6 +378,7 @@ def main():
     done = set(manifest.get("done_queries", []))
     known = {a["uid"] for a in manifest["assets"]}
     update_stage(p, "research", "running", 0.0, "Downloading archival material")
+    left_open: dict[str, int] = {}
     for qi, q in enumerate(queries):
         key, src, text, n = q["key"], q.get("source", "loc"), q["query"], int(q.get("n", 6))
         qid = f"{src}|{key}|{text}"
@@ -262,6 +386,9 @@ def main():
             continue
         if src not in SOURCES:
             print(f"unknown source {src}", file=sys.stderr)
+            continue
+        if blocked_why(src):
+            left_open[src] = left_open.get(src, 0) + 1   # retried by a later run
             continue
         got = 0
         for item in SOURCES[src](text, n, q.get("dates")):
@@ -302,13 +429,33 @@ def main():
             write_json(mpath, manifest)
             if got >= n:
                 break
+        why = blocked_why(src)
+        if why and not got:
+            # refused, not "nothing found": leave the query open for a later run
+            left_open[src] = left_open.get(src, 0) + 1
+            print(f"SOURCE BLOCKED {src}: {why}", flush=True)
+            emit("source_blocked", source=src, reason=why)
+            continue
         manifest.setdefault("done_queries", []).append(qid)
         write_json(mpath, manifest)
         update_stage(p, "research", progress=(qi + 1) / len(queries), message=f"{key}: {got} item(s)")
         emit("query_done", key=key, source=src, count=got)
         print(f"{src:8s} {key:24s} {got}", flush=True)
-    update_stage(p, "research", "done", 1.0, f"{len(manifest['assets'])} assets in library")
-
+    total = len(manifest["assets"])
+    blocked = [x for x in SOURCES if blocked_why(x)]
+    if blocked:
+        lst = "; ".join(f"{x} ({blocked_why(x)}{f', {left_open[x]} queries left open' if left_open.get(x) else ''})"
+                        for x in blocked)
+        working = [x for x in SOURCES if x not in blocked and x != "loc_film"]
+        print(f"\nSOURCES BLOCKED this run: {lst}.\nDo not stop for this: query the sources that still work "
+              f"({', '.join(working) or 'none'}), and draw what is still missing (maps.py, generated cards and "
+              f"diagrams: playbook, Not enough material). A later run of this script retries the open queries.", flush=True)
+    if left_open:
+        update_stage(p, "research", "running", 1.0,
+                     f"{total} assets in library; blocked: {', '.join(blocked)} ({sum(left_open.values())} queries left open)")
+    else:
+        update_stage(p, "research", "done", 1.0, f"{total} assets in library"
+                     + (f"; blocked: {', '.join(blocked)}" if blocked else ""))
 
 if __name__ == "__main__":
     main()

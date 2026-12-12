@@ -18,6 +18,11 @@ export const STAGE_VI: Record<string, string> = {
 const NUDGE_DELAY_MS = 5000
 const MAX_IDLE_NUDGES = 3        // in a row with nothing changing on disk
 const MAX_NUDGES = 40            // over the whole run
+/** Stages whose failure usually means "not enough archival material": in autonomous mode that is never the end of a
+ * run (other sources, then generated visuals: playbook "Autonomous mode"). The app sends the agent back this many
+ * times before it accepts the failure. */
+const MATERIAL_STAGES = new Set(['research', 'review_assets', 'plan'])
+const MAX_MATERIAL_RETRIES = 2
 /** report.md must say what the agent decided in the human's place. */
 const DECISIONS_HEADING = /^#{1,3}\s*(Quyết định tự đưa ra|Autonomous decisions)/im
 
@@ -107,7 +112,19 @@ function continuePrompt(why: string, missing: string[] = []): string {
     'Dự án đang ở chế độ TỰ ĐỘNG: người dùng không trả lời. Làm tiếp tới khi bàn giao xong, theo mục "Autonomous mode" trong playbook:',
     'không hỏi, không chờ duyệt, tự quyết và ghi lại quyết định. Kiểm tra .vidcc/state.json và các file trong work/, output/ để biết còn gì phải làm.',
     ...(missing.length ? ['', 'Còn thiếu để bàn giao:', ...missing.map((x) => `- ${x}`)] : []),
-    'Nếu không thể hoàn thành như yêu cầu, đánh dấu công đoạn đó failed kèm lý do (state.py . stage <tên> failed --message "...") rồi kết thúc lượt.'
+    'Thiếu hoặc không tải được tư liệu KHÔNG phải lý do dừng: đổi nguồn/truy vấn, rồi tự tạo hình minh hoạ cho phần còn thiếu (mục "Not enough material" trong playbook).',
+    'Chỉ khi đầu vào hỏng hoặc bộ công cụ lỗi mà không vượt qua được mới đánh dấu công đoạn failed kèm lý do (state.py . stage <tên> failed --message "...") rồi kết thúc lượt.'
+  ].join('\n')
+}
+
+/** A material stage was marked failed in autonomous mode: go on with other sources and generated visuals. */
+function materialPrompt(stage: string, message: string): string {
+  return [
+    `[APP] Bạn đã đánh dấu công đoạn "${stage}" là failed${message ? ` ("${message}")` : ''}. Ở chế độ TỰ ĐỘNG, thiếu tư liệu không phải lý do dừng: video vẫn phải được làm xong.`,
+    `Đặt lại công đoạn (state.py . stage ${stage} running --message "...") rồi làm theo mục "Not enough material" trong playbook, theo thứ tự:`,
+    '1. Nguồn khác và truy vấn khác: nguồn bị chặn (403, 429 kéo dài) thì chuyển hẳn sang nguồn còn lại và openverse; truy vấn rộng hơn, chủ đề liên quan (nơi chốn, đồ vật, chân dung, văn bản, tranh của thời kỳ), loc_film; dùng lại ảnh đã có hợp lý hơn.',
+    '2. Tự tạo hình minh hoạ cho phần còn thiếu: bản đồ (maps.py), thẻ chữ/trích dẫn/mốc thời gian/sơ đồ/bảng số liệu vẽ bằng Python theo màu và font của kênh, đoạn chuyển động ngắn bằng ffmpeg; đăng ký bằng assets.py . add ... --source generated. Không bao giờ làm giả "ảnh chụp" sự kiện thật.',
+    '3. Làm tiếp các công đoạn sau tới khi bàn giao; ghi trong output/report.md (mục "## Quyết định tự đưa ra") nguồn nào bị chặn và phần nào dùng hình tự tạo.'
   ].join('\n')
 }
 
@@ -203,13 +220,26 @@ export function onTurnEnd(id: string): void {
   const dir = projectDir(id)
   const state = readJson<ProjectState>(join(dir, '.vidcc', 'state.json'), { stages: {} })
   const failed = STAGES.find((s) => state.stages[s]?.status === 'failed')
+  const run = m!.autoRun!
+  if (failed && MATERIAL_STAGES.has(failed) && (run.materialRetries ?? 0) < MAX_MATERIAL_RETRIES) {
+    const n = (run.materialRetries ?? 0) + 1
+    const msg = state.stages[failed]?.message || ''
+    patchMeta(id, { autoRun: { ...run, materialRetries: n, nudges: run.nudges + 1, idle: 0, sig: progressSig(dir) } })
+    setTimeout(() => {
+      if (!isAutoRunning(id)) return
+      const now = agent.agentStatus(id)
+      if (now === 'working' || now === 'starting' || now === 'limited') return
+      agent.record(id, { type: 'app', text: `Chế độ tự động: không dừng vì thiếu tư liệu (${STAGE_VI[failed]}${msg ? `: ${msg}` : ''}). Nhắc agent tìm nguồn khác và tự tạo hình minh hoạ cho phần còn thiếu (lần ${n}/${MAX_MATERIAL_RETRIES}).` })
+      agent.sendMessage(id, materialPrompt(failed, msg), { silent: true })
+    }, NUDGE_DELAY_MS)
+    return
+  }
   if (failed) return finish(id, 'failed', `${STAGE_VI[failed]}: ${state.stages[failed]?.message || 'không rõ lý do'}`)
   let missing: string[] = []
   if (state.stages.deliver?.status === 'done') {
     missing = missingOutputs(dir)
     if (!missing.length) return finish(id, 'delivered')
   }
-  const run = m!.autoRun!
   const sig = progressSig(dir)
   const idle = sig === run.sig ? run.idle + 1 : 0
   if (idle >= MAX_IDLE_NUDGES) return finish(id, 'stalled', `agent dừng ${idle} lần liền mà không có tiến triển`)

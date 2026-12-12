@@ -99,7 +99,9 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
 - Every turn end (`agent.onTurnEnd` → `auto.onTurnEnd`): a `failed` stage ends the run as failed; `deliver` done +
   complete `output/` (`missingOutputs`: incl. report.md's `## Quyết định tự đưa ra` and a title passing the hard
   checks) ends it as delivered; otherwise a "continue" nudge (3 in a row with nothing changed on disk, or 40 in all:
-  stalled). The run does not end while a planned picture is unsharpened (`unsharpened`).
+  stalled). The run does not end while a planned picture is unsharpened (`unsharpened`). A `failed` research /
+  review_assets / plan stage is sent back twice (`materialRetries`, `materialPrompt`: other sources, then generated
+  visuals, playbook "Not enough material") before it ends the run.
 - Any end switches back to `mode: "guided"` and leaves the agent a note. While it runs the main process refuses edits
   (`hp`/`ha` handlers in `index.ts`) and the UI is read-only; "Dừng & chuyển sang thủ công" is `auto.handover`.
 - The agent learns the mode from the kickoff, `VIDCC_MODE` and `project.json`; `state.py approval` needs
@@ -108,6 +110,9 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
 ## Production queue (3.1, `queue.ts`)
 
 - `<userData>/queue.json` (`QueueState`), account-wide. Only autonomous runs, one at a time, started by "Chạy hàng đợi".
+- Every autonomous start goes through `queue.runOrQueue` (a project created in autonomous mode is created guided and
+  queued, "Thử lại", the bots' "tieptuc", an import that ends on a project in `mode: "auto"`): it joins the end and
+  switches the queue on; `advance` also waits while any project's run is going on outside the queue's running entry.
 - `auto.startFromQueue` switches a project to `mode: "auto"` with a fresh run; `auto.onRunEnd` reports every end
   (failed/stalled/blocked/handed_over are noted and skipped); the finished project's Claude Code is stopped and the next
   starts. Pause = start no other.
@@ -238,11 +243,16 @@ time overrides the feed. Server setup and releasing: `docs/UPDATES.md`.
 - On Windows the agent also waits there for Git Bash (`gitBashProblem` in `env.ts`: Settings path, usual folders, the
   Git for Windows registry key, `git.exe` on PATH; never WSL's bash); "Kiểm tra lại" or saving the path releases it.
 - Paths passed to the agent and toolkit are forward-slash (Git Bash on Windows).
+- Network: every toolkit request names itself with `user_agent()` (`vidcc/common.py`: app, contact URL
+  `HTTP_CONTACT` or `VIDCC_HTTP_CONTACT`, purpose); Wikimedia throttles clients without contact information.
+  `fetch_assets.py` drops a host that refuses (Cloudflare 403, Retry-After > 60 s, 4 × 429, 5 × 403) for the run,
+  leaves that source's queries out of `done_queries`, prints `SOURCE BLOCKED` and keeps research `running`.
+  Commons download URLs and licences come from the API (`imageinfo`, 50 files a call).
 
 Commands (each standalone, run with the venv's Python):
 
 ```bash
-python toolkit/fetch_assets.py <project>            # fetch by work/research/queries.json (LoC, Commons)
+python toolkit/fetch_assets.py <project>            # fetch by work/research/queries.json (LoC, Commons, Openverse)
 python toolkit/contact_sheet.py <project>           # numbered sheets to vet assets
 python toolkit/assets.py <project> reject '#12' --reason "modern photo"
 python toolkit/clips.py <project> contact <film_id> # preview a film; cut: clips from work/clips/specs.json
