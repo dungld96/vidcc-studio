@@ -3,7 +3,8 @@
 
   python mix.py <project> [--preview START DUR]
 
-Reads   input/<narration audio>, work/audio.json, work/audio/music.wav (generated) or the
+Reads   input/<narration audio>, work/audio.json, work/audio/music.wav (generated, or built from the
+        channel's music library by music.py when "source" is "library") or the
         user's track (work/audio.json "file"; looped and faded to the video length)
 Writes  work/audio/mix.m4a (AAC 192k, two-pass loudnorm to target_lufs)
         work/audio/preview.m4a with --preview (single pass, quick listening check)
@@ -25,6 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import musiclib  # noqa: E402
 import sfx  # noqa: E402
 from vidcc.common import (audio_config, audio_duration, ffmpeg_bin, hold_lock, loudness, project_from_argv, replace_file,  # noqa: E402
                           read_json, update_stage, write_json)
@@ -83,8 +85,11 @@ def music_input(p, cfg, dur):
             sys.exit("audio.json: source is 'file' but the music file is missing")
         return p.abs(cfg["file"])
     m = p.work / "audio" / "music.wav"
+    if cfg["source"] == "library" and not musiclib.clips(p):
+        print("the channel's music library is empty: no background music", flush=True)
+        return None
     if not m.exists():
-        sys.exit("no generated music yet: run music.py first")
+        sys.exit("no music yet: run music.py first")
     return m
 
 
@@ -114,6 +119,8 @@ def main():
     keyd = {"cfg": cfg, "voice": fingerprint(voice), "music": fingerprint(music) if music else None, "v": 2}
     if fx_acc or fx_amb:          # without sound effects the key is what it was: an older mix stays up to date
         keyd["sfx"] = fx
+    if music and cfg["source"] == "library":   # another clip in a later chapter changes neither size nor head
+        keyd["built"] = (read_json(out_dir / "music.json", {}) or {}).get("composedAt")
     key = hashlib.sha1(json.dumps(keyd, sort_keys=True).encode()).hexdigest()
     meta = read_json(out_dir / "mix.json", {}) or {}
     if not a.preview and not a.force and out.exists() and meta.get("key") == key:

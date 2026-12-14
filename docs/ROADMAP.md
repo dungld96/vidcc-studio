@@ -9,6 +9,7 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 | Mục | Còn lại |
 |---|---|
 | 1.2 Agent tự kiểm tra hình | đo trên 3 video thật |
+| 1.5 Âm thanh | thư viện nhạc của kênh: chạy thật trên Windows |
 | 1.9 Bản sắc riêng của từng kênh | kiểm chứng **Xong khi** (hai kênh khác thể loại) |
 | 3.1 Hàng đợi sản xuất | chạy thật qua đêm 3 video trên Windows |
 | 3.3 Thumbnail A/B và đa ngôn ngữ | bản ngôn ngữ khác giữ nguyên hình |
@@ -84,11 +85,15 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [ ] "Giống kênh X": agent phân tích vài khung hình mẫu do người dùng cung cấp rồi đề xuất preset
 - **Xong khi:** hai video cùng preset nhìn nhất quán mà không phải chỉnh tay.
 
-### 1.5 Âm thanh `[x]`
+### 1.5 Âm thanh `[~]`
 - [x] Nhạc nền tự soạn theo tâm trạng hoặc bài nhạc của người dùng, tự hạ khi có lời đọc
 - [x] Chuẩn hoá loudness −14 LUFS (2 lượt)
 - [x] Nhạc nền v2 dễ nghe khi xem lâu (piano + dây, không trầm ù, không "thở")
 - [x] Tab Âm thanh: chọn, chỉnh độ to, nghe thử, ghép lại
+- [x] Thư viện nhạc của kênh (`<kênh>/music/`, BED/TEN/REV/AFT/STING): agent gắn tâm trạng cho từng chương và chọn
+      đoạn nhạc (không lặp hai chương liền nhau), nối có crossfade, đoạn chuyển ở đầu chương, ghi vào report; thư viện
+      trống thì không có nhạc, không lỗi
+- [ ] Chạy thật trên Windows với 12 đoạn nhạc của The Collateral
 - **Xong khi:** bật/tắt nhạc nền theo dự án, âm lượng đều.
 
 ### 1.6 Đồ hoạ tạo thêm `[ ]`

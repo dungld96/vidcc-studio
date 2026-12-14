@@ -346,6 +346,8 @@ export function ensureProjectProfiles(): void {
     // a project from before styles: the channel's style, which for an older channel is what the project always had
     if (!style.projectHasStyle(p.dir)) {
       try { style.copyStyleToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('style copy', p.dir, e) }
+    } else if (style.musicBehind(channelDir(p.channelId), p.dir)) {
+      try { style.copyMusicToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('music copy', p.dir, e) }
     }
   }
 }

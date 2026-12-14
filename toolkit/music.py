@@ -4,6 +4,10 @@ so there is nothing to license and nothing for Content ID to match).
 
   python music.py <project> [--mood somber|tense|hopeful|calm] [--seed N] [--if-stale | --status]
 
+With work/audio.json "source": "library" it builds music.wav from the channel's music library instead
+(musiclib.py: one clip per chapter by mood, crossfades, stings at chapter changes); an empty library
+means no music.wav and no failure.
+
 Reads   work/plan.json (duration, chapter times), work/audio.json (mood, accents, seed)
 Writes  work/audio/music.wav (48 kHz stereo, reverb applied) and work/audio/music.json,
         the settings it was composed from. When those no longer match the current
@@ -33,6 +37,7 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import musiclib  # noqa: E402
 from vidcc.common import (audio_config, channel_style, ffmpeg_bin, hold_lock, project_from_argv, read_json,  # noqa: E402
                           replace_file, update_stage, write_json)
 
@@ -389,10 +394,42 @@ def wanted(p, mood: str | None = None, seed: int | None = None) -> dict:
 def status(p, want: dict) -> dict:
     """Does work/audio/music.wav match `want`? `changed` names what differs."""
     have = read_json(p.work / "audio" / "music.json", None) if (p.work / "audio" / "music.wav").exists() else None
+    extra = {"library": len(musiclib.clips(p))} if "library" not in want else {}
+    if want.get("source") == "library" and not want["library"]:   # nothing to build: no music, nothing stale
+        return {"exists": False, "fresh": True, "changed": [], "have": None, "want": want, **extra}
     if not have:
-        return {"exists": (p.work / "audio" / "music.wav").exists(), "fresh": False, "changed": ["missing"], "have": None, "want": want}
-    changed = [k for k in ("v", "palette", "mood", "seed", "accents", "duration", "chapters") if have.get(k) != want.get(k)]
-    return {"exists": True, "fresh": not changed, "changed": changed, "have": have, "want": want}
+        return {"exists": (p.work / "audio" / "music.wav").exists(), "fresh": False, "changed": ["missing"], "have": None, "want": want, **extra}
+    keys = ("source", "v", "duration", "chapters", "cues", "stings", "clips", "settings") if want.get("source") == "library" \
+        else ("source", "v", "palette", "mood", "seed", "accents", "duration", "chapters")
+    changed = [k for k in keys if have.get(k) != want.get(k)]
+    return {"exists": True, "fresh": not changed, "changed": changed, "have": have, "want": want, **extra}
+
+
+def library_main(p, a, plan: dict) -> None:
+    """source "library": the channel's clips, by chapter (musiclib.py)."""
+    want = musiclib.wanted(p, plan)
+    if a.status:
+        print(json.dumps(status(p, want), ensure_ascii=False))
+        return
+    out_dir = p.work / "audio"
+    if not want["library"]:
+        (out_dir / "music.wav").unlink(missing_ok=True)
+        print("the channel's music library is empty (channel/music/): no background music")
+        return
+    if a.if_stale and status(p, want)["fresh"]:
+        print("work/audio/music.wav up to date (music library)")
+        return
+    in_assemble = "render:" in os.environ.get("VIDCC_HELD_LOCKS", "")
+    stage = update_stage if in_assemble else (lambda *_a, **_k: None)
+    hold_lock(p, "render", wait=0)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stage(p, "deliver", message="Mixing the music library")
+    part = out_dir / "music.part.wav"
+    musiclib.render(p, want, part, lambda f: stage(p, "deliver", progress=0.5 * f))
+    replace_file(part, out_dir / "music.wav")
+    write_json(out_dir / "music.json", {**want, "composedAt": time.time()})
+    print(f"work/audio/music.wav  music library: " + ", ".join(f"{c['clip'] or '-'}" for c in want["cues"])
+          + (f"; stings {len(want['stings'])}" if want["stings"] else ""))
 
 
 def main():
@@ -405,6 +442,11 @@ def main():
     ap.add_argument("--status", action="store_true", help="print whether music.wav matches the settings (JSON)")
     a = ap.parse_args()
     p = project_from_argv([sys.argv[0], a.project])
+    if audio_config(p)["source"] == "library":
+        plan = read_json(p.work / "plan.json")
+        if not plan:
+            sys.exit("run plan.py first (music follows the chapter timing)")
+        return library_main(p, a, plan)
     want = wanted(p, a.mood, a.seed)
     if a.status:
         print(json.dumps(status(p, want), ensure_ascii=False))

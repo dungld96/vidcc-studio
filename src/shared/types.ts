@@ -540,7 +540,9 @@ export interface BotStatus {
 export type MusicMood = 'somber' | 'tense' | 'hopeful' | 'calm'
 export interface AudioConfig {
   music: boolean
-  source: 'generated' | 'file'
+  /** generated: music.py's score · library: the channel's clips, one per chapter (musiclib.py, work/music_cues.json) ·
+   * file: the human's own track */
+  source: 'generated' | 'library' | 'file'
   file: string | null
   mood: MusicMood
   level_db: number
@@ -612,13 +614,22 @@ export interface SfxState {
 }
 
 /** toolkit/music.py --status: does work/audio/music.wav match the current settings? */
-export interface MusicSettings { v: number; palette?: string; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
+export interface MusicSettings {
+  v: number; palette?: string; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number
+  /** source "library" (musiclib.py): the clip of each chapter, the stings at chapter changes, how many clips the library has */
+  source?: 'library'
+  cues?: { s: number; e: number; title: string; mood: string; clip: string | null }[]
+  stings?: { t: number; clip: string }[]
+  library?: number
+}
 export interface MusicStatus {
   exists: boolean
   fresh: boolean
-  changed: ('missing' | 'v' | 'palette' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
+  changed: ('missing' | 'source' | 'v' | 'palette' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters' | 'cues' | 'stings' | 'clips' | 'settings')[]
   have: MusicSettings | null
   want: MusicSettings
+  /** clips in the project's copy of the channel's music library (channel/music/), when the source is not "library" */
+  library?: number
 }
 
 /** output/thumbnail_prompt/ written by skills/yt-thumbnail/scripts/prompt.py */

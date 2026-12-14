@@ -167,6 +167,8 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px;
 .desc { background: #0e1014; padding: 10px; border-radius: 6px; max-height: 360px; overflow: auto; font-family: inherit; font-size: 13px; }
 
 .moods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+table.cues { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+table.cues th, table.cues td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line, #333); }
 .mood { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px; }
 .audio-panel input[type=range] { accent-color: var(--accent); }
 

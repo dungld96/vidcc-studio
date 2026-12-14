@@ -694,8 +694,8 @@ function registerIpc() {
     }
     if (what === 'preview') {
       const cfg = readAudioConfig(id)
-      if (cfg.music && cfg.source === 'generated') {
-        // the score is recomposed only when it no longer matches mood / variation / timing
+      if (cfg.music && (cfg.source === 'generated' || cfg.source === 'library')) {
+        // the score (or the library track) is rebuilt only when it no longer matches mood / variation / cues / timing
         const st = await musicStatus(id)
         if (st && !st.fresh) {
           if (renderLock) throw new Error('Nhạc nền cần soạn lại theo cài đặt mới, nhưng agent đang render / ghép video. Nghe thử lại khi agent xong.')

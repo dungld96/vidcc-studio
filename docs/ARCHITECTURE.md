@@ -140,7 +140,7 @@ tab shows the flags (`qaOf` in `types.ts`).
   rest; notes → `channel/notes.md`.
 - Google: a channel may sign in with its own account (`<userData>/channels/<id>/google-token.bin`, `accountFor` in
   `google.ts`), else the shared one; its `driveFolder` is where new projects deliver.
-- The agent may not edit `channel.json`, `clips/`, `thumbnail/`, `style/`, `sfx/` nor the project's `channel/` copy
+- The agent may not edit `channel.json`, `clips/`, `thumbnail/`, `style/`, `sfx/`, `music/` nor the project's `channel/` copy
   (deny rules in `guard.ts`).
 
 **Channel assistant** (step 5, `assistant.ts`, `playbook/CHANNEL.md`, `toolkit/channel.py`): `<channel>/assistant/` is
@@ -176,6 +176,17 @@ genre's part of the thumbnail guide). Each template's `name` and `description` (
 draft with `channel.py template <id>` (the human's own fields become proposals); with "Để trợ lý chọn" the kickoff
 (`meta.assistant.pickTemplate`) tells it to. Music palettes: `chamber`, `bright`, `ambient` (`music.py` `PALETTES`;
 a new one also goes in `sounds.ts` `PALETTES` and `AudioPanel`'s moods).
+
+**Music library** (`toolkit/musiclib.py`, `style.ts` `copyMusicToProject`): `<channel>/music/` holds the channel's own
+clips, named `<GROUP>-<NN>[ title].mp3` (BED, TEN, REV, AFT, STING), each with an optional `<same name>.json`
+(`title`, `mood`, `tags`, `loop`, `gain_db`). Copied to `channel/music/` with the style; app start copies it again
+into projects whose copy lists other files (`musicBehind`). The agent writes `work/music_cues.json` (mood per plan
+chapter, optional clip; `by: human` kept) and sets `audio.json` `source: "library"`; `music.py` then builds
+`work/audio/music.wav` from it (`musiclib.wanted`/`render`: clips levelled to -20 LUFS, loops crossfaded, a non-looping
+clip followed by a bed, chapters crossfaded, stings at chapter changes; numbers in `style.json` `music.library`), and
+`music.json` holds what it was built from for `--status`. Length and loudness are measured by decoding, cached in
+`work/audio/musiclib_cache.json`. An empty library: no music.wav, `mix.py` mixes without music. `mix.py`'s key adds the
+build time for a library track.
 
 **Sound effects** (`toolkit/sfx.py`, `work/sfx.json`): procedural sounds; automatic accents computed from the plan
 (muted ones listed); the human's cues (`by: human` / `locked`) never changed by the agent; `mix.py` builds the tracks
@@ -261,7 +272,8 @@ python toolkit/enhance.py <project> scan|run|status # find soft pictures, fetch 
 python toolkit/plan.py <project>                    # shot list
 python toolkit/review_shots.py <project> sheets|flag|ok|candidates|swap|status
 python toolkit/render.py <project> [--still 12.5]   # render changed segments / one frame; --check: stale segments
-python toolkit/music.py <project> [--mood somber]   # generated score; --status / --if-stale
+python toolkit/music.py <project> [--mood somber]   # generated score (or the library track); --status / --if-stale
+python toolkit/musiclib.py <project> list|pick|check|report   # the channel's music library, clip per chapter
 python toolkit/sfx.py <project> sounds|add|check|search|get|credits   # --sample <name> <out.wav>: one sound alone
 python toolkit/mix.py <project> [--preview 0 60]    # music + sfx under the voice, -14 LUFS
 python toolkit/assemble.py <project> [--light]      # render stale segments, join, verify, music + mix; --light: 720p copy
