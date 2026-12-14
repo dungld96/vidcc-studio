@@ -177,7 +177,7 @@ draft with `channel.py template <id>` (the human's own fields become proposals);
 (`meta.assistant.pickTemplate`) tells it to. Music palettes: `chamber`, `bright`, `ambient` (`music.py` `PALETTES`;
 a new one also goes in `sounds.ts` `PALETTES` and `AudioPanel`'s moods).
 
-**Music library** (`musiclibrary.ts`, screen `pages/MusicLibrary.tsx` "♪ Nhạc", `toolkit/musiclib.py`): one for the app,
+**Music library** (`musiclibrary.ts`, screen `pages/MusicLibrary.tsx`, opened from the "⋮" menu after Cài đặt ("♪ Quản lý nhạc"), `toolkit/musiclib.py`): one for the app,
 `<projectsRoot>/_music/library.json` (`MusicClip`: uid, group + num = the id `BED-01`, title, mood, tags, loop, gain_db,
 sets, length, lufs, suggest) + `files/<uid>.<ext>`; only the main process writes it. Importing (files, folders, drag
 and drop: `webUtils.getPathForFile`) copies the files in (same content, by sha1, is skipped), then

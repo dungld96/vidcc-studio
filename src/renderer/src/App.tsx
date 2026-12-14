@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Home from './pages/Home'
 import NewProject from './pages/NewProject'
 import QueueAdd from './pages/QueueAdd'
@@ -70,13 +70,13 @@ export default function App() {
             ⟳ Cập nhật {update.version}
           </button>
         )}
-        <button className={`ghost ${view.name === 'music' ? 'on' : ''}`} title="Thư viện nhạc nền dùng chung cho mọi kênh" onClick={() => setView({ name: 'music' })}>♪ Nhạc</button>
         <button className="ghost" disabled={!current || current.status === 'draft'}
           title={!current ? 'Tạo kênh trước' : current.status === 'draft' ? 'Kênh còn là bản nháp: duyệt và kích hoạt trước' : `Dự án mới trong kênh ${current.name}`}
           onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
         <button className={`ghost ${needsSetup ? 'warn' : ''}`} onClick={() => setView({ name: 'settings' })}>
           {needsSetup ? '⚠ Cài đặt' : 'Cài đặt'}
         </button>
+        <MoreMenu items={[{ label: '♪ Quản lý nhạc', title: 'Thư viện nhạc nền dùng chung cho mọi kênh', on: view.name === 'music', onClick: () => setView({ name: 'music' }) }]} />
       </nav>
       <main className="content">
         {view.name === 'home' && channels && <Home channel={current} channels={channels} open={(id) => setView({ name: 'project', id })} onNew={() => setView({ name: 'new' })}
@@ -91,6 +91,30 @@ export default function App() {
         {view.name === 'channel-new' && <NewChannel channels={channels} onCreated={(id) => { setSaved(id); api.settings.save({ currentChannel: id }); setView({ name: 'channel', id }) }}
           onCancel={() => setView({ name: 'home' })} />}
       </main>
+    </div>
+  )
+}
+
+/** "⋮" after Cài đặt: the app's other screens (for now the music library). Closes on a pick, a click elsewhere or Esc. */
+function MoreMenu(props: { items: { label: string; title?: string; on?: boolean; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', out)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <div className="ch-menu" ref={ref}>
+      <button className={`ghost more-btn ${open || props.items.some((i) => i.on) ? 'on' : ''}`} aria-label="Thêm" title="Thêm" onClick={() => setOpen(!open)}>⋮</button>
+      {open && <div className="ch-menu-list app-menu">
+        {props.items.map((i) => (
+          <button key={i.label} className={`ghost ${i.on ? 'on' : ''}`} title={i.title} onClick={() => { setOpen(false); i.onClick() }}>{i.label}</button>
+        ))}
+      </div>}
     </div>
   )
 }

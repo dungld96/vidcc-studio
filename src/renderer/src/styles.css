@@ -320,6 +320,8 @@ button.link:hover { text-decoration: underline; }
 .ch-menu { position: relative; }
 .ch-menu-list { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 280px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
 .ch-menu-list button { text-align: left; border: none; }
+.ch-menu-list.app-menu { min-width: 200px; }
+.more-btn { font-size: 18px; line-height: 1; padding: 5px 10px; }
 .ch-savebar { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 0 12px; background: #1d1a12; border: 1px solid #6a5420; border-radius: 10px; }
 .ch-savebar.idle { background: var(--panel); border-color: var(--line); }
 @media (max-width: 1000px) { .ch-two { grid-template-columns: 1fr; } .ch-side { position: static; } }

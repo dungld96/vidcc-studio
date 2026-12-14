@@ -17,7 +17,7 @@ const day = (t: number) => new Date(t).toLocaleDateString('vi-VN')
 type Sort = 'id' | 'title' | 'length' | 'uses' | 'added'
 const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' })
 
-/** "♪ Nhạc": the app's music library (musiclibrary.ts). Every channel draws from it through the sets it picks (⚙ Kênh →
+/** "⋮ → ♪ Quản lý nhạc": the app's music library (musiclibrary.ts). Every channel draws from it through the sets it picks (⚙ Kênh →
  * Âm thanh). Built for hundreds of clips: one virtualised table, filters, many-at-once edits, a player at the bottom. */
 export default function MusicLibraryPage() {
   const [lib, setLib] = useState<MusicLibraryState | null>(null)
