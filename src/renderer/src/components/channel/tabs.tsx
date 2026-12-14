@@ -5,6 +5,7 @@ import { api, errMsg } from '../../lib'
 import { PALETTES, soundName } from '../../sounds'
 import { GoogleAccount, TitleRulesForm } from '../ChannelDefaults'
 import SfxLibrary from '../SfxLibrary'
+import MusicLibrary from '../MusicLibrary'
 import StockLibrary from '../StockLibrary'
 import { same, type ChannelEditor } from './editor'
 
@@ -336,6 +337,7 @@ export function AudioTab({ ed }: { ed: ChannelEditor }) {
         </>}
       </Section>
     )}
+    <MusicLibrary channel={ed.ch} />
     <SfxLibrary channel={ed.ch} />
     <p className="small muted">Agent chọn tâm trạng và dùng sound effect thế nào nằm trong Hướng dẫn sản xuất (tab Nội dung).</p>
   </>

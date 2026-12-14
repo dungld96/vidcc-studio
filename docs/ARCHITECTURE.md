@@ -177,9 +177,13 @@ draft with `channel.py template <id>` (the human's own fields become proposals);
 (`meta.assistant.pickTemplate`) tells it to. Music palettes: `chamber`, `bright`, `ambient` (`music.py` `PALETTES`;
 a new one also goes in `sounds.ts` `PALETTES` and `AudioPanel`'s moods).
 
-**Music library** (`toolkit/musiclib.py`, `style.ts` `copyMusicToProject`): `<channel>/music/` holds the channel's own
-clips, named `<GROUP>-<NN>[ title].mp3` (BED, TEN, REV, AFT, STING), each with an optional `<same name>.json`
-(`title`, `mood`, `tags`, `loop`, `gain_db`). Copied to `channel/music/` with the style; app start copies it again
+**Music library** (`toolkit/musiclib.py`, `style.ts` `copyMusicToProject`, `musiclibrary.ts`): `<channel>/music/` holds
+the channel's own clips, named `<GROUP>-<NN>[ title].mp3` (BED, TEN, REV, AFT, STING), each with an optional
+`<same name>.json` (`title`, `mood`, `tags`, `loop`, `gain_db`). The channel page (tab Âm thanh, and the draft page) manages
+it (`MusicLibrary.tsx`): adding copies files in under the next free number of their group (a file already named by the
+convention keeps its group and title), a new group or title renames the file and its `.json` (other keys kept), files
+copied in by hand without the convention are listed to be given a group (`adoptMusic`). Edits run under the channel lock
+and bump `rev`. Copied to `channel/music/` with the style; app start copies it again
 into projects whose copy lists other files (`musicBehind`). The agent writes `work/music_cues.json` (mood per plan
 chapter, optional clip; `by: human` kept) and sets `audio.json` `source: "library"`; `music.py` then builds
 `work/audio/music.wav` from it (`musiclib.wanted`/`render`: clips levelled to -20 LUFS, loops crossfaded, a non-looping

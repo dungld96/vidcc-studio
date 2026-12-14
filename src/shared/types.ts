@@ -622,6 +622,22 @@ export interface MusicSettings {
   stings?: { t: number; clip: string }[]
   library?: number
 }
+/** A clip of the channel's music library (<channel>/music/, `musiclibrary.ts`; toolkit/musiclib.py reads the project's copy).
+ * The file is named `<group>-<NN>[ title].<ext>`; mood, tags and loop live in the `.json` next to it. */
+export type MusicGroup = 'BED' | 'TEN' | 'REV' | 'AFT' | 'STING'
+export type MusicClipMood = 'investigation' | 'tension' | 'reveal' | 'aftermath' | 'sting'
+export interface MusicClip {
+  id: string               // BED-01
+  file: string             // the file name in <channel>/music/
+  group: MusicGroup
+  title: string
+  mood: MusicClipMood
+  tags: string[]
+  loop: boolean
+  bytes: number
+}
+export interface MusicClipEdit { group?: MusicGroup; title?: string; mood?: MusicClipMood; tags?: string[]; loop?: boolean }
+
 export interface MusicStatus {
   exists: boolean
   fresh: boolean

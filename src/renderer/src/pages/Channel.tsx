@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ChannelSummary, StyleTemplate } from '@shared/types'
 import { LANGUAGES, languageName } from '@shared/types'
 import { api, errMsg } from '../lib'
+import MusicLibrary from '../components/MusicLibrary'
 import StockLibrary from '../components/StockLibrary'
 import { ChannelDrive } from '../components/ChannelDefaults'
 import ChannelAssistantPanel from '../components/ChannelReview'
@@ -198,6 +199,7 @@ export default function ChannelPage(props: { id: string; channels: ChannelSummar
       <p className="small muted">Thư mục: {ch.dir}</p>
       <ChannelAssistantPanel channel={ch} />
       <StockLibrary channel={ch} />
+      <MusicLibrary channel={ch} />
       <ChannelDrive channel={ch} />
     </div>
   )

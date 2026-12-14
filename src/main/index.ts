@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, MusicClipEdit, MusicGroup, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
@@ -12,6 +12,7 @@ import { copyStyleToProject } from './style'
 import * as sfx from './sfx'
 import { startFreesoundProxy } from './freesound'
 import * as sfxLib from './sfxlibrary'
+import * as musicLib from './musiclibrary'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -594,6 +595,22 @@ function registerIpc() {
     return true
   })
   h('sfxlib:remove', (cid: string, id: string) => sfxLib.removeChannelSfx(cid, id))
+  // the channel's background-music library (<channel>/music/): the channel page, or files copied in by hand
+  h('music:list', (cid: string) => musicLib.listMusic(cid))
+  h('music:add', async (cid: string, o: { group: MusicGroup }) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'], filters: [{ name: 'Nhạc', extensions: musicLib.MUSIC_EXT }] })
+    if (!r.filePaths.length) return []
+    return musicLib.addMusic(cid, r.filePaths, o)
+  })
+  h('music:update', (cid: string, file: string, e: MusicClipEdit) => musicLib.updateMusic(cid, file, e))
+  h('music:remove', (cid: string, file: string) => musicLib.removeMusic(cid, file))
+  h('music:adopt', (cid: string, file: string, group: MusicGroup) => musicLib.adoptMusic(cid, file, group))
+  h('music:openDir', async (cid: string) => {
+    const d = musicLib.listMusic(cid).dir
+    mkdirSync(d, { recursive: true })
+    const err = await shell.openPath(d)
+    if (err) throw new Error(err)
+  })
   hp('sfxlib:promote', (id: string, dlId: string) => {
     const cid = listProjects().find((x) => x.id === id)?.channelId
     if (!cid) throw new Error('Dự án không thuộc kênh nào')

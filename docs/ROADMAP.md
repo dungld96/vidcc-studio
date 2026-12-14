@@ -93,6 +93,8 @@ Preset là mặc định của kênh (3.5), dự án chép lại khi tạo.
 - [x] Thư viện nhạc của kênh (`<kênh>/music/`, BED/TEN/REV/AFT/STING): agent gắn tâm trạng cho từng chương và chọn
       đoạn nhạc (không lặp hai chương liền nhau), nối có crossfade, đoạn chuyển ở đầu chương, ghi vào report; thư viện
       trống thì không có nhạc, không lỗi
+- [x] Quản lý thư viện nhạc trên trang kênh (cả kênh nháp): thêm nhiều file, app tự đặt tên NHÓM-SỐ, chọn nhóm / tâm
+      trạng / tag / lặp, nghe thử, đổi tên, xoá; chép file vào thư mục bằng tay vẫn dùng được
 - [ ] Chạy thật trên Windows với 12 đoạn nhạc của The Collateral
 - **Xong khi:** bật/tắt nhạc nền theo dự án, âm lượng đều.
 
