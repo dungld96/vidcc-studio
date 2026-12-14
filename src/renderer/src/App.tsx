@@ -5,6 +5,7 @@ import QueueAdd from './pages/QueueAdd'
 import ProjectView from './pages/Project'
 import SettingsPage from './pages/Settings'
 import ChannelPage, { NewChannel } from './pages/Channel'
+import MusicLibraryPage from './pages/MusicLibrary'
 import { api } from './lib'
 import { confirmLeave } from './unsaved'
 import { useChannels } from './channels'
@@ -12,7 +13,7 @@ import { useUpdate } from './components/UpdateCard'
 import logo from './assets/logo.png'
 
 export type View = { name: 'home'; notice?: string[] } | { name: 'new' } | { name: 'queue-add' } | { name: 'settings' } | { name: 'project'; id: string }
-  | { name: 'channel'; id: string } | { name: 'channel-new' }
+  | { name: 'channel'; id: string } | { name: 'channel-new' } | { name: 'music' }
 
 const NEW_CHANNEL = '__new__'
 
@@ -32,6 +33,8 @@ export default function App() {
     api.checks().then((c) => setNeedsSetup(c.some((x) => !x.ok && x.name !== 'Google Drive')))
   }, [view.name])
   useEffect(() => { api.settings.get().then((s) => setSaved(s.currentChannel)) }, [])
+  // "Mở Thư viện nhạc" on the channel page
+  useEffect(() => { const f = () => setView({ name: 'music' }); window.addEventListener('vidcc:open-music', f); return () => window.removeEventListener('vidcc:open-music', f) })
 
   // The channel the app works in (3.5): the one last chosen, else the first one
   const current = channels && saved !== undefined ? (channels.find((c) => c.id === saved) ?? channels[0] ?? null) : null
@@ -67,6 +70,7 @@ export default function App() {
             ⟳ Cập nhật {update.version}
           </button>
         )}
+        <button className={`ghost ${view.name === 'music' ? 'on' : ''}`} title="Thư viện nhạc nền dùng chung cho mọi kênh" onClick={() => setView({ name: 'music' })}>♪ Nhạc</button>
         <button className="ghost" disabled={!current || current.status === 'draft'}
           title={!current ? 'Tạo kênh trước' : current.status === 'draft' ? 'Kênh còn là bản nháp: duyệt và kích hoạt trước' : `Dự án mới trong kênh ${current.name}`}
           onClick={() => setView({ name: 'new' })}>+ Dự án mới</button>
@@ -81,6 +85,7 @@ export default function App() {
         {view.name === 'queue-add' && current && <QueueAdd channel={current} onDone={(refused) => setView({ name: 'home', notice: refused })} onCancel={() => setView({ name: 'home' })} />}
         {view.name === 'new' && current && <NewProject channel={current} onCreated={(id) => setView({ name: 'project', id })} onCancel={() => setView({ name: 'home' })} />}
         {view.name === 'settings' && <SettingsPage />}
+        {view.name === 'music' && <MusicLibraryPage />}
         {view.name === 'project' && <ProjectView id={view.id} />}
         {view.name === 'channel' && <ChannelPage id={view.id} channels={channels} />}
         {view.name === 'channel-new' && <NewChannel channels={channels} onCreated={(id) => { setSaved(id); api.settings.save({ currentChannel: id }); setView({ name: 'channel', id }) }}

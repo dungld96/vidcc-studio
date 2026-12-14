@@ -16,6 +16,7 @@ import { withLock } from './locks'
 import { copyOne } from './copy'
 import * as thumb from './thumbprofile'
 import * as style from './style'
+import * as musicLib from './musiclibrary'
 import * as google from './google'
 import {
   freeDir, isChannelDir, listProjects, readJson, readJsonStrict, readMeta, setProjectDir, writeJson
@@ -327,6 +328,7 @@ export function moveProjectInto(projectDir: string, channelId: string): string {
 export function refreshProjectChannel(projectDir: string, channelId: string): void {
   thumb.copyProfileToProject(channelDir(channelId), projectDir)
   style.copyStyleToProject(channelDir(channelId), projectDir)
+  musicLib.syncProjectMusic(projectDir)   // the clips of the channel's music sets
   writeProjectNotes(projectDir, getChannel(channelId).defaults.notes)
   writeProjectTitle(projectDir, getChannel(channelId))
   patchProjectMeta(projectDir, { channel: snapshotOf(getChannel(channelId)) })
@@ -346,8 +348,6 @@ export function ensureProjectProfiles(): void {
     // a project from before styles: the channel's style, which for an older channel is what the project always had
     if (!style.projectHasStyle(p.dir)) {
       try { style.copyStyleToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('style copy', p.dir, e) }
-    } else if (style.musicBehind(channelDir(p.channelId), p.dir)) {
-      try { style.copyMusicToProject(channelDir(p.channelId), p.dir) } catch (e) { console.warn('music copy', p.dir, e) }
     }
   }
 }

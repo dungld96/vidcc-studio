@@ -1,6 +1,6 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
-  AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, StyleTemplate, SfxEdit, SfxLibEntry, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, MusicClip, MusicClipEdit, MusicGroup, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
+  AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, StyleTemplate, SfxEdit, SfxLibEntry, SfxSound, SfxState, ChannelDefaults, ChannelDraft, ChannelSummary, DraftField, CheckResult, ThumbPreview, ThumbProfile, ThumbStyle, QueueBatchInput, QueueState, MusicStatus, MusicClipEdit, MusicLibraryState, MusicSet, StockClip, StockKind, FeedEvent, NewProjectInput, ProjectMeta, ProjectSnapshot, ProjectSummary, PlanLimits, PlanSaveResult, PushEvent, UsageEstimate, Settings, ShotEdit, ThumbImport, ThumbPrompt, ThumbText, BotStatus, BotVia, UpdateState
 } from '@shared/types'
 
 const inv = <T>(ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -122,14 +122,21 @@ const api = {
     /** a sound fetched for a project (dl:<id>) into its channel's library */
     promote: (projectId: string, dlId: string) => inv<SfxLibEntry>('sfxlib:promote', projectId, dlId)
   },
-  /** a channel's background-music library (<channel>/music/): GROUP-NN[ title].mp3 + .json, read by toolkit/musiclib.py */
+  /** the app's music library (musiclibrary.ts): one for every channel; a channel picks its sets */
   musicLib: {
-    list: (cid: string) => inv<{ clips: MusicClip[]; unnamed: string[]; dir: string }>('music:list', cid),
-    add: (cid: string, o: { group: MusicGroup }) => inv<MusicClip[]>('music:add', cid, o),
-    update: (cid: string, file: string, e: MusicClipEdit) => inv<void>('music:update', cid, file, e),
-    remove: (cid: string, file: string) => inv<void>('music:remove', cid, file),
-    adopt: (cid: string, file: string, group: MusicGroup) => inv<void>('music:adopt', cid, file, group),
-    openDir: (cid: string) => inv<void>('music:openDir', cid)
+    get: () => inv<MusicLibraryState>('music:library'),
+    /** paths: dropped files/folders; null: ask with a dialog (files or a folder) */
+    import: (paths: string[] | null, how: 'files' | 'folder' = 'files', sets?: string[]) =>
+      inv<{ added: number; known: number } | null>('music:import', paths, how, sets),
+    update: (uids: string[], e: MusicClipEdit) => inv<void>('music:update', uids, e),
+    remove: (uids: string[]) => inv<void>('music:remove', uids),
+    createSet: (name: string) => inv<MusicSet>('music:createSet', name),
+    renameSet: (id: string, name: string) => inv<void>('music:renameSet', id, name),
+    deleteSet: (id: string) => inv<void>('music:deleteSet', id),
+    channelSets: (cid: string, sets: string[]) => inv<void>('music:channelSets', cid, sets),
+    openDir: () => inv<void>('music:openDir'),
+    /** the paths of dropped files (drag and drop onto the library screen) */
+    pathOf: (f: File) => webUtils.getPathForFile(f)
   },
   /** a channel's production style (<channel>/style/, 1.9): look, music, sound effects + the guide the agent follows */
   style: {

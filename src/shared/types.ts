@@ -61,6 +61,8 @@ export interface ChannelConfig {
   defaults: ChannelDefaults
   /** Drive folder the channel's videos are delivered to (the human still presses upload) */
   driveFolder: { folderId: string; url: string } | null
+  /** the music library's sets this channel's videos draw from ('*' = the whole library; none: the generated score) */
+  musicSets?: string[]
 }
 /** A new project's starting point. `brief`, `mode`, `light` fill the form; `render` / `audio` become the project's
  * work/render.json / work/audio.json (only the keys set); `notes` is copied into the project (channel/notes.md) as the
@@ -622,21 +624,46 @@ export interface MusicSettings {
   stings?: { t: number; clip: string }[]
   library?: number
 }
-/** A clip of the channel's music library (<channel>/music/, `musiclibrary.ts`; toolkit/musiclib.py reads the project's copy).
- * The file is named `<group>-<NN>[ title].<ext>`; mood, tags and loop live in the `.json` next to it. */
+/** The app's music library (`musiclibrary.ts`): every clip once, in <projectsRoot>/_music/ (library.json + files/).
+ * A channel picks sets (`ChannelConfig.musicSets`); a project gets the clips of its channel's sets as channel/music/
+ * (`GROUP-NN title.mp3` + `.json`), which toolkit/musiclib.py reads. */
 export type MusicGroup = 'BED' | 'TEN' | 'REV' | 'AFT' | 'STING'
 export type MusicClipMood = 'investigation' | 'tension' | 'reveal' | 'aftermath' | 'sting'
 export interface MusicClip {
-  id: string               // BED-01
-  file: string             // the file name in <channel>/music/
-  group: MusicGroup
+  uid: string              // stable (usage, sets); the file in _music/files/ is <uid>.<ext>
+  num: number              // with the group: the id the agent sees, BED-01 (0 while the clip has no group)
+  group: MusicGroup | null // null: not labelled yet (see suggest); such a clip reaches no project
   title: string
   mood: MusicClipMood
   tags: string[]
   loop: boolean
-  bytes: number
+  gain_db: number
+  sets: string[]           // MusicSet ids
+  ext: string              // .mp3
+  origin: string           // the file name it was imported from
+  length: number | null    // seconds, decoded
+  lufs: number | null
+  addedAt: number
+  /** a group proposed at import (words in the file name, or the sound itself) for the human to accept */
+  suggest?: { group: MusicGroup; why: string } | null
 }
-export interface MusicClipEdit { group?: MusicGroup; title?: string; mood?: MusicClipMood; tags?: string[]; loop?: boolean }
+export interface MusicSet { id: string; name: string }
+export interface MusicUse { project: string; name: string; at: number }
+export interface MusicLibraryState {
+  clips: (MusicClip & { id: string; uses: MusicUse[] })[]
+  sets: MusicSet[]
+  dir: string
+  /** an import in progress */
+  importing: { done: number; total: number } | null
+  /** the toolkit is installed: files get measured and a suggested group (else only names are read) */
+  analyzer: boolean
+}
+export interface MusicClipEdit {
+  group?: MusicGroup; title?: string; mood?: MusicClipMood; loop?: boolean; gain_db?: number
+  tags?: string[]; addTags?: string[]; removeTags?: string[]; addSets?: string[]; removeSets?: string[]
+  /** take the suggested group */
+  acceptSuggestion?: boolean
+}
 
 export interface MusicStatus {
   exists: boolean
@@ -805,3 +832,4 @@ export type PushEvent =
   | { kind: 'limits'; limits: PlanLimits }
   | { kind: 'update'; update: UpdateState }
   | { kind: 'bot'; via: BotVia; status: BotStatus }
+  | { kind: 'music-library' }

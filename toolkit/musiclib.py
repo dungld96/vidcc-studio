@@ -5,9 +5,11 @@
   python musiclib.py <project> pick               # fill the missing clips in work/music_cues.json
   python musiclib.py <project> check              # what is wrong with the cues (exit 1 when something is)
   python musiclib.py <project> report             # the choices as Markdown, for output/report.md
+  python musiclib.py --analyze <file>...          # the app's library: length, loudness, suggested group (JSON lines)
 
-The library is the channel's folder `<channel>/music/`, copied into the project as `channel/music/` (like the
-production style). A clip is an audio file named `<GROUP>-<NN>[ anything].mp3` (also .wav/.m4a/.ogg/.flac):
+The clips are the project's `channel/music/`: the app writes there the clips of the sets its channel picked from the
+app's music library (musiclibrary.ts), with usage.json (videos per clip: `pick` prefers the less used). A clip is an
+audio file named `<GROUP>-<NN>[ anything].mp3` (also .wav/.m4a/.ogg/.flac):
 
   BED   investigation bed, almost no melody, sits under narration (loops)
   TEN   tension, slow pulse (loops)
@@ -16,7 +18,7 @@ production style). A clip is an audio file named `<GROUP>-<NN>[ anything].mp3` (
   STING a 3-5 s transition, played at chapter changes
 
 An optional `<same name>.json` next to a clip overrides what the name implies:
-  {"title": "Money Trail", "mood": "tension", "tags": ["pulse", "synth"], "loop": true, "gain_db": 0}
+  {"uid": "a1b2c3", "title": "Money Trail", "mood": "tension", "tags": ["pulse", "synth"], "loop": true, "gain_db": 0}
 
 work/music_cues.json, written by the agent (one entry per chapter of work/plan.json, in order; the opening
 belongs to the first):
@@ -87,6 +89,7 @@ def clips(p) -> list[dict]:
     d = library_dir(p)
     if not d.is_dir():
         return []
+    usage = read_json(d / "usage.json", {}) or {}   # the app-wide library's record: videos per clip (by uid)
     cache_f = p.work / "audio" / "musiclib_cache.json"
     cache = read_json(cache_f, {}) or {}
     out, changed = [], False
@@ -109,7 +112,8 @@ def clips(p) -> list[dict]:
                 print(f"WARNING: {f.name}: cannot be read ({e}); skipped", file=sys.stderr)
                 continue
             cache[f.name], changed = c, True
-        out.append({"id": cid, "group": group, "file": f"channel/music/{f.name}", "title": side.get("title") or m.group(3).strip() or cid,
+        out.append({"id": cid, "uid": side.get("uid") or cid, "uses": int((usage.get(side.get("uid") or cid) or {}).get("uses") or 0),
+                    "group": group, "file": f"channel/music/{f.name}", "title": side.get("title") or m.group(3).strip() or cid,
                     "mood": side.get("mood") or mood, "tags": side.get("tags") or [], "loop": bool(side.get("loop", loop)),
                     "gain_db": float(side.get("gain_db") or 0), "length": c["length"], "lufs": c["lufs"], "sig": c["sig"]})
     if changed:
@@ -151,7 +155,8 @@ def resolve(cues: dict, segs: list[dict], lib: list[dict]) -> list[dict]:
         if auto:
             pool = [c for c in music if c["mood"] == mood] or [c for c in music if c["group"] == "BED"] or music
             pool = [c for c in pool if c["id"] != prev] or pool
-            clip = min(pool, key=lambda c: (used.get(c["id"], 0), c["id"])) if pool else None
+            # least used in this video, then across the channel's earlier videos: videos should not sound alike
+            clip = min(pool, key=lambda c: (used.get(c["id"], 0), c.get("uses", 0), c["id"])) if pool else None
         if clip:
             used[clip["id"]] = used.get(clip["id"], 0) + 1
         out.append({**sg, "mood": mood, "clip": clip["id"] if clip else None, "auto": auto, "why": e.get("why", ""),
@@ -185,8 +190,10 @@ def wanted(p, plan: dict) -> dict:
             "chapters": [s["s"] for s in segs],
             "cues": [{"s": x["s"], "e": x["e"], "title": x["title"], "mood": x["mood"], "clip": x["clip"]} for x in picks],
             "stings": stings_at(segs, lib, cfg, cues),
-            "clips": hashlib.sha1(json.dumps(sorted((c["id"], c["sig"], c["loop"], c["gain_db"]) for c in lib if c["id"] in used))
-                                  .encode()).hexdigest()[:12],
+            # a clip of the app's library is known by its uid (a re-copied file keeps it); a hand-made one by its file
+            "clips": hashlib.sha1(json.dumps(sorted((c["id"], c["uid"] if c["uid"] != c["id"] else c["sig"], c["loop"],
+                                                     c["gain_db"]) for c in lib if c["id"] in used)).encode()).hexdigest()[:12],
+            "uids": {c["id"]: c["uid"] for c in lib if c["id"] in used},   # which videos used which clip (the app)
             "settings": cfg, "library": len(lib)}
 
 
@@ -280,7 +287,77 @@ def render(p, want: dict, dest: Path, progress=None) -> None:
 
 
 # --------------------------------------------------------------------------- commands
+# --------------------------------------------------------------------------- analysis (the app's music library)
+KEYWORDS = [   # (group, words in a file name)
+    ("STING", ("sting", "transition", "stinger", "hit", "whoosh", "impact", "swoosh")),
+    ("REV", ("reveal", "rise", "rising", "riser", "build", "buildup", "climax", "crescendo")),
+    ("TEN", ("tension", "tense", "suspense", "pulse", "thriller", "danger", "chase", "money trail")),
+    ("AFT", ("aftermath", "sad", "grief", "loss", "lament", "elegy", "melancholy", "sorrow", "requiem")),
+    ("BED", ("bed", "underscore", "investigation", "ambient", "background", "drone", "atmosphere", "pad")),
+]
+
+
+def analyze(path: Path) -> dict:
+    """Length (decoded), loudness and a suggested group for one file of the app's library:
+    from a GROUP-NN name (certain), words in the name, else the sound (energy rise, pulse, dynamics)."""
+    import numpy as np
+    out: dict = {"file": str(path)}
+    sr = 11025
+    raw = subprocess.run([ffmpeg_bin(), "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                         capture_output=True).stdout
+    x = np.frombuffer(raw, np.float32)
+    if not len(x):
+        return {**out, "error": "cannot decode"}
+    out["length"] = round(len(x) / sr, 2)
+    try:
+        out["lufs"] = loudness(path)
+    except Exception:
+        out["lufs"] = None
+    m = NAME.match(path.stem)
+    if m and m.group(1).upper() in GROUPS:
+        g = m.group(1).upper()
+        return {**out, "group": g, "title": m.group(3).strip(), "suggest": None}
+    low = path.stem.lower().replace("_", " ").replace("-", " ")
+    for g, words in KEYWORDS:
+        w = next((w for w in words if re.search(rf"\b{re.escape(w)}\b", low)), None)
+        if w:
+            return {**out, "suggest": {"group": g, "why": f"tên file có “{w}”"}}
+    # the sound: 0.25 s frames
+    fr = int(sr * 0.25)
+    n = len(x) // fr
+    e = np.sqrt((x[: n * fr].reshape(n, fr) ** 2).mean(1)) + 1e-6
+    db = 20 * np.log10(e)
+    if out["length"] < 10:
+        return {**out, "suggest": {"group": "STING", "why": f"ngắn ({out['length']:.0f} s)"}}
+    third = max(1, n // 3)
+    rise = float(np.median(db[-third:]) - np.median(db[:third]))
+    dyn = float(np.percentile(db, 95) - np.percentile(db, 10))
+    on = np.maximum(0, np.diff(db))
+    on = on - on.mean()
+    ac = np.correlate(on, on, "full")[len(on) - 1:]
+    ac = ac / (ac[0] + 1e-9)
+    pulse = float(ac[2:9].max()) if len(ac) > 9 else 0.0     # a repeat every 0.5-2 s
+    feats = {"rise_db": round(rise, 1), "dynamics_db": round(dyn, 1), "pulse": round(pulse, 2)}
+    if rise > 6:
+        sug = ("REV", f"âm lượng dâng {rise:.0f} dB từ đầu tới cuối")
+    elif pulse > 0.3:
+        sug = ("TEN", "có nhịp đập đều")
+    elif dyn < 10:
+        sug = ("BED", "đều, ít biến động")
+    else:
+        sug = ("AFT", "không rõ nhịp, có biến động (đoán, nên nghe lại)")
+    return {**out, "features": feats, "suggest": {"group": sug[0], "why": sug[1]}}
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--analyze":   # the app's library: no project
+        for f in sys.argv[2:]:
+            try:
+                r = analyze(Path(f))
+            except Exception as e:
+                r = {"file": f, "error": str(e)}
+            print(json.dumps(r, ensure_ascii=False), flush=True)
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
     ap.add_argument("cmd", choices=["list", "pick", "check", "report"])

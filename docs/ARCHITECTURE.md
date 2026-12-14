@@ -140,7 +140,7 @@ tab shows the flags (`qaOf` in `types.ts`).
   rest; notes → `channel/notes.md`.
 - Google: a channel may sign in with its own account (`<userData>/channels/<id>/google-token.bin`, `accountFor` in
   `google.ts`), else the shared one; its `driveFolder` is where new projects deliver.
-- The agent may not edit `channel.json`, `clips/`, `thumbnail/`, `style/`, `sfx/`, `music/` nor the project's `channel/` copy
+- The agent may not edit `channel.json`, `clips/`, `thumbnail/`, `style/`, `sfx/`, `music/`, the app's `_music/` library nor the project's `channel/` copy
   (deny rules in `guard.ts`).
 
 **Channel assistant** (step 5, `assistant.ts`, `playbook/CHANNEL.md`, `toolkit/channel.py`): `<channel>/assistant/` is
@@ -177,20 +177,27 @@ draft with `channel.py template <id>` (the human's own fields become proposals);
 (`meta.assistant.pickTemplate`) tells it to. Music palettes: `chamber`, `bright`, `ambient` (`music.py` `PALETTES`;
 a new one also goes in `sounds.ts` `PALETTES` and `AudioPanel`'s moods).
 
-**Music library** (`toolkit/musiclib.py`, `style.ts` `copyMusicToProject`, `musiclibrary.ts`): `<channel>/music/` holds
-the channel's own clips, named `<GROUP>-<NN>[ title].mp3` (BED, TEN, REV, AFT, STING), each with an optional
-`<same name>.json` (`title`, `mood`, `tags`, `loop`, `gain_db`). The channel page (tab Âm thanh, and the draft page) manages
-it (`MusicLibrary.tsx`): adding copies files in under the next free number of their group (a file already named by the
-convention keeps its group and title), a new group or title renames the file and its `.json` (other keys kept), files
-copied in by hand without the convention are listed to be given a group (`adoptMusic`). Edits run under the channel lock
-and bump `rev`. Copied to `channel/music/` with the style; app start copies it again
-into projects whose copy lists other files (`musicBehind`). The agent writes `work/music_cues.json` (mood per plan
-chapter, optional clip; `by: human` kept) and sets `audio.json` `source: "library"`; `music.py` then builds
-`work/audio/music.wav` from it (`musiclib.wanted`/`render`: clips levelled to -20 LUFS, loops crossfaded, a non-looping
-clip followed by a bed, chapters crossfaded, stings at chapter changes; numbers in `style.json` `music.library`), and
-`music.json` holds what it was built from for `--status`. Length and loudness are measured by decoding, cached in
-`work/audio/musiclib_cache.json`. An empty library: no music.wav, `mix.py` mixes without music. `mix.py`'s key adds the
-build time for a library track.
+**Music library** (`musiclibrary.ts`, screen `pages/MusicLibrary.tsx` "♪ Nhạc", `toolkit/musiclib.py`): one for the app,
+`<projectsRoot>/_music/library.json` (`MusicClip`: uid, group + num = the id `BED-01`, title, mood, tags, loop, gain_db,
+sets, length, lufs, suggest) + `files/<uid>.<ext>`; only the main process writes it. Importing (files, folders, drag
+and drop: `webUtils.getPathForFile`) copies the files in (same content, by sha1, is skipped), then
+`musiclib.py --analyze` measures them (decoded length, loudness) and, when the group is not in the name
+(`GROUP-NN title`), suggests one from words in the name or the sound (rise, pulse, dynamics); a clip without a group
+reaches no project until the human accepts or picks one. The screen is a virtualised table (search, filters by
+set/group/mood/tag/length, sort, many-at-once edits, a player at the bottom) with sets on the side. A channel picks
+sets (`ChannelConfig.musicSets`, `'*'` = all; ⚙ Kênh → Âm thanh, `MusicSets.tsx`). `syncProjectMusic` gives a project
+its channel's clips as `channel/music/GROUP-NN title.ext` (hard links, a copy across drives) + `.json` (uid, mood, tags,
+loop, gain_db) + `usage.json` (videos per uid, from every project's `work/audio/music.json` `uids`, this one excluded):
+at creation, "Cập nhật theo kênh" and app start, rewritten only when its key changes. Files copied into
+`<channel>/music/` by hand join the library at app start / when the screen opens (`absorbChannelFolders`, a set named
+after the channel, which the channel then uses; `imported` keeps a deleted one from coming back).
+
+In the project the agent writes `work/music_cues.json` (mood per plan chapter, optional clip; `by: human` kept) and sets
+`audio.json` `source: "library"`; `musiclib.py pick` prefers clips less used in this video, then across earlier videos.
+`music.py` builds `work/audio/music.wav` from it (`musiclib.wanted`/`render`: clips levelled to -20 LUFS, loops
+crossfaded, a non-looping clip followed by a bed, chapters crossfaded, stings at chapter changes; numbers in
+`style.json` `music.library`); `music.json` holds what it was built from (`uids` too). An empty library: no music.wav,
+`mix.py` mixes without music. `mix.py`'s key adds the build time for a library track.
 
 **Sound effects** (`toolkit/sfx.py`, `work/sfx.json`): procedural sounds; automatic accents computed from the plan
 (muted ones listed); the human's cues (`by: human` / `locked`) never changed by the agent; `mix.py` builds the tracks
@@ -277,7 +284,8 @@ python toolkit/plan.py <project>                    # shot list
 python toolkit/review_shots.py <project> sheets|flag|ok|candidates|swap|status
 python toolkit/render.py <project> [--still 12.5]   # render changed segments / one frame; --check: stale segments
 python toolkit/music.py <project> [--mood somber]   # generated score (or the library track); --status / --if-stale
-python toolkit/musiclib.py <project> list|pick|check|report   # the channel's music library, clip per chapter
+python toolkit/musiclib.py <project> list|pick|check|report   # the channel's music clips, one per chapter
+python toolkit/musiclib.py --analyze <file>...          # the app's library: length, loudness, suggested group
 python toolkit/sfx.py <project> sounds|add|check|search|get|credits   # --sample <name> <out.wav>: one sound alone
 python toolkit/mix.py <project> [--preview 0 60]    # music + sfx under the voice, -14 LUFS
 python toolkit/assemble.py <project> [--light]      # render stale segments, join, verify, music + mix; --light: 720p copy

@@ -92,23 +92,6 @@ export function copyStyleToProject(channelDir: string, projectDir: string): void
   const lib = join(projectDir, 'channel', 'sfx')
   rmSync(lib, { recursive: true, force: true })
   if (existsSync(join(channelDir, 'sfx', 'library.json'))) cpSync(join(channelDir, 'sfx'), lib, { recursive: true })
-  copyMusicToProject(channelDir, projectDir)
-}
-
-/** The channel's background-music library (<channel>/music/: BED-01.mp3, TEN-01 Money Trail.mp3…, optional .json next
- * to each), copied as channel/music/ where toolkit/musiclib.py reads it. The human fills the folder by hand. */
-export const MUSIC = 'music'
-export function copyMusicToProject(channelDir: string, projectDir: string): void {
-  const dest = join(projectDir, 'channel', MUSIC)
-  rmSync(dest, { recursive: true, force: true })
-  if (existsSync(join(channelDir, MUSIC))) cpSync(join(channelDir, MUSIC), dest, { recursive: true })
-}
-
-/** The channel has music the project's copy lacks (files dropped in after the project was made): app start copies them. */
-export function musicBehind(channelDir: string, projectDir: string): boolean {
-  const names = (d: string) => { try { return readdirSync(d).sort().join('|') } catch { return '' } }
-  const have = names(join(channelDir, MUSIC))
-  return have !== '' && have !== names(join(projectDir, 'channel', MUSIC))
 }
 
 /** The genre's picture style for an image-generation AI (style.json "thumbnail_ai" of the template), merged into the

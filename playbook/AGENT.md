@@ -178,14 +178,16 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
      `"seed"`), keep them and only add what is missing. `assemble.py` composes the score (`music.py`; recomposed
      by itself whenever mood, variation, accents or the plan's timing changed — `music.py . --status` tells),
      ducks it under the voice and normalises to -14 LUFS (`mix.py`).
-   - **The channel's music library**, when it has one (`musiclib.py . list`; clips in `channel/music/`: BED
+   - **The channel's music library**, when it has one (`musiclib.py . list`; the clips of the sets the channel picked
+     from the app's library, in `channel/music/`: BED
      investigation beds, TEN tension, REV reveal, AFT aftermath, STING chapter transitions). Then the music comes
      from it instead of the generated score, unless `work/audio.json` already names another source (the human's
      choice stands). Read the narration chapter by chapter and give each chapter of `work/plan.json` a mood
      (`investigation`, `tension`, `reveal`, `aftermath`) in `work/music_cues.json`, in plan order, with a short
      reason; name a clip only when one fits better than the rest (its title or tags, e.g. a regional colour):
      `{"chapters": [{"mood": "investigation", "why": "..."}, {"mood": "tension", "clip": "TEN-01", "why": "..."}]}`.
-     Then `musiclib.py . pick` (fills the clips, never the same clip in two chapters in a row), `musiclib.py . check`
+     Then `musiclib.py . pick` (fills the clips, never the same clip in two chapters in a row, the ones used least in
+     the channel's earlier videos first: videos should not sound alike), `musiclib.py . check`
      (fix every ✗), and set `"source": "library"` in `work/audio.json`. Entries `"by": "human"` are the human's:
      keep them. `assemble.py` builds the track (`music.py`: each chapter's clip looped with crossfades or followed by
      a bed, crossfades between chapters, a sting at each chapter change), `mix.py` ducks it under the voice and
