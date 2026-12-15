@@ -234,6 +234,10 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
   - [x] Hạn mức Codex ở `limits-codex.json`; bộ thử phát lại cho Codex; chạy thật với `codex app-server` + model giả
   - [x] Mục Codex (thử nghiệm) trong Cài đặt, đăng nhập Codex từ app (`account/login/start`), kiểm tra máy, nhãn
         Codex ở Dự án mới và đầu trang dự án
+  - [x] Lỗi "PreToolUse hook exited with code 1" chặn mọi lệnh (thử trên Windows): guard.py đọc đầu vào bằng UTF-8
+        (không theo bảng mã của máy), không còn lỗi khi `tool_input` không phải object; lỗi bất ngờ thoát mã 2 kèm
+        lý do (Codex bỏ stderr của mọi mã khác); app chạy `guard.py --selftest` như Codex trước mỗi phiên và báo
+        lỗi thật lên bảng tin (`codexGuardProblem`)
   - [ ] Chạy thật trên Windows với tài khoản ChatGPT: đăng nhập, một dự án mẫu ra `final.mp4`
 - [~] Giai đoạn 4: A/B chất lượng trên 3 video thật, Codex ẩn sau cờ Thử nghiệm (quy trình: `docs/AB-TEST.md`)
   - [x] `scripts/ab/pair.mjs` (một dự án → bản Claude Code + bản Codex cùng đầu vào), `scripts/ab/report.py` (số liệu

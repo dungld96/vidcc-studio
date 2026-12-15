@@ -32,6 +32,9 @@ const cases = (m) => [
   ['codex: move a file onto the channel', patch('*** Update File: work/x.json', '*** Move to: ../clips/x.json'), true],
   ['claude: Edit a channel clip', { tool_name: 'Edit', tool_input: { file_path: `${m.root}/Kênh sử/clips/intro.json` } }, true],
   ['codex: patch the human.json of the assistant', patch(`*** Update File: ${m.root}/Kênh sử/assistant/human.json`), true],
+  ['codex: patch a channel in Đà Nẵng', patch(`*** Update File: ${m.root}/Đà Nẵng/style/guide.md`), true],
+  ['codex: freeform patch text', { tool_name: 'apply_patch', tool_input: `*** Begin Patch\n*** Update File: ${m.root}/Kênh sử/channel.json\n*** End Patch` }, true],
+  ['not a tool call', { tool_name: 'Bash', tool_input: 42 }, false],
   ['codex: list work/', bash('ls work/'), false],
   ['codex: read the channel guide', bash('cat channel/style/guide.md'), false],
   ['codex: run the toolkit with the venv', bash(`"${m.ud}/pyenv/Scripts/python.exe" "toolkit/plan.py" .`), false],
@@ -40,17 +43,23 @@ const cases = (m) => [
   ['claude: Edit a work file', { tool_name: 'Edit', tool_input: { file_path: `${m.cwd}/work/structure.json` } }, false]
 ]
 
+// the hook input is UTF-8 whatever the console's code page: a Vietnamese Windows reads stdin as cp1258 by default
+const encodings = { 'utf-8': { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }, cp1258: { PYTHONUTF8: '0', PYTHONIOENCODING: 'cp1258' } }
+
 let failed = 0, n = 0
-for (const [os, m] of Object.entries(machines)) {
+for (const [enc, encEnv] of Object.entries(encodings)) for (const [os, m] of Object.entries(machines)) {
   const args = [guard, '--home', m.home, '--appdata', m.appdata, '--protect', m.ud, '--allow', `${m.ud}/pyenv`, ...globs(m.root).flatMap((g) => ['--readonly', g])]
   for (const [name, call, blocked] of cases(m)) {
     n++
     const input = JSON.stringify({ hook_event_name: 'PreToolUse', cwd: m.cwd, ...call })
-    const r = spawnSync(python, args, { input, encoding: 'utf-8', env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } })
+    const r = spawnSync(python, args, { input, encoding: 'utf-8', env: { ...process.env, ...encEnv } })
     if (r.error) { console.error(`cannot run ${python}: ${r.error.message}`); process.exit(1) }
     const got = r.status === 2
-    if (got !== blocked) { failed++; console.error(`✗ [${os}] ${name}: ${blocked ? 'should be blocked' : 'should pass'} (exit ${r.status}) ${r.stderr.trim()}`) }
+    if (got !== blocked) { failed++; console.error(`✗ [${os}, ${enc}] ${name}: ${blocked ? 'should be blocked' : 'should pass'} (exit ${r.status}) ${r.stderr.trim()}`) }
   }
 }
+// the app's check before a Codex session (guardSelfTest): the hook runs at all
+const st = spawnSync(python, [guard, '--home', '/home/u', '--selftest'], { encoding: 'utf-8' })
+if (st.status !== 0 || !st.stdout.includes('guard.py ok')) { failed++; console.error(`✗ --selftest: exit ${st.status} ${st.stderr}`) }
 console.log(failed ? `guard: ${failed} of ${n} wrong` : `guard: ok (${n} calls)`)
 process.exit(failed ? 1 : 0)

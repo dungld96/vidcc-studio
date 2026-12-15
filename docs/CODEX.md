@@ -55,6 +55,13 @@ A compaction started with `thread/compact/start` ends with its own `turn/complet
   Read/Grep tool: reading files goes through the shell, which guard.py already checks.
 - A hook is a command **string**, run with `cmd.exe /C "…"` on Windows (`$SHELL -lc` elsewhere): quote every part.
   `commandWindows` overrides it on Windows. Failure policy defaults to continue: guard.py needs `onFailure: 'block'`.
+- Only exit 2 carries the hook's stderr to the model and the feed; for any other code Codex says just "hook exited
+  with code N" (and, with `onFailure: 'block'`, blocks the call). So guard.py turns its own errors into exit 2 with
+  the traceback, and before each session the app runs the guard command the way Codex does, with `--selftest`
+  (`codexGuardProblem` in `guard.ts`), to show why it cannot start (missing venv, Python, a cmd.exe problem).
+- The hook input is UTF-8; Python on Windows reads stdin with the console's code page (cp1252/cp1258), so guard.py
+  reads the bytes and decodes them itself. `tool_input` is any JSON value (an MCP tool's arguments), not always an
+  object.
 
 ## Sandbox, environment, shell
 

@@ -72,7 +72,7 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
   command line for `stopOrphan`. `thread/start` / `thread/resume` with the playbook + `playbook/CODEX.md` as
   `developerInstructions` and a config: workspace-write sandbox with network, no project AGENTS.md, the hooks
   (`codexHooks` in `guard.ts`: guard.py with the channel's files as `--readonly`, notes.py) with hook trust
-  bypassed, `*KEY*`/`*SECRET*`/`*TOKEN*` variables kept out of commands. A message during a turn waits for it and
+  bypassed (`prepare` first runs the guard command as Codex would, `--selftest`, and reports why it fails), `*KEY*`/`*SECRET*`/`*TOKEN*` variables kept out of commands. A message during a turn waits for it and
   starts the next (as with Claude Code); compaction is `thread/compact/start`; a refused turn is
   `usageLimitExceeded`; the ChatGPT plan's windows go to `<userData>/limits-codex.json`. Skills are copied to
   `.claude/skills` (the playbook's path) and `.agents/skills` (Codex's); `vidcc-reviewer` becomes
