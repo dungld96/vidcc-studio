@@ -11,11 +11,22 @@ export default function SfxLibrary(props: { channel: ChannelSummary }) {
   const [list, setList] = useState<SfxLibEntry[] | null>(null)
   const [form, setForm] = useState({ name: '', what: '', bed: false })
   const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
   const load = () => api.sfxLib.list(ch.id).then(setList).catch((e) => setErr(errMsg(e)))
   useEffect(() => { load() }, [ch.id, ch.rev])
   const add = async () => {
     setErr('')
     try { if (await api.sfxLib.add(ch.id, form)) { setForm({ name: '', what: '', bed: false }); load() } } catch (e) { setErr(errMsg(e)) }
+  }
+  // many files or whole folders: each takes its file name; the description and "Âm nền" apply to all of them
+  const addMany = async (how: 'files' | 'folder') => {
+    setErr(''); setNote('')
+    try {
+      const r = await api.sfxLib.addMany(ch.id, how, { what: form.what, bed: form.bed })
+      if (!r) return
+      setForm({ name: '', what: '', bed: false }); load()
+      setNote(`Đã thêm ${r.added} âm${r.known ? `, bỏ qua ${r.known} file đã có trong thư viện` : ''}.`)
+    } catch (e) { setErr(errMsg(e)) }
   }
   return (
     <section className="card">
@@ -45,7 +56,13 @@ export default function SfxLibrary(props: { channel: ChannelSummary }) {
         <label className="check small"><input type="checkbox" checked={form.bed} onChange={(e) => setForm({ ...form, bed: e.target.checked })} /> Âm nền (lặp được)</label>
         <button disabled={!form.name.trim()} onClick={add}>Thêm file…</button>
       </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <button className="ghost" onClick={() => addMany('files')}>Thêm nhiều file…</button>
+        <button className="ghost" onClick={() => addMany('folder')}>Thêm cả thư mục…</button>
+        <span className="small muted">Tên lấy từ tên file (để agent hiểu, đặt tên file rõ nghĩa, vd. <code>chuong_chua.wav</code>). Mô tả và “Âm nền” ở trên áp cho tất cả; file trùng nội dung được bỏ qua; tối đa 300 file mỗi lần.</span>
+      </div>
       <p className="small muted">Chỉ thêm âm bạn có quyền dùng trên YouTube.</p>
+      {note && <div className="banner ok-banner" onClick={() => setNote('')}>{note}</div>}
       {err && <div className="banner error" onClick={() => setErr('')}>{err}</div>}
     </section>
   )

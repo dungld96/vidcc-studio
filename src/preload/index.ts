@@ -11,7 +11,7 @@ const api = {
     save: (p: Partial<Settings>) => inv<Settings>('settings:save', p)
   },
   checks: () => inv<CheckResult[]>('checks:run'),
-  /** Codex as the agent (3.8, experimental): the app's own login */
+  /** Codex as the agent (3.8): the app's own login */
   codex: {
     status: () => inv<{ signedIn: boolean }>('codex:status'),
     login: () => inv<{ ok: boolean; message: string }>('codex:login')
@@ -123,6 +123,9 @@ const api = {
   sfxLib: {
     list: (cid: string) => inv<SfxLibEntry[]>('sfxlib:list', cid),
     add: (cid: string, o: { name: string; what: string; bed: boolean }) => inv<boolean>('sfxlib:add', cid, o),
+    /** many files or whole folders (null: the dialog was cancelled) */
+    addMany: (cid: string, how: 'files' | 'folder', o: { what: string; bed: boolean }) =>
+      inv<{ added: number; known: number } | null>('sfxlib:addMany', cid, how, o),
     remove: (cid: string, id: string) => inv<void>('sfxlib:remove', cid, id),
     /** a sound fetched for a project (dl:<id>) into its channel's library */
     promote: (projectId: string, dlId: string) => inv<SfxLibEntry>('sfxlib:promote', projectId, dlId)

@@ -6,11 +6,11 @@ import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentStatus, FeedEvent, LimitWait, ProjectMeta } from '@shared/types'
+import type { AgentKind, AgentStatus, FeedEvent, LimitWait, ProjectMeta } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
 import { posix, quoteArg, toolEnv, toolkitReady } from './env'
-import { agentKindOf, createDriver, type AgentDriver, type AgentEvent, type DriverIO, type ModelCall } from './backend'
+import { agentKindOf, createDriver, newProjectAgent, type AgentDriver, type AgentEvent, type DriverIO, type ModelCall } from './backend'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
 import { pidAlive } from './locks'
 import { addCompaction, addLimitUse, addLimitWait, addTurn, currentStage, emptySplit, noteLimits, resetTime, stagesDone, type RateInfo, type TurnSplit } from './usage'
@@ -93,9 +93,32 @@ export function history(id: string, limit = 1500): FeedEvent[] {
 }
 
 // ------------------------------------------------------------------ process
+/** The agent a project runs (3.8): fixed once its agent has started (.vidcc/session.json exists); until then the one
+ * chosen in Settings now, so a project made before the human switched agents, or queued for an autonomous run, starts
+ * with the current choice. An A/B copy (scripts/ab/pair.mjs, `ab`) keeps the agent it was made for. */
+export function agentFor(dir: string, meta: ProjectMeta | null): AgentKind {
+  if (!meta || (meta as { ab?: unknown }).ab || existsSync(join(dir, '.vidcc', 'session.json'))) return agentKindOf(meta)
+  return newProjectAgent()
+}
+
+/** agentFor, written to project.json when it changed: the agent is about to start. */
+function fixAgent(id: string): AgentKind {
+  const dir = projectDir(id)
+  const meta = readMeta(dir)
+  const kind = agentFor(dir, meta)
+  if (meta && agentKindOf(meta) !== kind) {
+    writeJson(join(dir, 'project.json'), { ...meta, agentKind: kind })
+    push({ kind: 'projects-changed' })
+  }
+  return kind
+}
+
 /** The project's driver: its session's, else a new one for the project's agent (labels, before any start). */
 function driverOf(id: string): AgentDriver {
-  return sessions.get(id)?.driver ?? createDriver(agentKindOf(readMeta(projectDir(id))))
+  const s = sessions.get(id)
+  if (s) return s.driver
+  const dir = projectDir(id)
+  return createDriver(agentFor(dir, readMeta(dir)))
 }
 
 /** .vidcc/session.json: the session id, whether a turn ever started there, which agent it belongs to, and what that
@@ -118,10 +141,12 @@ function ensureProcess(id: string): Session {
   if (s?.proc) return s
   const dir = projectDir(id)
   const saved = readJson<{ sessionId?: string; started?: boolean; backend?: string } & Record<string, unknown>>(join(dir, '.vidcc', 'session.json'), {})
+  const kind = fixAgent(id)
+  if (s && s.driver.kind !== kind) { sessions.delete(id); s = undefined }   // never started: Settings changed since
   if (!s) {
     const { sessionId: _id, started: _started, backend: _backend, ...data } = saved
     s = {
-      proc: null, driver: createDriver(agentKindOf(readMeta(dir))), sessionData: data, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '',
+      proc: null, driver: createDriver(kind), sessionData: data, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '',
       unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false, limitHit: null,
       calls: new Map(), ctx: 0, compacting: false, compactedDone: 0
     }

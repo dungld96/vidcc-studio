@@ -131,6 +131,7 @@ App giữ cơ chế và giới hạn kỹ thuật; gu nằm ở hồ sơ của k
 - [x] Nhạc nền: bảng âm (`chamber`, `bright`, `ambient`) và mood theo kênh
 - [x] Sound effect tự tạo (`sfx.py`): âm nhấn tự đặt theo kế hoạch cảnh + agent thêm theo `guide.md`, trong giới hạn của kênh
 - [x] Thư viện sound effect của kênh; tải âm từ Wikimedia Commons / Freesound (chỉ giấy phép kênh cho, có ghi công)
+- [x] Thêm nhiều file hoặc cả thư mục vào thư viện âm của kênh một lần (tên theo tên file, bỏ qua file trùng)
 - [x] Giao diện: "Phong cách sản xuất" trong trang kênh (nghe thử từng âm tự động); tab Âm thanh có danh sách sound effect
 - [x] Trợ lý kênh soạn cả hồ sơ phong cách
 - [ ] "Nghe thử kênh" ở trang kênh: 30 giây mở đầu mẫu (nhạc nền theo bảng âm + tâm trạng, kèm các âm tự đặt), cần một lệnh toolkit tạo bản nghe thử
@@ -251,7 +252,9 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
         cú pháp; nay gọi Python bằng tên trần, thư mục của nó đứng đầu PATH; tự kiểm tra qua PowerShell và cmd.exe
   - [x] Bản 1.5.3: lỗi "blocked by policy" trên Windows: không có sandbox Windows thì Codex từ chối mọi lệnh khi không được hỏi
         người dùng; nay bật sandbox không cần quyền admin (`windows.sandbox = unelevated`), báo trên bảng tin nếu còn
-  - [ ] Bỏ chữ "thử nghiệm" khi A/B (giai đoạn 4) đạt cả ba video
+  - [x] Bản 1.5.4: bỏ chữ "thử nghiệm" và công tắc Codex (người dùng đã thử thực tế): chọn agent thẳng trong Cài đặt → Agent
+  - [x] Sửa: dự án chạy tự động / trong hàng đợi vẫn ra Claude Code dù đã chọn Codex: agent được chốt khi agent bắt đầu
+        làm (theo Cài đặt lúc đó), không phải lúc tạo dự án
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
   dự án Claude cũ chạy tiếp không đổi.
 

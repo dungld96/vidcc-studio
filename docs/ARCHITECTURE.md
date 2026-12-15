@@ -65,7 +65,9 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
   shown to the human come from the driver (`name`: "Claude Code" / "Codex", `plan`: "gói Claude" / "gói ChatGPT"), and
   so does what blocks a start (`blocker`, `agentProblem`: Git Bash for Claude Code, the login for Codex).
 - The project's agent is `project.json` `agentKind` (missing = `claude`), set at creation (`newProjectAgent`: Settings
-  `agentKind`, Codex only while `codexEnabled`) and never changed once `.vidcc/session.json` has `started: true`;
+  `agentKind`) and taken again from Settings when the agent first starts (`agentFor` / `fixAgent` in `agent.ts`, also
+  the pre-flight of autonomous runs and the queue); never changed once `.vidcc/session.json` exists. An A/B copy
+  (`ab`) keeps its own;
   `session.json` also names it (`backend`) and keeps what the driver needs to find the session (Codex's `threadId`).
 - Codex (`codex.ts`, details and why in `docs/CODEX.md`): one `codex app-server` per project, `CODEX_HOME` =
   `<userData>/codex` (credentials in a file there, the user's ~/.codex untouched), `-c vidcc_session="<id>"` on the
@@ -252,7 +254,9 @@ crossfaded, a non-looping clip followed by a bed, chapters crossfaded, stings at
 **Sound effects** (`toolkit/sfx.py`, `work/sfx.json`): procedural sounds; automatic accents computed from the plan
 (muted ones listed); the human's cues (`by: human` / `locked`) never changed by the agent; `mix.py` builds the tracks
 and keeps its old key when there are none. Also the channel's library (`<channel>/sfx/`, `sfxlibrary.ts`, copied to
-`channel/sfx/`: `lib:<id>`) and sounds fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from
+`channel/sfx/`: `lib:<id>`; the human adds one named file, or many files / whole folders at once with
+`addChannelSfxPaths`: name from the file name, `what` = their description or name + folder, same content (sha1)
+skipped, at most 300 per import) and sounds fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from
 Wikimedia Commons and Freesound, only licences the channel accepts (never NC/unclear), credits via `sfx.py credits`.
 Freesound goes through the app's 127.0.0.1 proxy (`freesound.ts`, `VIDCC_FREESOUND_PROXY`) that adds
 `freesoundApiKey` (encrypted, blanked in the bundle).

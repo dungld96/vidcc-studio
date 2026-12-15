@@ -65,7 +65,7 @@ Mỗi video thuộc một kênh; kênh giữ mọi thứ riêng của nó: ngôn
   - **Tự điền**: bản nháp bắt đầu từ mẫu theo ngôn ngữ.
   - **Phong cách sản xuất** bắt đầu từ một mẫu theo thể loại: lịch sử (tư liệu lưu trữ), lịch sử quân sự, bí ẩn & vụ án có thật, tiểu sử nhân vật, thiên nhiên & địa lý, khoa học & vũ trụ, kể chuyện ru ngủ, kinh tế & kinh doanh, thần thoại & truyền thuyết, giải thích vui nhộn. Mỗi mẫu có màu hình, font, bảng nhạc, sound effect và hướng dẫn cho agent riêng; khi tạo với trợ lý có thể **Để trợ lý chọn theo ý tưởng**. Sau đó mọi thứ vẫn sửa được ở trang kênh.
 - **Màn hình duyệt** cho xem từng mục theo nhóm kèm nguồn (bạn trả lời / trợ lý tìm hiểu / trợ lý giả định, tô vàng / bạn sửa); sửa tay hoặc **Giữ nguyên** từng mục, xem thumbnail mẫu, nhận hoặc bỏ đề xuất của trợ lý cho mục bạn đã sửa. **Kích hoạt kênh** chỉ bật khi bản nháp đủ.
-- Kênh đang dùng: **⚙ Kênh** chia 5 tab: **Chung** (tên, ngôn ngữ, cách làm, Google Drive), **Nội dung** (mô tả yêu cầu, ghi chú cho agent, tiêu đề, hướng dẫn sản xuất), **Video** (font, màu sắc, phụ đề, intro/outro), **Âm thanh** (nhạc nền, sound effect và ▶ nghe thử từng âm, thư viện âm), **Thumbnail** (hồ sơ thumbnail, xem trước). Sửa ở nhiều tab rồi bấm **Lưu** một lần ở thanh dưới cùng; tab có thay đổi chưa lưu có chấm vàng, rời trang khi chưa lưu thì app hỏi. Thêm/xoá file (intro/outro, thư viện âm) và đăng nhập Google có hiệu lực ngay. Mỗi lần lưu, bản cũ được giữ trong `<kênh>/versions/`.
+- Kênh đang dùng: **⚙ Kênh** chia 5 tab: **Chung** (tên, ngôn ngữ, cách làm, Google Drive), **Nội dung** (mô tả yêu cầu, ghi chú cho agent, tiêu đề, hướng dẫn sản xuất), **Video** (font, màu sắc, phụ đề, intro/outro), **Âm thanh** (nhạc nền, sound effect và ▶ nghe thử từng âm, thư viện âm: thêm từng file, nhiều file hoặc cả thư mục một lần), **Thumbnail** (hồ sơ thumbnail, xem trước). Sửa ở nhiều tab rồi bấm **Lưu** một lần ở thanh dưới cùng; tab có thay đổi chưa lưu có chấm vàng, rời trang khi chưa lưu thì app hỏi. Thêm/xoá file (intro/outro, thư viện âm) và đăng nhập Google có hiệu lực ngay. Mỗi lần lưu, bản cũ được giữ trong `<kênh>/versions/`.
 - **Nhờ trợ lý chỉnh kênh** (đầu trang): trợ lý làm trên bản nháp, xem và áp dụng ở tab **Trợ lý**. Menu **⋯**: đổi mẫu phong cách sản xuất, dùng lại mẫu thumbnail.
 - Bản cài từ trước khi có kênh tự chuyển mọi dự án và thư viện intro/outro vào một kênh ở lần mở đầu tiên.
 
@@ -124,15 +124,15 @@ Bot tự báo khi app tải xong một bản mới (kèm nút khởi động l�
 
 Trang **Dự án** hiện phần trăm hạn mức 5 giờ và hạn mức tuần của gói Claude đã dùng, và (sau khi bàn giao video đầu tiên) một video thường tốn bao nhiêu lượt agent, token và thời gian. Tab **Hoạt động** hiện con số của từng dự án và dự kiến cho cả video. Khi hết hạn mức, agent không báo lỗi mà chuyển sang **Chờ hạn mức** và tự làm tiếp khi hạn mức được đặt lại (kể cả khi bạn thoát app rồi mở lại); bấm **Tiếp tục ngay** nếu muốn làm tiếp sớm hơn. Chi phí "nếu tính theo giá API" chỉ để so sánh: gói Pro/Max không tính tiền theo token.
 
-### Codex thay Claude Code (thử nghiệm)
+### Codex thay Claude Code
 
-Có thể cho dự án mới dùng **Codex** (OpenAI) làm agent, chạy bằng tài khoản ChatGPT của bạn, không cần API key. Đang thử nghiệm: chất lượng video chưa được so đầy đủ với Claude Code.
+Có thể dùng **Codex** (OpenAI) làm agent thay Claude Code, chạy bằng tài khoản ChatGPT của bạn, không cần API key.
 
 1. Cài Codex CLI (`npm i -g @openai/codex` hoặc bộ cài chính thức).
-2. **Cài đặt → Codex (thử nghiệm)**: bật công tắc, chọn **Agent cho dự án mới: Codex**, bấm **Đăng nhập Codex** và đăng nhập ChatGPT trên trình duyệt. Đăng nhập lưu riêng cho VidCC, không đụng tới `~/.codex` của bạn.
-3. Tạo dự án như bình thường; trang **Dự án mới** và đầu trang dự án có nhãn **Codex**.
+2. **Cài đặt → Agent**: chọn **Agent làm video: Codex**, bấm **Đăng nhập Codex** và đăng nhập ChatGPT trên trình duyệt. Đăng nhập lưu riêng cho VidCC, không đụng tới `~/.codex` của bạn.
+3. Tạo dự án như bình thường (có duyệt hoặc tự động); trang **Dự án mới** và đầu trang dự án có nhãn **Codex**.
 
-Mỗi dự án giữ agent nó đã bắt đầu: dự án cũ vẫn chạy Claude Code, đổi Cài đặt chỉ áp dụng cho dự án tạo sau. Hạn mức của gói ChatGPT được theo dõi riêng; hết hạn mức thì dự án Codex cũng **Chờ hạn mức** và tự làm tiếp. Codex trên Windows không cần Git Bash.
+Agent của dự án được chốt khi agent bắt đầu làm: dự án chưa bắt đầu (kể cả dự án đang chờ trong hàng đợi tự động) chạy bằng agent đang chọn trong Cài đặt; dự án agent đã làm thì giữ agent của nó (dự án cũ vẫn chạy Claude Code). Hạn mức của gói ChatGPT được theo dõi riêng; hết hạn mức thì dự án Codex cũng **Chờ hạn mức** và tự làm tiếp. Codex trên Windows không cần Git Bash.
 
 ### Khi app bị tắt giữa chừng
 
@@ -167,7 +167,7 @@ Muốn dùng skill với Claude Code bình thường: chép `skills/yt-thumbnail
 
 - Agent làm việc trong thư mục dự án; được chạy lệnh (Bash), đọc/ghi file, tìm kiếm và tải trang web. Công cụ sửa file chỉ ghi được trong thư mục dự án; lệnh Bash thì chạy với quyền của tài khoản Windows của bạn.
 - Agent **không** giữ thông tin đăng nhập; tải lên Drive do app làm và chỉ khi bạn bấm.
-- Thông tin đăng nhập được che chắn hai lớp: luật chặn của Claude Code (không đọc/sửa thư mục dữ liệu của app, `~/.claude`, `~/.codex`, `~/.ssh`, `~/.aws`…) và hook `toolkit/guard.py` chặn lệnh Bash nhắc tới các chỗ đó. Với Codex (thử nghiệm): cùng hook đó, thêm sandbox của Codex (chỉ ghi được trong thư mục dự án và thư mục tạm) và chặn sửa file của kênh. Token Google và Client secret được mã hoá. Đây là lớp bảo vệ **tốt nhất có thể, không phải sandbox**: nó chặn các lần thử thông thường và nội dung web độc hại kiểu chỉ dẫn chèn vào trang, nhưng một lệnh cố tình che giấu đường dẫn vẫn có thể lọt. Đừng dùng app trên máy có dữ liệu bạn không muốn bất kỳ chương trình nào đọc được.
+- Thông tin đăng nhập được che chắn hai lớp: luật chặn của Claude Code (không đọc/sửa thư mục dữ liệu của app, `~/.claude`, `~/.codex`, `~/.ssh`, `~/.aws`…) và hook `toolkit/guard.py` chặn lệnh Bash nhắc tới các chỗ đó. Với Codex: cùng hook đó, thêm sandbox của Codex (chỉ ghi được trong thư mục dự án và thư mục tạm) và chặn sửa file của kênh. Token Google và Client secret được mã hoá. Đây là lớp bảo vệ **tốt nhất có thể, không phải sandbox**: nó chặn các lần thử thông thường và nội dung web độc hại kiểu chỉ dẫn chèn vào trang, nhưng một lệnh cố tình che giấu đường dẫn vẫn có thể lọt. Đừng dùng app trên máy có dữ liệu bạn không muốn bất kỳ chương trình nào đọc được.
 - Playbook yêu cầu agent hỏi bạn trước khi dùng tư liệu có giấy phép không rõ, phát sinh chi phí, hoặc ghi đè sản phẩm đã duyệt.
 - Tư liệu ưu tiên phạm vi công cộng; trang nguồn và giấy phép được lưu cho từng ảnh/clip và ghi vào mô tả.
 

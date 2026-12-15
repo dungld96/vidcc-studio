@@ -248,11 +248,10 @@ function stageLine(p: ProjectSummary): string {
 const WINDOW_VI: Record<string, string> = { five_hour: 'Hạn mức 5 giờ', seven_day: 'Hạn mức tuần', seven_day_opus: 'Hạn mức tuần (Opus)', seven_day_sonnet: 'Hạn mức tuần (Sonnet)' }
 
 function limitsLines(): string[] {
-  // the Claude plan's windows, and the ChatGPT plan's once Codex can be chosen (3.8)
-  const kinds: AgentKind[] = getSettings().codexEnabled ? ['claude', 'codex'] : ['claude']
+  // the Claude plan's windows, and the ChatGPT plan's (3.8) when there are any
+  const kinds = (['claude', 'codex'] as AgentKind[]).filter((k) => getLimits(k)?.windows.length)
   return kinds.flatMap((k) => {
-    const l = getLimits(k)
-    if (!l?.windows.length) return []
+    const l = getLimits(k)!
     const plan = kinds.length > 1 ? ` (${planOf(k)})` : ''
     return l.windows.map((w) => `${WINDOW_VI[w.type] ?? w.type}${plan}: ${Math.round(w.utilization * 100)}%${w.resetsAt ? ` (đặt lại ${hhmm(w.resetsAt)})` : ''}`)
   })

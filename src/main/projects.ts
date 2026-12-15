@@ -10,7 +10,7 @@ import type {
 } from '@shared/types'
 import { getSettings } from './settings'
 import { push } from './bus'
-import { agentAlive, agentStatus, limitWaitOf } from './agent'
+import { agentAlive, agentFor, agentStatus, limitWaitOf } from './agent'
 import { readUsage, videoMinutes } from './usage'
 import { busy, jobsFor } from './jobs'
 import { liveLocks, withLock } from './locks'
@@ -190,7 +190,7 @@ function summary(meta: ProjectMeta, dir: string, channelId: string | null): Proj
   const state = readJson<ProjectState>(join(dir, '.vidcc', 'state.json'), { stages: {} })
   const approvals = readJson<Approval[]>(join(dir, '.vidcc', 'approvals.json'), [])
   return {
-    ...meta, dir, channelId, state, agent: agentStatus(meta.id),
+    ...meta, agentKind: agentFor(dir, meta), dir, channelId, state, agent: agentStatus(meta.id),
     openApprovals: approvals.filter((a) => a.status === 'open').length,
     hasOutput: existsSync(join(dir, 'output', 'final.mp4')),
     delivered: isDelivered(dir, state),

@@ -1,11 +1,11 @@
 # Thử A/B: Codex so với Claude Code (3.8, giai đoạn 4)
 
-Mục đích: biết Codex làm video có kém Claude Code không, trên cùng đầu vào, trước khi mở Codex cho người dùng.
-Codex vẫn ẩn sau công tắc **Codex (thử nghiệm)** trong Cài đặt cho tới khi đạt.
+Mục đích: so chất lượng video của Codex với Claude Code trên cùng đầu vào. Codex đã mở cho người dùng (chọn ở
+**Cài đặt → Agent**); quy trình này vẫn dùng được để so lại khi đổi model hay playbook.
 
 ## Chuẩn bị (một lần, trên máy Windows)
 
-1. Cài Codex CLI, bật **Cài đặt → Codex (thử nghiệm)**, **Đăng nhập Codex**. Claude Code đăng nhập như thường.
+1. Cài Codex CLI, **Cài đặt → Agent** chọn Codex, **Đăng nhập Codex**. Claude Code đăng nhập như thường.
 2. Chạy `node scripts/codex-probe/probe.mjs`: mọi dòng phải ổn (đặc biệt "Ghi ngoài dự án (sandbox)" phải là
    "bị chặn", "Python của toolkit" và "ffmpeg" có phiên bản). Lệch dòng nào thì dừng và báo lại trước khi thử A/B.
 3. Hai gói (Claude, ChatGPT) nên còn nhiều hạn mức: một video dài tốn nhiều lượt.
