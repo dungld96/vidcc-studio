@@ -14,6 +14,7 @@ import { startFreesoundProxy } from './freesound'
 import * as sfxLib from './sfxlibrary'
 import * as musicLib from './musiclibrary'
 import * as agent from './agent'
+import { newProjectAgent } from './backend'
 import * as auto from './auto'
 import * as queue from './queue'
 import * as remote from './remote'
@@ -154,7 +155,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
     intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel),
     // autonomous: the production queue starts it in its turn (one run at a time), switching it to mode "auto" then
     autoStart: input.mode === 'auto' ? false : input.autoStart, mode: 'guided',
-    agentKind: getSettings().agentKind,   // fixed for the project's life once its agent has started
+    agentKind: newProjectAgent(),   // fixed for the project's life once its agent has started
     import: { status: 'running', at: Date.now() }
   }
   writeJson(join(dir, 'project.json'), meta)

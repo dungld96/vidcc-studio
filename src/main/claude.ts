@@ -4,7 +4,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentDriver, AgentEvent, ExitReason, SpawnSpec } from './backend'
-import { channelPlaybookFile, playbookFile, resolveExe, skillsDir, subagentsDir, toolkitDir } from './env'
+import { channelPlaybookFile, gitBashProblem, playbookFile, resolveExe, skillsDir, subagentsDir, toolkitDir } from './env'
 import { agentSettingsFile } from './guard'
 import { readMeta } from './projects'
 import { getSettings } from './settings'
@@ -20,9 +20,13 @@ const COMPACT_PROMPT = '/compact Keep: the brief and every instruction and decis
   'matter for the stages still to do, the decisions you made and why, open problems, and exactly what comes next. ' +
   'Drop tool outputs, file contents and images: the project files hold them, read them again when needed.'
 
+/** Claude Code on Windows needs Git Bash. */
+export const claudeProblem = (): string | null => gitBashProblem()
+
 /** Copy the bundled skills into <project>/.claude/skills so Claude Code discovers them
- * (refreshed on every start, so app updates reach existing projects). */
-function installSkills(dir: string): void {
+ * (refreshed on every start, so app updates reach existing projects). The Codex driver installs them there too:
+ * the playbook names that path. */
+export function installSkills(dir: string): void {
   if (!existsSync(skillsDir())) return
   const dest = join(dir, '.claude', 'skills')
   mkdirSync(dest, { recursive: true })
@@ -152,11 +156,16 @@ export function claudeDriver(): AgentDriver {
     }
   }
 
+  const userMessage = (text: string, sessionId: string) => ({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: sessionId })
+
   return {
     kind: 'claude',
     name: 'Claude Code',
     plan: 'gói Claude',
-    compactPrompt: COMPACT_PROMPT,
+    blocker() {
+      const gb = claudeProblem()
+      return gb ? `Agent đang chờ Git Bash. ${gb} Có Git Bash rồi agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.` : null
+    },
     prepare(dir, report) {
       try { installSkills(dir) } catch (e) { report(`Không chép được skills: ${(e as Error).message}`) }
       try { installSubagents(dir) } catch (e) { report(`Không chép được subagent: ${(e as Error).message}`) }
@@ -181,9 +190,14 @@ export function claudeDriver(): AgentDriver {
       const { cmd, shell } = resolveExe(st.claudePath || 'claude')
       return { cmd, args, shell }
     },
-    parse,
-    userMessage: (text, sessionId) => ({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: sessionId }),
-    interruptMessage: (tag) => ({ type: 'control_request', request_id: `${tag}_${Date.now()}`, request: { subtype: 'interrupt' } }),
+    start() { /* stream-json needs no handshake */ },
+    parse: (line) => parse(line),
+    send(io, text, sessionId) { io.write(userMessage(text, sessionId)) },
+    interrupt(io, tag) { io.write({ type: 'control_request', request_id: `${tag}_${Date.now()}`, request: { subtype: 'interrupt' } }) },
+    compact(io, sessionId) {
+      io.write(userMessage(COMPACT_PROMPT, sessionId))
+      return COMPACT_PROMPT
+    },
     exitReason(code, stderr): ExitReason {
       if (/No conversation found with session ID/i.test(stderr)) return { kind: 'resumeLost' }
       if (code && /unknown option.*permission-prompts/i.test(stderr) && supportsPromptsNone) {

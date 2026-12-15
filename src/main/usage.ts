@@ -4,7 +4,7 @@
 import { app } from 'electron'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { STAGES, type PlanLimits, type PlanWindow, type ProjectState, type StageName, type UsageEstimate, type UsageShare, type UsageTotals } from '@shared/types'
+import { STAGES, type AgentKind, type PlanLimits, type PlanWindow, type ProjectState, type StageName, type UsageEstimate, type UsageShare, type UsageTotals } from '@shared/types'
 import { push } from './bus'
 import { readJson, writeJson } from './projects'
 
@@ -153,8 +153,9 @@ export function addLimitWait(dir: string, ms: number): void {
 export const totalTokens = (u: UsageTotals) => u.tokens.input + u.tokens.output + u.tokens.cacheRead + u.tokens.cacheWrite
 
 // ------------------------------------------------------------------ the plan's usage windows
-const limitsFile = () => join(app.getPath('userData'), 'limits.json')
-let limits: PlanLimits | null | undefined
+// One file per agent, as each runs on its own plan: limits.json (Claude, as before), limits-codex.json (ChatGPT).
+const limitsFile = (kind: AgentKind) => join(app.getPath('userData'), kind === 'claude' ? 'limits.json' : `limits-${kind}.json`)
+const limits = new Map<AgentKind, PlanLimits | null>()
 
 /** Claude Code's resetsAt is in seconds. */
 const ms = (sec: unknown) => (typeof sec === 'number' && sec > 0 ? sec * 1000 : undefined)
@@ -164,27 +165,27 @@ export interface RateInfo {
   unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number; status?: string }>
 }
 
-export function noteLimits(info: RateInfo): PlanLimits {
+export function noteLimits(info: RateInfo, kind: AgentKind = 'claude'): PlanLimits {
   const windows: PlanWindow[] = Object.entries(info.unifiedWindows ?? {}).map(([type, w]) => ({
     type, utilization: Number(w.utilization ?? 0), resetsAt: ms(w.resetsAt), status: w.status
   }))
   if (!windows.length && info.rateLimitType && info.utilization != null) {
     windows.push({ type: info.rateLimitType, utilization: Number(info.utilization), resetsAt: ms(info.resetsAt), status: info.status })
   }
-  const prev = getLimits()
+  const prev = getLimits(kind)
   const l: PlanLimits = {
     status: info.status ?? 'allowed', type: info.rateLimitType, resetsAt: ms(info.resetsAt),
     windows: windows.length ? windows : prev?.windows ?? [], at: Date.now()
   }
-  limits = l
-  try { writeJson(limitsFile(), l) } catch { /* userData not writable */ }
-  push({ kind: 'limits', limits: l })
+  limits.set(kind, l)
+  try { writeJson(limitsFile(kind), l) } catch { /* userData not writable */ }
+  if (kind === 'claude') push({ kind: 'limits', limits: l }) // the UI shows the Claude plan's windows
   return l
 }
 
-export function getLimits(): PlanLimits | null {
-  if (limits === undefined) limits = readJson<PlanLimits | null>(limitsFile(), null)
-  return limits
+export function getLimits(kind: AgentKind = 'claude'): PlanLimits | null {
+  if (!limits.has(kind)) limits.set(kind, readJson<PlanLimits | null>(limitsFile(kind), null))
+  return limits.get(kind) ?? null
 }
 
 /** When the rejected window opens again (ms), from a rate_limit_event or a "…|<epoch>" result text. */

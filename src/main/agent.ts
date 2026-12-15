@@ -9,8 +9,8 @@ import { join } from 'node:path'
 import type { AgentStatus, FeedEvent, LimitWait, ProjectMeta } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
-import { gitBashProblem, posix, quoteArg, toolEnv, toolkitReady } from './env'
-import { agentKindOf, createDriver, type AgentDriver, type AgentEvent, type ModelCall } from './backend'
+import { posix, quoteArg, toolEnv, toolkitReady } from './env'
+import { agentKindOf, createDriver, type AgentDriver, type AgentEvent, type DriverIO, type ModelCall } from './backend'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
 import { pidAlive } from './locks'
 import { addCompaction, addLimitUse, addLimitWait, addTurn, currentStage, emptySplit, noteLimits, resetTime, stagesDone, type RateInfo, type TurnSplit } from './usage'
@@ -19,6 +19,8 @@ interface Session {
   proc: ChildProcess | null
   /** the project's CLI (its agent never changes once the project has started) */
   driver: AgentDriver
+  /** what the CLI needs to find its session again, kept in .vidcc/session.json (Codex: the thread id) */
+  sessionData: Record<string, unknown>
   status: AgentStatus
   buf: string
   sessionId: string
@@ -96,19 +98,26 @@ function driverOf(id: string): AgentDriver {
   return sessions.get(id)?.driver ?? createDriver(agentKindOf(readMeta(projectDir(id))))
 }
 
-/** .vidcc/session.json: the CLI's session id, whether a turn ever started there, and which agent it belongs to. */
+/** .vidcc/session.json: the session id, whether a turn ever started there, which agent it belongs to, and what that
+ * agent needs to find it again. */
 function saveSession(dir: string, s: Session, started: boolean): void {
-  writeJson(join(dir, '.vidcc', 'session.json'), { sessionId: s.sessionId, started, backend: s.driver.kind })
+  writeJson(join(dir, '.vidcc', 'session.json'), { ...s.sessionData, sessionId: s.sessionId, started, backend: s.driver.kind })
+}
+
+/** The running process as the driver sees it. */
+function ioOf(s: Session): DriverIO {
+  return { write: (obj) => write(s, obj), kill: () => { s.proc?.kill() } }
 }
 
 function ensureProcess(id: string): Session {
   let s = sessions.get(id)
   if (s?.proc) return s
   const dir = projectDir(id)
-  const saved = readJson<{ sessionId?: string; started?: boolean }>(join(dir, '.vidcc', 'session.json'), {})
+  const saved = readJson<{ sessionId?: string; started?: boolean; backend?: string } & Record<string, unknown>>(join(dir, '.vidcc', 'session.json'), {})
   if (!s) {
+    const { sessionId: _id, started: _started, backend: _backend, ...data } = saved
     s = {
-      proc: null, driver: createDriver(agentKindOf(readMeta(dir))), status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '',
+      proc: null, driver: createDriver(agentKindOf(readMeta(dir))), sessionData: data, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '',
       unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false, limitHit: null,
       calls: new Map(), ctx: 0, compacting: false, compactedDone: 0
     }
@@ -116,10 +125,10 @@ function ensureProcess(id: string): Session {
   }
   const resume = !!saved.started
   s.driver.prepare(dir, (text) => record(id, { type: 'system', text }))
-  const { cmd, args, shell } = s.driver.spawn(dir, s.sessionId, resume)
+  const { cmd, args, shell, env } = s.driver.spawn(dir, s.sessionId, resume)
   setStatus(id, s, 'starting')
   const proc = spawnTree(cmd, shell ? args.map(quoteArg) : args, {
-    cwd: dir, env: { ...toolEnv(), VIDCC_MODE: readMeta(dir)?.mode ?? 'guided' }, windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
+    cwd: dir, env: { ...toolEnv(), ...env, VIDCC_MODE: readMeta(dir)?.mode ?? 'guided' }, windowsHide: true, shell, stdio: ['pipe', 'pipe', 'pipe']
   })
   s.proc = proc
   s.inTurn = false
@@ -153,6 +162,7 @@ function ensureProcess(id: string): Session {
     s!.unconfirmed = []
     setStatus(id, s!, 'error')
   })
+  s.driver.start(ioOf(s), dir, s.sessionId, resume)
   proc.on('close', (code) => {
     if (s!.proc !== proc) return // already handled by 'error'
     const err = s!.stderr.trim()
@@ -204,6 +214,7 @@ function ensureProcess(id: string): Session {
 function startFreshSession(id: string, s: Session, waiting: Pending[]): void {
   const dir = projectDir(id)
   s.sessionId = randomUUID()
+  s.sessionData = {}
   saveSession(dir, s, false)
   record(id, { type: 'app', text: `Phiên ${s.driver.name} cũ không mở lại được (thư mục dự án đã được di chuyển, phiên quá cũ đã bị dọn, hoặc đang ở máy khác). Đã mở phiên mới: agent đọc lại trạng thái dự án và hội thoại gần đây để làm tiếp, không làm lại phần đã xong.` })
   setStatus(id, s, 'starting')
@@ -295,18 +306,16 @@ function notDelivered(id: string, m: Pending, why: string): void {
 const waitFile = (id: string) => join(projectDir(id), '.vidcc', 'toolkit_wait.json')
 const waiting = (id: string): string[] => readJson<string[]>(waitFile(id), [])
 
-/** What keeps the agent from starting on this machine, said to the human, or null. */
-export function startBlocker(): string | null {
+/** What keeps the project's agent from starting on this machine, said to the human, or null. */
+export function startBlocker(id: string): string | null {
   if (!toolkitReady()) return 'Agent đang chờ bộ công cụ Python: vào Cài đặt → “Cài bộ công cụ”. Cài xong agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.'
-  const gb = gitBashProblem()
-  if (gb) return `Agent đang chờ Git Bash. ${gb} Có Git Bash rồi agent tự bắt đầu, nhận đủ các tin nhắn đang chờ.`
-  return null
+  return driverOf(id).blocker()
 }
 
-/** Send what waited for the toolkit / Git Bash, if nothing blocks the start any more. */
+/** Send what waited for the toolkit / Git Bash / a login, for the projects nothing blocks any more. */
 export function releaseWaiting(projectIds: string[]): void {
-  if (startBlocker()) return
   for (const id of projectIds) {
+    try { if (startBlocker(id)) continue } catch { continue } // project folder gone
     const texts = waiting(id)
     if (!texts.length) continue
     rmSync(waitFile(id), { force: true })
@@ -316,7 +325,7 @@ export function releaseWaiting(projectIds: string[]): void {
 
 export function sendMessage(id: string, text: string, opts: { silent?: boolean; app?: boolean; retried?: boolean } = {}): void {
   clearWait(id, true) // the human (or the app) goes on now: if the limit still holds, the turn says so again
-  const blocked = sessions.get(id)?.proc ? null : startBlocker()
+  const blocked = sessions.get(id)?.proc ? null : startBlocker(id)
   if (blocked) {
     if (!opts.silent) record(id, { type: 'user', text })
     const q = [...waiting(id), text]
@@ -329,14 +338,14 @@ export function sendMessage(id: string, text: string, opts: { silent?: boolean; 
   // Queued even if this write fails: the process is about to close and 'close' re-sends it.
   s.unconfirmed.push({ text, app: !!opts.app, retried: !!opts.retried })
   saveRun(id, s)
-  write(s, s.driver.userMessage(text, s.sessionId))
+  s.driver.send(ioOf(s), text, s.sessionId)
   if (s.status !== 'working') setStatus(id, s, 'working')
 }
 
 export function interrupt(id: string): void {
   const s = sessions.get(id)
   if (!s?.proc) return
-  write(s, s.driver.interruptMessage('int'))
+  s.driver.interrupt(ioOf(s), 'int')
   record(id, { type: 'app', text: 'Đã yêu cầu agent dừng lượt hiện tại.' })
 }
 
@@ -362,7 +371,7 @@ export async function stop(id: string, graceMs = 5000, quitting = false): Promis
   s.quitting = quitting
   const tree = p.pid ? [p.pid, ...descendants(p.pid)] : []
   if (s.status === 'working' || s.status === 'starting') {
-    write(s, s.driver.interruptMessage('stop'))
+    s.driver.interrupt(ioOf(s), 'stop')
   }
   p.stdin?.end()
   const closed = new Promise<void>((r) => { if (p.exitCode !== null || p.signalCode !== null) r(); else p.once('close', () => r()) })
@@ -635,16 +644,16 @@ const COMPACT_MIN_TOKENS = 60_000
  * (the files are the source of truth, the next stages need little of what the last ones read). */
 function maybeCompact(id: string, s: Session): boolean {
   const dir = projectDir(id)
-  const prompt = s.driver.compactPrompt
-  if (!prompt || readMeta(dir)?.kind === 'channel-assistant' || !s.proc || s.closing || s.quitting) return false
+  if (readMeta(dir)?.kind === 'channel-assistant' || !s.proc || s.closing || s.quitting) return false
   const done = stagesDone(dir)
   if (done <= s.compactedDone || s.ctx < COMPACT_MIN_TOKENS) return false
   s.compactedDone = done
   s.compacting = true
   record(id, { type: 'app', text: `Một công đoạn vừa xong: nén ngữ cảnh của agent (${Math.round(s.ctx / 1000)}k token) để các lượt sau rẻ hơn.` })
-  s.unconfirmed.push({ text: prompt, app: true, retried: false })
+  const pending = s.driver.compact(ioOf(s), s.sessionId)
+  if (pending === null) { s.compacting = false; return false }
+  s.unconfirmed.push({ text: pending, app: true, retried: false })
   saveRun(id, s)
-  write(s, s.driver.userMessage(prompt, s.sessionId))
   return true
 }
 
@@ -655,7 +664,7 @@ function short(v: unknown, n = 160): string {
 }
 
 function handleLine(id: string, s: Session, line: string) {
-  for (const ev of s.driver.parse(line)) handleEvent(id, s, ev)
+  for (const ev of s.driver.parse(line, ioOf(s))) handleEvent(id, s, ev)
 }
 
 function handleEvent(id: string, s: Session, ev: AgentEvent) {
@@ -665,6 +674,7 @@ function handleEvent(id: string, s: Session, ev: AgentEvent) {
       s.inTurn = true
       s.limitHit = null
       saveRun(id, s)
+      if (ev.data) s.sessionData = { ...s.sessionData, ...ev.data }
       saveSession(projectDir(id), s, true)
       setStatus(id, s, 'working')
       record(id, { type: 'system', text: `Phiên ${s.driver.name} sẵn sàng · ${ev.model}`, data: { session: ev.session } })
@@ -686,7 +696,7 @@ function handleEvent(id: string, s: Session, ev: AgentEvent) {
       record(id, { type: 'system', text: ev.text })
       break
     case 'rateLimit':
-      noteLimits(ev.info)
+      noteLimits(ev.info, s.driver.kind)
       try { addLimitUse(projectDir(id), ev.info) } catch { /* project folder gone */ }
       if (ev.info.status === 'rejected') s.limitHit = ev.info
       break

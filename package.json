@@ -12,6 +12,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test:agent": "node scripts/agent-replay/check.mjs",
+    "test:guard": "node scripts/guard-test.mjs",
     "dist:win": "electron-vite build && electron-builder --win nsis --publish never",
     "postinstall": "electron-builder install-app-deps && node scripts/fonts.mjs",
     "fonts": "node scripts/fonts.mjs"

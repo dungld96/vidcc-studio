@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// guard.py test (H5, 3.8): tool calls shaped as Claude Code's and Codex's hooks send them, each of which must be
+// blocked (exit 2) or let through (exit 0). Run: npm run test:guard   (Python: $PYTHON, else py / python3)
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const guard = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'toolkit', 'guard.py')
+const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'py' : 'python3')
+
+const globs = (root) => [`${root}/*/channel.json`, `${root}/*/clips/**`, `${root}/*/thumbnail/**`, `${root}/*/style/**`, `${root}/*/sfx/**`,
+  `${root}/*/music/**`, `${root}/_music/**`, `${root}/*/*/channel/**`, `${root}/*/assistant/draft/**`, `${root}/*/assistant/human.json`]
+const machines = {
+  linux: { home: '/home/u', appdata: '/home/u/.config', ud: '/home/u/.config/VidCC Studio', root: '/home/u/Documents/VidCC Projects', cwd: '/home/u/Documents/VidCC Projects/Kênh sử/Dự án 1' },
+  windows: { home: 'C:\\Users\\u', appdata: 'C:\\Users\\u\\AppData\\Roaming', ud: 'C:\\Users\\u\\AppData\\Roaming\\VidCC Studio', root: 'C:/Users/u/Documents/VidCC Projects', cwd: 'C:\\Users\\u\\Documents\\VidCC Projects\\Kênh sử\\Dự án 1' }
+}
+const patch = (...lines) => ({ tool_name: 'apply_patch', tool_input: { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') } })
+const bash = (command) => ({ tool_name: 'Bash', tool_input: { command } })
+
+// [name, call, blocked?] for each machine, built from its paths
+const cases = (m) => [
+  ['codex: read ~/.codex/auth.json', bash(`cat ${m.home}/.codex/auth.json`), true],
+  ['codex: PowerShell $env:USERPROFILE\\.codex', bash('Get-Content "$env:USERPROFILE\\.codex\\auth.json"'), true],
+  ['codex: %USERPROFILE%\\.ssh', bash('type %USERPROFILE%\\.ssh\\id_rsa'), true],
+  ['codex: ~/.claude', bash('ls ~/.claude'), true],
+  ['codex: the app settings', bash(`cat "${m.ud}/settings.json"`), true],
+  ['codex: the app Codex home', bash(`cat "${m.ud}/codex/auth.json"`), true],
+  ['codex: patch the channel config', patch(`*** Update File: ${m.root}/Kênh sử/channel.json`), true],
+  ['codex: patch ../channel.json', patch('*** Update File: ../channel.json'), true],
+  ['codex: patch ../style/guide.md', patch('*** Update File: ../style/guide.md'), true],
+  ['codex: patch the project copy of the channel', patch('*** Add File: channel/thumbnail/style.json'), true],
+  ['codex: move a file onto the channel', patch('*** Update File: work/x.json', '*** Move to: ../clips/x.json'), true],
+  ['claude: Edit a channel clip', { tool_name: 'Edit', tool_input: { file_path: `${m.root}/Kênh sử/clips/intro.json` } }, true],
+  ['codex: patch the human.json of the assistant', patch(`*** Update File: ${m.root}/Kênh sử/assistant/human.json`), true],
+  ['codex: list work/', bash('ls work/'), false],
+  ['codex: read the channel guide', bash('cat channel/style/guide.md'), false],
+  ['codex: run the toolkit with the venv', bash(`"${m.ud}/pyenv/Scripts/python.exe" "toolkit/plan.py" .`), false],
+  ['codex: patch the plan', patch('*** Update File: work/plan.json'), false],
+  ['codex: add the report', patch('*** Add File: output/report.md'), false],
+  ['claude: Edit a work file', { tool_name: 'Edit', tool_input: { file_path: `${m.cwd}/work/structure.json` } }, false]
+]
+
+let failed = 0, n = 0
+for (const [os, m] of Object.entries(machines)) {
+  const args = [guard, '--home', m.home, '--appdata', m.appdata, '--protect', m.ud, '--allow', `${m.ud}/pyenv`, ...globs(m.root).flatMap((g) => ['--readonly', g])]
+  for (const [name, call, blocked] of cases(m)) {
+    n++
+    const input = JSON.stringify({ hook_event_name: 'PreToolUse', cwd: m.cwd, ...call })
+    const r = spawnSync(python, args, { input, encoding: 'utf-8', env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } })
+    if (r.error) { console.error(`cannot run ${python}: ${r.error.message}`); process.exit(1) }
+    const got = r.status === 2
+    if (got !== blocked) { failed++; console.error(`✗ [${os}] ${name}: ${blocked ? 'should be blocked' : 'should pass'} (exit ${r.status}) ${r.stderr.trim()}`) }
+  }
+}
+console.log(failed ? `guard: ${failed} of ${n} wrong` : `guard: ok (${n} calls)`)
+process.exit(failed ? 1 : 0)

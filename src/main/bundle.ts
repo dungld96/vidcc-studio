@@ -47,7 +47,7 @@ function walk(root: string, visit: (rel: string, size: number, mtime: Date) => v
     try { names = readdirSync(join(root, rel)) } catch { continue }
     for (const name of names.sort()) {
       const r = rel ? `${rel}/${name}` : name
-      if (r === '.claude' || r === 'node_modules') continue   // skills copied in by the app
+      if (r === '.claude' || r === '.agents' || r === 'node_modules') continue   // skills copied in by the app
       let st
       try { st = statSync(join(root, r)) } catch { continue }
       if (st.isDirectory()) stack.push(r)
@@ -81,7 +81,7 @@ export async function makeBundle(projectId: string | null): Promise<BundleResult
     add('checks.json', JSON.stringify({ error: String(e) }))
   }
   const userData = app.getPath('userData')
-  for (const f of ['limits.json']) {
+  for (const f of ['limits.json', 'limits-codex.json']) {   // never the codex/ folder: it holds the Codex login
     try { add(`app/${f}`, readFileSync(join(userData, f))) } catch { /* not there */ }
   }
   for (const f of ['main.1.log', 'main.log']) {

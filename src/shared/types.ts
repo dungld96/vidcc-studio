@@ -277,7 +277,7 @@ export interface ProjectMeta {
 export type ProjectMode = 'guided' | 'auto'
 
 /** The coding-agent CLI that runs a project's agent (`src/main/backend.ts`). */
-export type AgentKind = 'claude'
+export type AgentKind = 'claude' | 'codex'
 
 /** One fully autonomous run (project.json "autoRun", written by the app). No `outcome` = running. */
 export interface AutoRun {
@@ -511,6 +511,15 @@ export interface JobInfo {
 export interface Settings {
   /** The agent new projects get (ProjectMeta.agentKind); a project keeps the one it started with. */
   agentKind: AgentKind
+  /** 3.8, experimental: Codex can be chosen at all (the Agent section of Settings shows it) */
+  codexEnabled: boolean
+  /** the Codex CLI (`codex`, or a path to codex.exe / codex.cmd) */
+  codexPath: string
+  /** Codex's model and reasoning effort for new turns ('' = Codex's default) */
+  codexModel: string
+  codexEffort: '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+  /** the vidcc-reviewer subagent's model under Codex ('' = the main agent's) */
+  codexReviewModel: string
   claudePath: string
   pythonPath: string
   gitBashPath: string

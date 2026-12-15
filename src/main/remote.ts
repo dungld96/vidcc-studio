@@ -15,7 +15,8 @@ import type { AutoRun, ChannelSummary, NewProjectInput, ProjectState, ProjectSum
 import * as agent from './agent'
 import * as auto from './auto'
 import * as channels from './channels'
-import { gitBashProblem, toolkitReady } from './env'
+import { toolkitReady } from './env'
+import { agentProblem, newProjectAgent } from './backend'
 import * as google from './google'
 import { runningJobs } from './jobs'
 import { channelIdOfDir, listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
@@ -222,7 +223,7 @@ export function busyReason(projects: ProjectSummary[] = listProjects({ assistant
 
 function machineProblem(): string | null {
   if (!toolkitReady()) return 'Máy chưa cài bộ công cụ Python (Cài đặt → Cài bộ công cụ trên máy tính).'
-  return gitBashProblem()
+  return agentProblem(newProjectAgent())   // the agent a new project gets
 }
 
 const hhmm = (t: number) => {

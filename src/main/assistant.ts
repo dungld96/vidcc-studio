@@ -15,7 +15,7 @@ import { backupChannel, channelDir, editChannel, getChannel } from './channels'
 import { posix, toolEnv, toolkitDir, toolkitPython, toolkitReady, TOOLKIT_MISSING } from './env'
 import { readJson, readMeta, setProjectDir, writeJson } from './projects'
 import { withLock } from './locks'
-import { getSettings } from './settings'
+import { newProjectAgent } from './backend'
 import { push } from './bus'
 import { readProfile, THUMB } from './thumbprofile'
 import { ensureChannelStyle, readStyle, STYLE } from './style'
@@ -108,7 +108,7 @@ export function ensureWorkspace(cid: string, opts: { autoDecide?: boolean; model
     meta = {
       id: randomUUID(), name: `Trợ lý kênh ${c.name}`, brief: '', createdAt: Date.now(), source: { kind: 'local', path: '' }, mode: 'guided',
       kind: 'channel-assistant', assistant: { channelId: cid, autoDecide: false }, import: { status: 'done', at: Date.now() },
-      agentKind: getSettings().agentKind
+      agentKind: newProjectAgent()
     } satisfies ProjectMeta
   }
   meta = {

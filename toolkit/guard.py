@@ -5,21 +5,26 @@ The app runs Claude Code with this hook on Bash, Read, Edit, Write, Glob, Grep a
 NotebookEdit (see src/main/guard.ts). The hook reads the tool call (JSON on stdin) and
 exits 2, which blocks the call, when it touches a protected place:
 
-  python guard.py --home <dir> --protect <dir-or-file> ... [--allow <dir>] ...
+  python guard.py --home <dir> --protect <dir-or-file> ... [--allow <dir>] ... [--readonly <glob>] ...
 
 Protected: the app's own data (settings, Google token: --protect), and secrets in the home
-folder (~/.claude, ~/.ssh, ~/.aws, ...). --allow carves out what the agent needs inside a
+folder (~/.claude, ~/.codex, ~/.ssh, ~/.aws, ...). --allow carves out what the agent needs inside a
 protected place (the toolkit's Python environment). This is a best-effort text check on
 top of Claude Code's own deny rules: it stops ordinary and injected attempts, not a
 determined obfuscation; the agent never needs any of these files.
+
+--readonly (Codex, which has no deny rules): files the agent may read but never edit (the
+channel's own files). Checked on the file-editing tools only: apply_patch (the paths in the
+patch), Edit, Write, MultiEdit, NotebookEdit. `**` spans folders, `*` stays inside one.
 """
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import sys
 
-HOME_SECRETS = [".claude", ".claude.json", ".ssh", ".aws", ".gnupg", ".config/gcloud", ".netrc", ".git-credentials",
+HOME_SECRETS = [".claude", ".claude.json", ".codex", ".ssh", ".aws", ".gnupg", ".config/gcloud", ".netrc", ".git-credentials",
                 ".docker/config.json", ".kube"]
 SECRET_NAMES = ["google-token.bin", ".credentials.json"]
 
@@ -60,9 +65,38 @@ def hits(text: str, protect: list[str], allow: list[str]) -> str | None:
     return None
 
 
+EDIT_TOOLS = ("apply_patch", "Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def glob_re(pattern: str) -> re.Pattern:
+    """A path glob over norm()'d paths: ** spans folders, * does not."""
+    out, i, p = "", 0, norm(pattern)
+    while i < len(p):
+        if p.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif p[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        else:
+            out, i = out + re.escape(p[i]), i + 1
+    return re.compile(out + r"\Z")
+
+
+def edited_paths(call: dict) -> list[str]:
+    """The files a file-editing tool call writes, made absolute against the call's working folder."""
+    if call.get("tool_name") not in EDIT_TOOLS:
+        return []
+    inp = call.get("tool_input") or {}
+    if call.get("tool_name") == "apply_patch":
+        found = re.findall(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", str(inp.get("command") or ""), re.M)
+    else:
+        found = [str(inp[k]) for k in ("file_path", "notebook_path") if inp.get(k)]
+    cwd = call.get("cwd") or ""
+    return [f if re.match(r"^(/|[A-Za-z]:[\\/])", f) or not cwd else f"{cwd}/{f}" for f in found]
+
+
 def main():
     args = sys.argv[1:]
-    home, protect, allow, appdata = "", [], [], None
+    home, protect, allow, appdata, readonly = "", [], [], None, []
     i = 0
     while i < len(args):
         k, v = args[i], args[i + 1] if i + 1 < len(args) else ""
@@ -74,6 +108,8 @@ def main():
             allow.append(v)
         elif k == "--appdata":
             appdata = v
+        elif k == "--readonly":
+            readonly.append(v)
         i += 2
     protect += [f"{home}/{s}" for s in HOME_SECRETS] if home else []
     try:
@@ -88,6 +124,13 @@ def main():
             print(f"Blocked by VidCC Studio: this {call.get('tool_name', 'tool')} call reaches {found}, which holds "
                   "credentials or the app's private data. The production agent never needs it (uploads and "
                   "Google Drive are done by the app). Continue without it.", file=sys.stderr)
+            return 2
+    globs = [glob_re(g) for g in readonly]
+    for path in edited_paths(call):
+        p = posixpath.normpath(norm(path))        # ../channel.json from the project folder is the channel's
+        if any(g.match(p) for g in globs):
+            print(f"Blocked by VidCC Studio: {path} is the channel's (or the human's) and the agent never edits it. "
+                  "Change the project's own files instead, or tell the human what should change there.", file=sys.stderr)
             return 2
     return 0
 
