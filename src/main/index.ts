@@ -14,6 +14,8 @@ import { startFreesoundProxy } from './freesound'
 import * as sfxLib from './sfxlibrary'
 import * as musicLib from './musiclibrary'
 import * as agent from './agent'
+import { newProjectAgent } from './backend'
+import { codexSignedIn, loginCodex, stopCodexLogin } from './codex'
 import * as auto from './auto'
 import * as queue from './queue'
 import * as remote from './remote'
@@ -154,6 +156,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
     intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel),
     // autonomous: the production queue starts it in its turn (one run at a time), switching it to mode "auto" then
     autoStart: input.mode === 'auto' ? false : input.autoStart, mode: 'guided',
+    agentKind: newProjectAgent(),   // fixed for the project's life once its agent has started
     import: { status: 'running', at: Date.now() }
   }
   writeJson(join(dir, 'project.json'), meta)
@@ -500,6 +503,13 @@ function registerIpc() {
     if (ok) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
     if (ok) musicLib.measureMissing()   // clips imported before the toolkit was there
     return { ok, log: log.slice(-40).join('\n') }
+  })
+  // Codex (3.8): the app's own login, with the user's ChatGPT account
+  h('codex:status', () => ({ signedIn: codexSignedIn() }))
+  h('codex:login', async () => {
+    const r = await loginCodex((url) => { void shell.openExternal(url) })
+    if (r.ok) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
+    return r
   })
   // the shared account (no channel id) or a channel's own (3.5)
   h('google:status', (cid?: string | null) => ({
@@ -900,6 +910,7 @@ function requestQuit(win?: BrowserWindow, update = false): void {
   shutdown.started = true
   telegram.stop()
   slack.stop()
+  stopCodexLogin()
   Promise.all([agent.stopAll(), cancelAllJobs()]).catch(() => undefined).finally(() => {
     unwatchAll()
     shutdown.done = true

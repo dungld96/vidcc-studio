@@ -20,6 +20,8 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
   const [intro, setIntro] = useState<string | null>(null)
   const [outro, setOutro] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  const [codex, setCodex] = useState(false)   // 3.8: new projects get Codex (Settings, experimental)
+  useEffect(() => { api.settings.get().then((st) => setCodex(st.codexEnabled && st.agentKind === 'codex')).catch(() => {}) }, [])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [drive, setDrive] = useState({ configured: false, connected: false, own: false })
@@ -103,6 +105,7 @@ export default function NewProject(props: { channel: ChannelSummary; onCreated: 
         <p className="small muted">Cần có: audio thuyết minh + phụ đề .srt khớp audio. Kịch bản và tài liệu tham khảo giúp agent hiểu nội dung tốt hơn.</p>
       </div>
 
+      {codex && <p className="small"><span className="pill">Codex</span> Dự án này sẽ dùng Codex làm agent (thử nghiệm, chọn trong Cài đặt). Agent của dự án không đổi được sau khi bắt đầu.</p>}
       <label className="field">
         <span>Mô tả yêu cầu (như khi bạn giao việc cho Claude)</span>
         <textarea rows={8} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={BRIEF_HINT} />

@@ -7,6 +7,12 @@ const file = () => join(app.getPath('userData'), 'settings.json')
 
 export function defaultSettings(): Settings {
   return {
+    agentKind: 'claude',
+    codexEnabled: false,
+    codexPath: 'codex',
+    codexModel: '',
+    codexEffort: '',
+    codexReviewModel: '',
     claudePath: 'claude',
     pythonPath: process.platform === 'win32' ? 'py' : 'python3',
     gitBashPath: '',

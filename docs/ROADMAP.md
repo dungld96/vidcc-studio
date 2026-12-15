@@ -15,6 +15,7 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 | 3.1 Hàng đợi sản xuất | chạy thật qua đêm 3 video trên Windows |
 | 3.3 Thumbnail A/B và đa ngôn ngữ | bản ngôn ngữ khác giữ nguyên hình |
 | 3.6 Telegram / Slack bot | chạy thật trên Windows |
+| 3.8 Chọn agent (Claude Code / Codex) | probe trên Windows, rồi A/B 3 video theo `docs/AB-TEST.md` |
 | 1.1, 1.3, 1.4, 1.6, 2.x, 3.2, 3.4, Phase 4 | chưa bắt đầu |
 
 ## Phase 0: Chạy ổn trên Windows `[x]`
@@ -214,6 +215,36 @@ tài khoản Google) → **dự án** (đầu vào, brief riêng). Dự án ché
 - [x] `toolkit/title.py`: kiểm tra độ dài, ký tự, trùng chữ thumbnail; chế độ tự động chỉ bàn giao khi đạt
 - [x] Tab Bàn giao: thẻ "Tiêu đề YouTube" (Copy, Chọn, Sửa); lựa chọn của người được giữ
 - **Xong khi:** một video bàn giao có `title.txt` đạt kiểm tra theo cấu hình của kênh, chọn lại / sửa được ở tab Bàn giao.
+
+### 3.8 Chọn agent: Claude Code hoặc Codex `[~]`
+Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent bắt đầu làm; Claude Code vẫn là mặc định. Đề xuất đầy đủ
+(mục tiêu, bảo mật, tiêu chí chất lượng, các giai đoạn) nằm ngoài repo, trong tài liệu "Đề xuất: cho phép dùng Codex làm agent".
+- [x] Giai đoạn 1: tách `AgentBackend` (`backend.ts`), phần riêng của Claude Code vào `claude.ts`, không đổi hành vi;
+      `agentKind` trong Cài đặt và `project.json`, `backend` trong `session.json`; bộ thử phát lại `npm run test:agent`
+- [~] Giai đoạn 2: thử Codex (kết quả trong `docs/CODEX.md`)
+  - [x] Giao thức `codex app-server`, playbook qua `developerInstructions`, hook (`guard.py`, `notes.py` dùng nguyên),
+        nén, mở lại thread, đăng nhập theo `CODEX_HOME` riêng: đọc mã nguồn 0.177.4 và chạy thật với model giả
+  - [x] Kịch bản thử trên máy người dùng: `node scripts/codex-probe/probe.mjs` (không cần đăng nhập)
+  - [ ] Chạy kịch bản trên Windows: sandbox chặn ghi ngoài dự án, PowerShell (Codex không dùng Git Bash), Python và
+        ffmpeg của toolkit, guard.py qua `cmd.exe`, đường dẫn tiếng Việt
+  - [ ] Một dự án mẫu 5 phút ra `final.mp4` với Codex thật (cần đăng nhập ChatGPT)
+- [~] Giai đoạn 3: Codex trong app
+  - [x] Driver Codex (`codex.ts`, `codex app-server`), playbook phụ `playbook/CODEX.md`, subagent và skill cho Codex
+  - [x] `guard.py` cho Codex (`--readonly` cho file của kênh), `~/.codex` vào danh sách bảo vệ, `npm run test:guard`
+  - [x] Hạn mức Codex ở `limits-codex.json`; bộ thử phát lại cho Codex; chạy thật với `codex app-server` + model giả
+  - [x] Mục Codex (thử nghiệm) trong Cài đặt, đăng nhập Codex từ app (`account/login/start`), kiểm tra máy, nhãn
+        Codex ở Dự án mới và đầu trang dự án
+  - [ ] Chạy thật trên Windows với tài khoản ChatGPT: đăng nhập, một dự án mẫu ra `final.mp4`
+- [~] Giai đoạn 4: A/B chất lượng trên 3 video thật, Codex ẩn sau cờ Thử nghiệm (quy trình: `docs/AB-TEST.md`)
+  - [x] `scripts/ab/pair.mjs` (một dự án → bản Claude Code + bản Codex cùng đầu vào), `scripts/ab/report.py` (số liệu
+        theo bảng nghiệm thu, gói chấm mù X/Y)
+  - [ ] Video 1 · [ ] Video 2 · [ ] Video 3 · [ ] Dự án Claude cũ sau nâng cấp
+- [~] Giai đoạn 5: phát hành
+  - [x] Bản 1.5.0: Codex có trong app sau công tắc **Codex (thử nghiệm)** (mặc định tắt: ai không bật thì app chạy như
+        1.4.3); README, ARCHITECTURE, CLAUDE.md cập nhật; review toàn bộ thay đổi và sửa các lỗi tìm được
+  - [ ] Bỏ chữ "thử nghiệm" khi A/B (giai đoạn 4) đạt cả ba video
+- **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
+  dự án Claude cũ chạy tiếp không đổi.
 
 ## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
 

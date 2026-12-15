@@ -118,6 +118,7 @@ export default function ProjectView({ id }: { id: string }) {
           <div className="small muted ellipsis">{snap.summary.dir}</div>
           {channelLine()}
         </div>
+        {snap.summary.agentKind === 'codex' && <span className="pill" title="Dự án này dùng Codex làm agent (thử nghiệm). Agent của dự án cố định từ khi bắt đầu.">Codex</span>}
         <span className={`pill agent-${status}`}>{agentLabel(status)}</span>
         <button className="ghost" onClick={() => api.openPath(id, '.')}>Mở thư mục</button>
       </div>

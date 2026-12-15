@@ -10,7 +10,9 @@ Numbers like (0.2) or (3.5) are `docs/ROADMAP.md` items.
 ```
 src/main/            Electron main process (Node)
   index.ts           startup, IPC handlers, recovery after a restart, createProject
-  agent.ts           one Claude Code process per project (stream-json both ways)
+  agent.ts           the project's agent: session, message queue, recovery, limits, compaction (any CLI)
+  backend.ts         what agent.ts needs from an agent CLI (AgentDriver, AgentEvent); the project's agentKind
+  claude.ts          the Claude Code driver: claude -p stream-json, its args, skills/subagents, its events
   auto.ts            autonomous mode            queue.ts      production queue
   usage.ts           usage and plan limits      jobs.ts       toolkit jobs started by the app
   projects.ts        project folders, snapshots, fs.watch       locks.ts  shared locks (withLock)
@@ -54,9 +56,28 @@ playbook/            AGENT.md (production agent), CHANNEL.md (channel assistant)
 
 Files are the source of truth: the UI reads them (`projects.ts` watches), never chat text.
 
-## Agent (`agent.ts`)
+## Agent (`agent.ts`, `backend.ts`, `claude.ts`, `codex.ts`)
 
-- One long-lived `claude -p --input-format stream-json --output-format stream-json --verbose` per project, cwd = project
+- Split by what depends on the CLI (3.8). `agent.ts` holds the session, the queue of messages, recovery, the plan's
+  limit, compaction and the feed/usage files, and works only on `AgentEvent`s. A driver (`AgentDriver`, one per
+  project session, kept across process restarts) starts the CLI and writes to it itself through a `DriverIO`
+  (handshake, messages, interrupts, compaction), turns its output into `AgentEvent`s and says why it exited. Labels
+  shown to the human come from the driver (`name`: "Claude Code" / "Codex", `plan`: "gói Claude" / "gói ChatGPT"), and
+  so does what blocks a start (`blocker`, `agentProblem`: Git Bash for Claude Code, the login for Codex).
+- The project's agent is `project.json` `agentKind` (missing = `claude`), set at creation (`newProjectAgent`: Settings
+  `agentKind`, Codex only while `codexEnabled`) and never changed once `.vidcc/session.json` has `started: true`;
+  `session.json` also names it (`backend`) and keeps what the driver needs to find the session (Codex's `threadId`).
+- Codex (`codex.ts`, details and why in `docs/CODEX.md`): one `codex app-server` per project, `CODEX_HOME` =
+  `<userData>/codex` (credentials in a file there, the user's ~/.codex untouched), `-c vidcc_session="<id>"` on the
+  command line for `stopOrphan`. `thread/start` / `thread/resume` with the playbook + `playbook/CODEX.md` as
+  `developerInstructions` and a config: workspace-write sandbox with network, no project AGENTS.md, the hooks
+  (`codexHooks` in `guard.ts`: guard.py with the channel's files as `--readonly`, notes.py) with hook trust
+  bypassed, `*KEY*`/`*SECRET*`/`*TOKEN*` variables kept out of commands. A message during a turn waits for it and
+  starts the next (as with Claude Code); compaction is `thread/compact/start`; a refused turn is
+  `usageLimitExceeded`; the ChatGPT plan's windows go to `<userData>/limits-codex.json`. Skills are copied to
+  `.claude/skills` (the playbook's path) and `.agents/skills` (Codex's); `vidcc-reviewer` becomes
+  `<CODEX_HOME>/agents/vidcc-reviewer.toml`.
+- Claude Code: one long-lived `claude -p --input-format stream-json --output-format stream-json --verbose` per project, cwd = project
   folder, playbook via `--append-system-prompt-file`, `--add-dir <toolkit>`, `--permission-mode` from Settings
   (`acceptEdits` by default), `--allowedTools` (`ALLOWED_TOOLS`), `--settings` with the deny rules and the guard hook,
   `--permission-prompts none`. Never `--bare` (it cannot use the Pro/Max login).
@@ -325,6 +346,16 @@ python toolkit/channel.py <assistant dir> show|set|keep|preview|check
 ```
 
 ## Testing without Windows
+
+Agent machinery: `npm run test:agent` (`scripts/agent-replay/`) loads `src/main/agent.ts` in plain Node (rolldown
+transpiles, `electron` is a stub) against a fake Claude Code that replays scripted stream-json turns: a full turn,
+subagent, rate-limit and retry events, the plan's limit and "Tiếp tục ngay", a lost session, compaction at a stage
+boundary, a CLI that dies before taking a message, an older CLI, resuming after the app closed. It compares the feed,
+usage.json, agent_run.json, session.json, limits.json, the CLI's arguments and stdin and the UI pushes with
+`expected.json`; the same for Codex projects against a fake `codex app-server` (`fake-codex.mjs`, `run-codex.mjs`,
+`expected-codex.json`). `--update` only for an intended change. Run it after any change to `agent.ts`, `backend.ts`, a
+driver or `usage.ts`. `npm run test:guard` runs guard.py on Claude- and Codex-shaped tool calls (Linux and Windows
+paths) that must be blocked or let through.
 
 Build a 5-minute fixture project and run the toolkit chain; drive the UI with Playwright
 `_electron.launch({ args: ['.', '--no-sandbox'] })` under `xvfb-run` (launch with `'.'`, or userData lands in
