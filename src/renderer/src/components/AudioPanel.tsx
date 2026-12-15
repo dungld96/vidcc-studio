@@ -78,10 +78,14 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
           <>
             <div className="seg" style={{ margin: '12px 0' }}>
               <button className={cfg.source === 'generated' ? 'on' : ''} onClick={() => save({ source: 'generated' })}>Nhạc tự soạn</button>
+              {(cfg.source === 'library' || !!musicSt?.library) &&
+                <button className={cfg.source === 'library' ? 'on' : ''} onClick={() => save({ source: 'library' })}>Thư viện nhạc của kênh</button>}
               <button className={cfg.source === 'file' ? 'on' : ''} onClick={() => save({ source: 'file' })}>Bài nhạc của tôi</button>
             </div>
 
-            {cfg.source === 'generated' ? (
+            {cfg.source === 'library' ? (
+              <LibraryCues st={musicSt} />
+            ) : cfg.source === 'generated' ? (
               <>
                 <div className="moods">
                   {moods.map(([k, label, desc]) => (
@@ -154,7 +158,29 @@ export default function AudioPanel({ snap, jobs }: { snap: ProjectSnapshot; jobs
 
 const WHY: Record<MusicStatus['changed'][number], string> = {
   missing: 'chưa soạn', v: 'có thuật toán nhạc mới', palette: 'kênh đã đổi bảng âm', mood: 'đã đổi tâm trạng', seed: 'đã đổi biến tấu',
-  accents: 'đã bật/tắt câu mở chương', duration: 'thời lượng video đã đổi', chapters: 'mốc chương đã đổi'
+  accents: 'đã bật/tắt câu mở chương', duration: 'thời lượng video đã đổi', chapters: 'mốc chương đã đổi',
+  source: 'đã đổi nguồn nhạc', cues: 'đã đổi đoạn nhạc của chương', stings: 'đã đổi nhạc chuyển chương',
+  clips: 'thư viện nhạc của kênh đã đổi', settings: 'kênh đã đổi cách trộn thư viện nhạc'
+}
+
+const MOOD_VI: Record<string, string> = { investigation: 'Điều tra', tension: 'Căng thẳng', reveal: 'Hé lộ', aftermath: 'Hậu quả' }
+
+/** source "library": which clip each chapter gets (work/music_cues.json, resolved by musiclib.py), read-only. */
+function LibraryCues({ st }: { st: MusicStatus | null }) {
+  const w = st?.want
+  if (!w || w.source !== 'library') return <p className="small muted">Đang đọc thư viện nhạc…</p>
+  if (!w.library) return <p className="small warn-text">Thư viện nhạc của kênh đang trống (thư mục <code>music</code> trong thư mục kênh): video sẽ không có nhạc nền. Bỏ file nhạc vào đó, bấm “Cập nhật theo kênh”, hoặc chọn “Nhạc tự soạn”.</p>
+  return <>
+    <table className="small cues">
+      <thead><tr><th>Chương</th><th>Từ</th><th>Tâm trạng</th><th>Đoạn nhạc</th></tr></thead>
+      <tbody>{(w.cues ?? []).map((c, i) => (
+        <tr key={i}><td>{c.title || i + 1}</td><td>{fmtTime(c.s)}</td><td>{MOOD_VI[c.mood] ?? c.mood}</td><td>{c.clip ?? '—'}</td></tr>
+      ))}</tbody>
+    </table>
+    <p className="small muted">Agent gắn tâm trạng cho từng chương và chọn đoạn nhạc ({w.library} đoạn trong thư viện kênh), không lặp cùng một đoạn ở hai chương liền nhau{w.stings?.length ? `; ${w.stings.length} đoạn chuyển chương` : ''}. Muốn đổi, nhắn cho agent.</p>
+    {st && (st.fresh ? <p className="small">♪ Nhạc nền đã dựng theo bảng này.</p>
+      : <p className="small warn-text">♪ Nhạc nền chưa theo bảng này ({[...new Set(st.changed.map((c) => WHY[c]))].join(', ')}): sẽ tự dựng lại khi nghe thử hoặc ghép video.</p>)}
+  </>
 }
 
 /** Which score is in work/audio/music.wav, and whether it still matches the settings. */

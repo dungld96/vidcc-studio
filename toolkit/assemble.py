@@ -13,7 +13,7 @@ normalised to the render format (1920x1080, 25 fps, same x264 settings, -14 LUFS
 work/stock/ and joined around the video by stream copy, so the main video is not re-encoded.
 Chapter times in output/chapters.txt are shifted by the intro length.
 
-Audio goes through music.py (if generated music is enabled and missing) and mix.py
+Audio goes through music.py (generated score or the channel's music library, when stale) and mix.py
 (ducking + loudness normalisation, see work/audio.json) unless --raw-audio is given.
 
 Writes output/<name>.mp4 (stream copy of the segments + AAC audio, faststart),
@@ -168,7 +168,7 @@ def main():
     if not a.raw_audio:
         # Background music + loudness normalisation (cached when nothing changed).
         cfg = audio_config(p)
-        if cfg["music"] and cfg["source"] == "generated":   # recomposed when mood, seed or timing changed
+        if cfg["music"] and cfg["source"] in ("generated", "library"):   # rebuilt when mood, seed, cues or timing changed
             subprocess.run([sys.executable, str(Path(__file__).with_name("music.py")), str(p.root), "--if-stale"], check=True)
         subprocess.run([sys.executable, str(Path(__file__).with_name("mix.py")), str(p.root)], check=True)
         audio = p.work / "audio" / "mix.m4a"

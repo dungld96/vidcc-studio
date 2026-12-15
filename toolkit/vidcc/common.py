@@ -588,7 +588,7 @@ def upsert_asset(manifest: dict, entry: dict) -> dict:
 # --------------------------------------------------------------------------- audio
 AUDIO_DEFAULTS = {
     "music": True,             # background music on/off
-    "source": "generated",     # "generated" (music.py) or "file"
+    "source": "generated",     # "generated" (music.py), "library" (the channel's clips, musiclib.py) or "file"
     "file": None,              # project-relative path of the user's track when source == "file"
     "mood": "somber",          # somber | tense | hopeful | calm
     "level_db": -10.0,         # music loudness relative to the narration, before ducking

@@ -61,6 +61,8 @@ export interface ChannelConfig {
   defaults: ChannelDefaults
   /** Drive folder the channel's videos are delivered to (the human still presses upload) */
   driveFolder: { folderId: string; url: string } | null
+  /** the music library's sets this channel's videos draw from ('*' = the whole library; none: the generated score) */
+  musicSets?: string[]
 }
 /** A new project's starting point. `brief`, `mode`, `light` fill the form; `render` / `audio` become the project's
  * work/render.json / work/audio.json (only the keys set); `notes` is copied into the project (channel/notes.md) as the
@@ -540,7 +542,9 @@ export interface BotStatus {
 export type MusicMood = 'somber' | 'tense' | 'hopeful' | 'calm'
 export interface AudioConfig {
   music: boolean
-  source: 'generated' | 'file'
+  /** generated: music.py's score · library: the channel's clips, one per chapter (musiclib.py, work/music_cues.json) ·
+   * file: the human's own track */
+  source: 'generated' | 'library' | 'file'
   file: string | null
   mood: MusicMood
   level_db: number
@@ -612,13 +616,63 @@ export interface SfxState {
 }
 
 /** toolkit/music.py --status: does work/audio/music.wav match the current settings? */
-export interface MusicSettings { v: number; palette?: string; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number }
+export interface MusicSettings {
+  v: number; palette?: string; mood: MusicMood; seed: number; duration: number; chapters: number[]; accents: boolean; composedAt?: number
+  /** source "library" (musiclib.py): the clip of each chapter, the stings at chapter changes, how many clips the library has */
+  source?: 'library'
+  cues?: { s: number; e: number; title: string; mood: string; clip: string | null }[]
+  stings?: { t: number; clip: string }[]
+  library?: number
+}
+/** The app's music library (`musiclibrary.ts`): every clip once, in <projectsRoot>/_music/ (library.json + files/).
+ * A channel picks sets (`ChannelConfig.musicSets`); a project gets the clips of its channel's sets as channel/music/
+ * (`GROUP-NN title.mp3` + `.json`), which toolkit/musiclib.py reads. */
+export type MusicGroup = 'BED' | 'TEN' | 'REV' | 'AFT' | 'STING'
+export type MusicClipMood = 'investigation' | 'tension' | 'reveal' | 'aftermath' | 'sting'
+export interface MusicClip {
+  uid: string              // stable (usage, sets); the file in _music/files/ is <uid>.<ext>
+  num: number              // with the group: the id the agent sees, BED-01 (0 while the clip has no group)
+  group: MusicGroup | null // null: not labelled yet (see suggest); such a clip reaches no project
+  title: string
+  mood: MusicClipMood
+  tags: string[]
+  loop: boolean
+  gain_db: number
+  sets: string[]           // MusicSet ids
+  ext: string              // .mp3
+  origin: string           // the file name it was imported from
+  length: number | null    // seconds, decoded
+  lufs: number | null
+  addedAt: number
+  /** a group proposed at import (words in the file name, or the sound itself) for the human to accept */
+  suggest?: { group: MusicGroup; why: string } | null
+}
+export interface MusicSet { id: string; name: string }
+export interface MusicUse { project: string; name: string; at: number }
+export interface MusicLibraryState {
+  clips: (MusicClip & { id: string; uses: MusicUse[] })[]
+  sets: MusicSet[]
+  dir: string
+  /** an import in progress */
+  importing: { done: number; total: number } | null
+  /** the toolkit is installed: files get measured and a suggested group (else only names are read) */
+  analyzer: boolean
+}
+export interface MusicClipEdit {
+  group?: MusicGroup; title?: string; mood?: MusicClipMood; loop?: boolean; gain_db?: number
+  tags?: string[]; addTags?: string[]; removeTags?: string[]; addSets?: string[]; removeSets?: string[]
+  /** take the suggested group */
+  acceptSuggestion?: boolean
+}
+
 export interface MusicStatus {
   exists: boolean
   fresh: boolean
-  changed: ('missing' | 'v' | 'palette' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters')[]
+  changed: ('missing' | 'source' | 'v' | 'palette' | 'mood' | 'seed' | 'accents' | 'duration' | 'chapters' | 'cues' | 'stings' | 'clips' | 'settings')[]
   have: MusicSettings | null
   want: MusicSettings
+  /** clips in the project's copy of the channel's music library (channel/music/), when the source is not "library" */
+  library?: number
 }
 
 /** output/thumbnail_prompt/ written by skills/yt-thumbnail/scripts/prompt.py */
@@ -778,3 +832,4 @@ export type PushEvent =
   | { kind: 'limits'; limits: PlanLimits }
   | { kind: 'update'; update: UpdateState }
   | { kind: 'bot'; via: BotVia; status: BotStatus }
+  | { kind: 'music-library' }

@@ -42,7 +42,8 @@ work/render.json             optional render settings
 work/audio.json              background music + loudness settings (the human may change them in the app)
 work/sfx.json                sound effects you or the human placed (sfx.py; the automatic accents follow the plan)
 work/sfx/                    sounds fetched for this video (sfx.py get: library.json with each one's licence and credit)
-work/audio/                  music.wav (generated score), sfx_accents.wav / sfx_ambience.wav, mix.m4a (final mixed audio)
+work/music_cues.json         mood and clip per chapter when the music comes from the channel's library (musiclib.py)
+work/audio/                  music.wav (generated score or library track), sfx_accents.wav / sfx_ambience.wav, mix.m4a (final mixed audio)
 work/segments/               rendered segments (hash-checked; only changed ones re-render); status.json = fresh/stale/missing per segment
 output/                      final.mp4, final_light.mp4 (optional preview), thumbnail.jpg, title.txt + titles.json (title.py), description.txt, chapters.txt, report.md
 .vidcc/state.json            stage board (write it with state.py, never by hand)
@@ -177,6 +178,22 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
      `"seed"`), keep them and only add what is missing. `assemble.py` composes the score (`music.py`; recomposed
      by itself whenever mood, variation, accents or the plan's timing changed — `music.py . --status` tells),
      ducks it under the voice and normalises to -14 LUFS (`mix.py`).
+   - **The channel's music library**, when it has one (`musiclib.py . list`; the clips of the sets the channel picked
+     from the app's library, in `channel/music/`: BED
+     investigation beds, TEN tension, REV reveal, AFT aftermath, STING chapter transitions). Then the music comes
+     from it instead of the generated score, unless `work/audio.json` already names another source (the human's
+     choice stands). Read the narration chapter by chapter and give each chapter of `work/plan.json` a mood
+     (`investigation`, `tension`, `reveal`, `aftermath`) in `work/music_cues.json`, in plan order, with a short
+     reason; name a clip only when one fits better than the rest (its title or tags, e.g. a regional colour):
+     `{"chapters": [{"mood": "investigation", "why": "..."}, {"mood": "tension", "clip": "TEN-01", "why": "..."}]}`.
+     Then `musiclib.py . pick` (fills the clips, never the same clip in two chapters in a row, the ones used least in
+     the channel's earlier videos first: videos should not sound alike), `musiclib.py . check`
+     (fix every ✗), and set `"source": "library"` in `work/audio.json`. Entries `"by": "human"` are the human's:
+     keep them. `assemble.py` builds the track (`music.py`: each chapter's clip looped with crossfades or followed by
+     a bed, crossfades between chapters, a sting at each chapter change), `mix.py` ducks it under the voice and
+     normalises it. Re-run `pick` after a re-plan that changes the chapters. Put the table from
+     `musiclib.py . report` in `output/report.md` (section "Nhạc nền"). An empty library is not an error: the
+     generated score is used.
    - **Sound effects**, when the channel uses them (`sfx.py . sounds` says whether they are on, the automatic
      accents and the sounds you may use). The accents on the opening title, chapter cards, maps and name tags are
      placed by themselves from the plan. Add what the channel's style guide asks for, on the narration's clock
@@ -340,7 +357,8 @@ above still applies, with these changes:
   files before it ends the run. Never upload anything: the human does that after the run.
 - `output/report.md` must have a section headed `## Quyết định tự đưa ra` listing every decision you
   made in place of the human: approvals you answered, how many assets you rejected and why, material
-  skipped for its license, the music mood, intro/outro absent, anything you were unsure about.
+  skipped for its license, the music mood (or the library clip of each chapter), intro/outro absent, anything you were
+  unsure about.
 - When the run ends the app switches the project back to guided mode and sends you a note: from then
   on ask the human as usual.
 
