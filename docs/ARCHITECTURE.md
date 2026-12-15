@@ -111,6 +111,10 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
   the stage running then (`currentStage`: the latest running stage, else `other`) with its own token
   figures as a weight. At the result the turn's real totals are shared out by these weights into `byStage`, and
   each model's figures go to `byModel` (calls counted per model). The project's usage line shows both.
+- `limitUse`: each `rate_limit_event` while the project's agent runs adds how much each plan window's utilization rose
+  since the previous one (`limitSeen`; a new `resetsAt` counts from 0, the first event only sets the start). The
+  windows are account-wide, so other use at the same time counts too. The bots' delivery note shows the project's
+  tokens, their API price and these shares next to the windows' current utilization (`costLines` in `remote.ts`).
 - `rate_limit_event` → `<userData>/limits.json` (the plan's windows, account-wide).
 - A refused turn (`rate_limit_event` status `rejected`, `api_error_status` 429, or Claude Code's limit text) is not an
   error: agent status `limited`, a wait until the reset (+1 min; 15 min when unknown) kept in `agent_run.json` `limit`,

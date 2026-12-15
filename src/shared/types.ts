@@ -439,6 +439,12 @@ export interface UsageTotals {
   byModel?: Record<string, UsageShare>
   /** Times the context was compacted (by the app at a stage boundary, or by Claude Code itself). */
   compactions?: number
+  /** Share of each plan window (five_hour, seven_day…) used while this project's agent ran: the rises of the
+   * window's utilization between two rate_limit_events (0.35 = 35%; over 1 when it spanned several windows).
+   * Account-wide figures: other use of the account at the same time counts too. */
+  limitUse?: Record<string, number>
+  /** The last utilization seen per window, to measure the next rise from. */
+  limitSeen?: Record<string, { u: number; resetsAt?: number }>
 }
 
 export interface UsageShare { tokens: number; costUsd: number; calls: number }

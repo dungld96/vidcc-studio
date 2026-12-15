@@ -100,6 +100,26 @@ export function addTurn(dir: string, apiCalls: number, durationMs: number, use: 
   })
 }
 
+/** A rate_limit_event while this project's agent runs: add how much each window rose since the last one
+ * (a new window — another resetsAt — counts from 0). The first one only sets the starting point. */
+export function addLimitUse(dir: string, info: RateInfo): void {
+  const seen = Object.entries(info.unifiedWindows ?? {}).filter(([, w]) => typeof w.utilization === 'number')
+  if (!seen.length) return
+  update(dir, (u) => {
+    const last = (u.limitSeen ??= {})
+    const use = (u.limitUse ??= {})
+    for (const [type, w] of seen) {
+      const now = Number(w.utilization)
+      const prev = last[type]
+      if (prev) {
+        const rise = prev.resetsAt === w.resetsAt ? now - prev.u : now
+        if (rise > 0) use[type] = Math.round(((use[type] ?? 0) + rise) * 10000) / 10000
+      }
+      last[type] = { u: now, resetsAt: w.resetsAt }
+    }
+  })
+}
+
 export function addCompaction(dir: string): void {
   update(dir, (u) => { u.compactions = (u.compactions ?? 0) + 1 })
 }

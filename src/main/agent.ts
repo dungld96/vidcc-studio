@@ -13,7 +13,7 @@ import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
 import { pidAlive } from './locks'
-import { addCompaction, addLimitWait, addTurn, currentStage, diffUse, emptySplit, noteLimits, perModel, resetTime, stagesDone, sumModels, type RateInfo, type TurnSplit, type TurnUse } from './usage'
+import { addCompaction, addLimitUse, addLimitWait, addTurn, currentStage, diffUse, emptySplit, noteLimits, perModel, resetTime, stagesDone, sumModels, type RateInfo, type TurnSplit, type TurnUse } from './usage'
 
 // Agent (Task in older Claude Code): the vidcc-reviewer subagent looks at pictures outside the main context
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite', 'Agent', 'Task']
@@ -770,6 +770,7 @@ function handleLine(id: string, s: Session, line: string) {
       const info = m.rate_limit_info as RateInfo | undefined
       if (info) {
         noteLimits(info)
+        try { addLimitUse(projectDir(id), info) } catch { /* project folder gone */ }
         if (info.status === 'rejected') s.limitHit = info
       }
       break

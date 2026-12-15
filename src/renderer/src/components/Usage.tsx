@@ -99,6 +99,9 @@ function UsageBreakdown({ usage }: { usage: UsageTotals }) {
       {stages.map(({ k, x }) => `${k === 'other' ? 'Ngoài công đoạn' : STAGE_LABEL[k]} ${fmtTokens(x.tokens)} (${pct(x)}%)`).join(' · ')}
       {models.length > 1 ? ` — theo model: ${models.map(([m, x]) => `${modelName(m)} ${fmtTokens(x.tokens)}`).join(' · ')}` : ''}
       {usage.compactions ? ` — đã nén ngữ cảnh ${usage.compactions} lần` : ''}
+      {Object.keys(usage.limitUse ?? {}).length
+        ? ` — hạn mức gói đã tốn: ${Object.entries(usage.limitUse!).map(([w, x]) => `${WINDOW_LABEL[w] ?? w} ~${Math.round(x * 100)}%`).join(', ')}`
+        : ''}
     </span>
   )
 }

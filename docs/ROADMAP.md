@@ -40,6 +40,7 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 - [x] Tiết kiệm token: subagent `vidcc-reviewer` xem ảnh thay agent chính (model trong Cài đặt, mặc định Sonnet);
       `ingest.py` (kiểm tra đầu vào, `work/script.txt`, `cues` / `find` thay đọc cả SRT); nén ngữ cảnh khi xong
       công đoạn (chế độ Tự động kết thúc lượt sau analyze, review_assets, plan)
+- [x] Tin báo bàn giao của bot kèm chi phí: token, $ quy đổi, % hạn mức 5 giờ và tuần video đã tốn
 - [ ] Đo lại trên một video 45 phút thật: token mỗi công đoạn trước / sau
 - **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
 
