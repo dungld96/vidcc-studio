@@ -8,8 +8,8 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentDriver, AgentEvent, DriverIO, SpawnSpec } from './backend'
 import { installSkills } from './claude'
-import { channelPlaybookFile, codexPlaybookFile, playbookFile, quoteArg, resolveExe, skillsDir, subagentsDir } from './env'
-import { codexGuardProblem, codexHooks } from './guard'
+import { channelPlaybookFile, codexPlaybookFile, playbookFile, quoteArg, resolveExe, skillsDir, subagentsDir, toolEnv } from './env'
+import { codexGuardProblem, codexHookEnv, codexHooks } from './guard'
 import { descendants, killPids, spawnTree } from './proctree'
 import { readJson, readMeta } from './projects'
 import { getSettings } from './settings'
@@ -316,7 +316,8 @@ export function codexDriver(): AgentDriver {
       const { cmd, shell } = resolveExe(getSettings().codexPath || 'codex')
       // the session id on the command line: how a restart finds a Codex that outlived a crash (stopOrphan)
       // (no quotes around it: Codex reads a value that is not TOML as a plain string, and a .cmd shim keeps it whole)
-      return { cmd, shell, args: ['app-server', '-c', `vidcc_session=${sessionId}`], env: { CODEX_HOME: ensureCodexHome() } }
+      // the hooks' Python by its bare name (PowerShell cannot start a quoted path): its folder first on the PATH
+      return { cmd, shell, args: ['app-server', '-c', `vidcc_session=${sessionId}`], env: { CODEX_HOME: ensureCodexHome(), ...codexHookEnv(toolEnv()) } }
     },
     start(io, dir, _sessionId, resume) {
       request(io, 'initialize', { clientInfo: { name: 'vidcc-studio', title: 'VidCC Studio', version: app.getVersion() }, capabilities: { experimentalApi: true, requestAttestation: false } })

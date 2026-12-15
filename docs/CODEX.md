@@ -53,12 +53,19 @@ A compaction started with `thread/compact/start` ends with its own `turn/complet
 - Codex's tools: the shell is `tool_name: "Bash"`, `tool_input.command`; edits are `apply_patch` with the patch in
   `tool_input.command` (matcher aliases `Write`, `Edit`); subagents `spawn_agent` (alias `Agent`). There is no
   Read/Grep tool: reading files goes through the shell, which guard.py already checks.
-- A hook is a command **string**, run with `cmd.exe /C "…"` on Windows (`$SHELL -lc` elsewhere): quote every part.
+- A hook is a command **string**, run through the session's shell: on Windows **PowerShell**
+  (`powershell -NoProfile -Command "<command>\nif ($?) { exit 0 } …"`) in current Codex, `cmd.exe /C "…"` in 0.177.4;
+  `sh -c` elsewhere. PowerShell reads a line starting with a quoted string as an expression, so
+  `"C:\…\python.exe" "guard.py" …` is a ParserError: exit 1 before Python starts, every tool call blocked (seen on
+  Windows with 1.5.0/1.5.1). The app writes the program as a bare name (`python.exe`, `py`) and puts its folder first on
+  the app-server's PATH (`hookLaunch` / `codexHookEnv` in `guard.ts`); the arguments stay double-quoted, which both
+  shells read (a `$` in a path would still expand in PowerShell). So the agent's own `python` is the venv's too.
+  `npm run test:guard` runs that command line through PowerShell when there is one (`PWSH=…`).
   `commandWindows` overrides it on Windows. Failure policy defaults to continue: guard.py needs `onFailure: 'block'`.
 - Only exit 2 carries the hook's stderr to the model and the feed; for any other code Codex says just "hook exited
   with code N" (and, with `onFailure: 'block'`, blocks the call). So guard.py turns its own errors into exit 2 with
   the traceback, and before each session the app runs the guard command the way Codex does, with `--selftest`
-  (`codexGuardProblem` in `guard.ts`), to show why it cannot start (missing venv, Python, a cmd.exe problem).
+  (`codexGuardProblem` in `guard.ts`, through PowerShell and cmd.exe on Windows), to show why it cannot start.
 - The hook input is UTF-8; Python on Windows reads stdin with the console's code page (cp1252/cp1258), so guard.py
   reads the bytes and decodes them itself. `tool_input` is any JSON value (an MCP tool's arguments), not always an
   object.

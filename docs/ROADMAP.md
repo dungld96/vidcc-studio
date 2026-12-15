@@ -247,6 +247,8 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
   - [x] Bản 1.5.0: Codex có trong app sau công tắc **Codex (thử nghiệm)** (mặc định tắt: ai không bật thì app chạy như
         1.4.3); README, ARCHITECTURE, CLAUDE.md cập nhật; review toàn bộ thay đổi và sửa các lỗi tìm được
   - [x] Bản 1.5.1: sửa lỗi hook guard.py của Codex chặn mọi lệnh ("PreToolUse hook exited with code 1")
+  - [x] Sửa gốc lỗi "exit 1": Codex mới chạy hook bằng PowerShell, lệnh bắt đầu bằng đường dẫn trong ngoặc kép là lỗi
+        cú pháp; nay gọi Python bằng tên trần, thư mục của nó đứng đầu PATH; tự kiểm tra qua PowerShell và cmd.exe
   - [ ] Bỏ chữ "thử nghiệm" khi A/B (giai đoạn 4) đạt cả ba video
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
   dự án Claude cũ chạy tiếp không đổi.

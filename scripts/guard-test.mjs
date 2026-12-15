@@ -61,5 +61,26 @@ for (const [enc, encEnv] of Object.entries(encodings)) for (const [os, m] of Obj
 // the app's check before a Codex session (guardSelfTest): the hook runs at all
 const st = spawnSync(python, [guard, '--home', '/home/u', '--selftest'], { encoding: 'utf-8' })
 if (st.status !== 0 || !st.stdout.includes('guard.py ok')) { failed++; console.error(`✗ --selftest: exit ${st.status} ${st.stderr}`) }
+// Codex runs a hook's command string through the session's shell, PowerShell on Windows (`-NoProfile -Command`, with
+// its exit-code trailer): the program must be a bare name (guard.ts hookLaunch), a quoted first word is a ParserError
+// (exit 1, every call blocked). Run with pwsh / powershell when there is one ($PWSH to pick it).
+const pwsh = [process.env.PWSH, 'pwsh', 'powershell'].find((p) => p && !spawnSync(p, ['-NoProfile', '-Command', 'exit 0']).error)
+if (pwsh) {
+  const { dirname, basename, delimiter } = await import('node:path')
+  const py = spawnSync(python, ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf-8' }).stdout.trim()
+  const m = machines.linux
+  const quoted = (a) => `"${a}"`
+  const line = (first, extra) => [first, ...[guard, '--home', m.home, '--readonly', `${m.root}/*/channel.json`, ...extra].map(quoted)].join(' ')
+  const trailer = '\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1'
+  const env = { ...process.env, PATH: `${dirname(py)}${delimiter}${process.env.PATH}` }
+  const ps = (command, call) => spawnSync(pwsh, ['-NoProfile', '-Command', command + trailer], { input: JSON.stringify(call), encoding: 'utf-8', env }).status
+  const runs = [
+    ['bare program, blocked call', ps(line(basename(py), []), patch(`*** Update File: ${m.root}/Kênh sử/channel.json`)), 2],
+    ['bare program, allowed call', ps(line(basename(py), []), bash('ls work/')), 0],
+    ['bare program, --selftest', ps(line(basename(py), ['--selftest']), {}), 0],
+    ['quoted program fails as Codex saw it', ps(line(quoted(py), []), bash('ls work/')), 1]
+  ]
+  for (const [name, got, want] of runs) { n++; if (got !== want) { failed++; console.error(`✗ [${basename(pwsh)}] ${name}: exit ${got}, want ${want}`) } }
+} else console.log('guard: no PowerShell here (set PWSH): the hook command line was not run through it')
 console.log(failed ? `guard: ${failed} of ${n} wrong` : `guard: ok (${n} calls)`)
 process.exit(failed ? 1 : 0)
