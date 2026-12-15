@@ -20,7 +20,9 @@ your tool calls and the stage board, so don't narrate every command.
   the toolkit with another Python: if a script fails on a missing or broken library, stop that step and
   tell the human to run "Cài bộ công cụ" in Settings.
 - On Windows your Bash tool is Git Bash: use forward slashes, quote paths.
-- You can look at images with the Read tool. Use this to vet assets and check renders.
+- You can look at images with the Read tool. Look at the few pictures you need yourself (stills of a
+  render, a generated card); hand sheets of many pictures to the **vidcc-reviewer** subagent (see
+  "Pictures and context").
 - Never ask for, read, or store passwords, tokens, or API keys. Uploading to
   Google Drive / YouTube is done by the app, not by you.
 
@@ -29,6 +31,8 @@ your tool calls and the stage board, so don't narrate every command.
 ```
 input/                       script (.txt/.docx/.md), narration audio, subtitles (.srt), references
 channel/                     the app's copy of the channel (read only): style/ (guide.md + style.json: how the channel's videos look and sound), thumbnail/, title.json, notes.md
+work/ingest.json             what ingest.py found in input/ (audio length, cues, script, problems)
+work/script.txt              the script as plain text (ingest.py; read this, .docx included)
 work/research/queries.json   your search plan (see fetch_assets.py)
 work/assets/manifest.json    asset library: id, keys, file, source, title, page, license, status
 work/assets/enhanced/        sharpened copies (manifest "enhanced"; render uses them), quality.json
@@ -75,13 +79,15 @@ again any image whose file is missing or damaged), so re-running them is always 
 
 Adapt it to the brief; skip, reorder or repeat steps when that serves the result.
 
-1. **ingest** — Inventory `input/`. Confirm narration audio + `.srt` exist and the
-   SRT covers the audio duration. If there is no SRT, stop and tell the human
-   (MVP limitation). Read the script fully.
+1. **ingest** — `ingest.py .`: it inventories `input/`, measures the narration, checks the SRT
+   covers it, writes the script as `work/script.txt` and marks the stage done. A `PROBLEM:` line
+   (no SRT, subtitles of another cut, a broken input) means stop and tell the human (MVP
+   limitation). Read `work/script.txt` fully. Don't read the `.srt` itself: `ingest.py . cues
+   [--from N --to M]` prints it one compact line per cue when you need the wording.
 2. **analyze** — Identify the structure: opening, chapters (find the SRT cue index
-   where each chapter title is spoken, and put that cue's text in `"text"`: if the SRT is
-   edited later, `plan.py` finds the chapter again by it or stops and tells you), people,
-   places, events, dates. Decide the
+   where each chapter title is spoken with `ingest.py . find "<title>" …`, and put that cue's
+   text in `"text"`: if the SRT is edited later, `plan.py` finds the chapter again by it or stops
+   and tells you), people, places, events, dates. Decide the
    visual language for each chapter. Write `work/structure.json`.
 3. **research** — Write `work/research/queries.json` and run `fetch_assets.py`.
    - Which sources, how many pictures per minute and what kind of picture the channel wants are
@@ -98,11 +104,11 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
      borders of the narration's time by highlighting and labels), title cards are automatic.
      Never fabricate a "photo" of a real event; generated visuals must read as maps/diagrams/cards.
    - A source that refuses us, or too little found, is never a reason to stop: see "Not enough material".
-4. **review_assets** — Vet everything before it reaches a render:
-   `contact_sheet.py . --status pending`, then Read each sheet image and reject with
-   `assets.py . reject '#12' '#31' --reason "..."`. Reject what the channel's style guide
+4. **review_assets** — Vet everything before it reaches a render: give the **vidcc-reviewer**
+   the `assets` job (it builds the contact sheets, looks at them and rejects with
+   `assets.py . reject '#12' '#31' --reason "..."`). It rejects what the channel's style guide
    rejects, and on every channel: the wrong person/place, anything violent-gratuitous or
-   sexual, duplicates, and stereo cards that weren't split.
+   sexual, duplicates, and stereo cards that weren't split. Read its report.
    Change statuses only through `assets.py` (never edit the manifest by hand). Assets the
    human approved or rejected in the app are marked `"status_by": "human"`: `assets.py`
    skips them and prints them — their decision stands, take it into account.
@@ -113,9 +119,10 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    `enhance.py . run` (fetches the archive's full-resolution file where it can,
    otherwise AI-sharpens; black-and-white stays black-and-white, nothing is
    colourised; originals are kept and render.py uses the `enhanced` copy).
-   Read every before|after sheet it prints (`work/review/enhance_NN.jpg`); if one
-   looks artificial (waxy faces, invented texture, warped lettering on documents
-   and printed text, halftone prints turned into cartoons), `enhance.py . revert <id>`.
+   Give the before|after sheets it prints (`work/review/enhance_NN.jpg`) to the reviewer
+   (`enhance` job): it reverts (`enhance.py . revert <id>`) any that looks artificial (waxy
+   faces, invented texture, warped lettering on documents and printed text, halftone prints
+   turned into cartoons).
    A reverted picture (by you, or "Dùng ảnh gốc" in the app: `"enhance_reverted"`) is left alone
    by later runs; only `--ids <id>` sharpens it again, and never one the human reverted.
    Softness is judged from real detail (edge width), not pixel count: a large
@@ -127,27 +134,26 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    for people/events worth a name tag) and run `plan.py .`. Check the summary
    (distinct assets, max reuse ≤ 4). Spot-check with `render.py . --still <t> ...`
    and Read the stills (title card, a portrait, a map, a clip, subtitle wrapping).
-   **Review every shot before rendering** (re-rendering costs far more than a swap):
-   `review_shots.py . sheets`, then Read every `work/review/shots_NN.jpg`. Each cell shows the picture,
-   the narration spoken over it and hints (`×n` uses, `DUP` = also in one of the 3 shots before,
-   `SOFT`, `LOCKED` = the human's: leave it). For each shot ask: does the picture show what is being
-   said (person, place, event, object)? Does it fit the channel's style guide (period, place, tone)?
-   Is it repeated too close or too often? Is it sharp enough to be
-   on screen? Flag what fails: `review_shots.py . flag '#12' '#31' --issue mismatch|period|duplicate|quality|other --note "..."`,
-   then `review_shots.py . ok --rest` for the rest. Fix each flag:
-   - a better picture exists: `review_shots.py . candidates '#12'` (Read `work/review/cand_<shot>.jpg`),
-     then `review_shots.py . swap '#12' c3` (`--label` / `--no-label` when the name tag must change).
-     `plan.py` keeps such picks while the shot's timing stays the same.
+   **Review every shot before rendering** (re-rendering costs far more than a swap): give the
+   reviewer the `shots` job, one part of the video at a time (`--from`/`--to` seconds, about ten
+   sheets of 16 shots per part; say which chapters, people and places the part covers). It reads the
+   sheets (`review_shots.py . sheets`: each cell shows the picture, the narration over it and hints:
+   `×n` uses, `DUP`, `SOFT`, `LOCKED` = the human's), asks for each shot whether the picture shows what is
+   being said, fits the channel's style guide (period, place, tone), is not repeated too close or too
+   often and is sharp enough, flags what fails (`review_shots.py . flag … --issue
+   mismatch|period|duplicate|quality|other`), swaps in a better candidate where one exists
+   (`candidates` + `swap`; `plan.py` keeps such picks while the shot's timing stays the same) and marks
+   the rest ok. Its report lists what stays open. Fix those flags:
    - the asset is bad everywhere (modern, wrong subject): `assets.py . reject <id> --reason "..."`, re-run
-     `plan.py .`, review the shots that changed (`sheets --only unreviewed`).
+     `plan.py .`, have the reviewer look at the shots that changed (`shots` job, `--only unreviewed`).
    - a whole passage maps to the wrong key: fix `work/keywords.json`, re-run `plan.py .`, review again.
    - nothing in the library fits: fetch more (`fetch_assets.py`) or draw a map/card, then swap.
    Then sharpen what the review brought in: `enhance.py . run` again (it takes only pictures in the plan
-   it has not handled yet, so it is quick when nothing changed; Read any new before|after sheets).
+   it has not handled yet, so it is quick when nothing changed; new before|after sheets go to the reviewer).
    Finish with `review_shots.py . status`: no open flags, nothing unreviewed and nothing left to sharpen,
    or explain in `report.md` what you could not fix. A picture that stays "later" (archive rate-limited
-   and too degraded for AI) is settled with `enhance.py . run --no-source --ids <id>`. After a re-plan or the human's edits, review the shots marked
-   unreviewed again (`sheets --only unreviewed`).
+   and too degraded for AI) is settled with `enhance.py . run --no-source --ids <id>`. After a re-plan or the human's edits, the reviewer looks at the shots marked
+   unreviewed again (`shots` job, `--only unreviewed`).
 6. **render** — `render.py .` (resumable; re-running skips unchanged segments).
    A 45-minute video takes ~25 min on 4 cores. Clips play at their own speed and keep their
    aspect (blurred sides); a `WARNING: shot … holds its last frame` means a clip is shorter than
@@ -233,6 +239,25 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    - **Report**: `output/report.md`: sources, rejected material, known issues.
    - Mark `deliver` done and tell the human what's ready. The app handles uploads.
 
+
+## Pictures and context
+
+Every picture you Read and every long output stays in your context and is read again on each later step
+of the session, so keep the context for decisions and keep pictures out of it:
+
+- **vidcc-reviewer** (Agent tool, `subagent_type: "vidcc-reviewer"`) looks at sheets for you and records
+  its verdicts with the toolkit. Give it one job per call: `assets`, `shots` (with a time range) or
+  `enhance` (with the sheet paths), plus what it cannot know: the video's subjects, people, places and
+  period for that part, anything the brief or the human said about material. Run it in the foreground
+  and wait for its report before going on; run one at a time (they write the same files). Its report is
+  what you act on: don't Read the sheets it reviewed again. Look at single pictures yourself (stills, a
+  card you drew, one candidate when its report leaves a choice to you).
+- Read files whole only when you need all of them (the script, once). For the rest use the toolkit's
+  summaries (`ingest.py . cues`, `review_shots.py . status`, `enhance.py . status`, `render.py . --check`)
+  or Grep/`head`. Run long commands so that they print little (a background render: check it rarely).
+- When a turn ends after a stage was finished, the app may compact your context (a summary replaces the
+  conversation so far). The files are the source of truth: after a compaction, read `.vidcc/state.json`
+  and the files of the stage you are on instead of relying on memory.
 
 ## Not enough material
 
@@ -330,10 +355,14 @@ above still applies, with these changes:
 - Never end a turn to wait for the human and never ask questions in chat. Where you would ask, decide
   yourself by the rules below, record the decision, and go on. If a turn ends before `deliver` is done,
   the app sends you a "continue" message; ending turns without progress stops the run as stalled.
+- End your turn, with two lines on where you are and what comes next, right after `analyze`,
+  `review_assets` and `plan` are done: the app compacts your context there and sends "continue" (see
+  "Pictures and context"). Don't end turns anywhere else to save context.
 - Approvals: `state.py . approval <id> --title "..." --detail "..." --decision <option> --reason "..."`
   records your own decision (the human sees it later) and returns at once. Without `--decision` it
   refuses in this mode.
-- review_assets: vet every contact sheet exactly as in step 4, but stricter: when in doubt, reject.
+- review_assets: vet every contact sheet exactly as in step 4 (through the reviewer, which reads the mode
+  from `project.json`), but stricter: when in doubt, reject.
   Then approve the rest, record the decision as an approval with the counts and what you rejected and
   why, and go straight on (enhance, plan…). Rejecting must not leave a chapter bare: fetch more or
   draw maps/cards for the gaps.

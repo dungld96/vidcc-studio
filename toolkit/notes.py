@@ -5,7 +5,8 @@ The app appends one JSON line per action to .vidcc/app_notes.jsonl ({"t", "text"
 Claude Code runs this script on UserPromptSubmit and PostToolUse (see src/main/guard.ts):
 notes not delivered yet are returned as additionalContext, which Claude Code inserts next
 to the prompt or the tool result of the turn in progress, and the count of delivered notes
-is written to .vidcc/app_notes.delivered. Nothing is printed when there is nothing new.
+is written to .vidcc/app_notes.delivered. Nothing is printed when there is nothing new, nor inside
+a subagent (vidcc-reviewer): the notes go to the main agent's next step.
 """
 import json
 import os
@@ -19,6 +20,8 @@ def main():
         call = json.load(sys.stdin)
     except ValueError:
         call = {}
+    if call.get("agent_id"):
+        return 0                                 # a subagent's tool call: the notes are for the main agent
     root = Path(call.get("cwd") or os.getcwd())
     notes, marker = root / ".vidcc" / "app_notes.jsonl", root / ".vidcc" / "app_notes.delivered"
     try:

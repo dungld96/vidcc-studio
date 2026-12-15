@@ -18,7 +18,8 @@ controllable, recoverable after any failure.
   testing. Read the section of the area you change; keep it current when the mechanics change.
 - `docs/ROADMAP.md`: planned work. `docs/UPDATES.md`: update server and releases.
 - `playbook/AGENT.md` / `playbook/CHANNEL.md`: the production agent's / channel assistant's instructions (product
-  behaviour, not developer docs). `skills/yt-thumbnail/SKILL.md`: the thumbnail skill.
+  behaviour, not developer docs); `playbook/agents/vidcc-reviewer.md`: the subagent that looks at pictures for it.
+  `skills/yt-thumbnail/SKILL.md`: the thumbnail skill.
 - Every `src/main/*.ts` starts with a comment saying what it does.
 
 ## Rules

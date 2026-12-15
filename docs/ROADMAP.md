@@ -8,6 +8,7 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 
 | Mục | Còn lại |
 |---|---|
+| 0.3 Hạn mức và chi phí | đo token theo công đoạn trước / sau phần tiết kiệm token trên một video thật |
 | 1.2 Agent tự kiểm tra hình | đo trên 3 video thật |
 | 1.5 Âm thanh | thư viện nhạc của kênh: chạy thật trên Windows |
 | 1.9 Bản sắc riêng của từng kênh | kiểm chứng **Xong khi** (hai kênh khác thể loại) |
@@ -33,9 +34,15 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 - [x] Chạy thử trên Windows với agent thật: tắt app / tắt máy giữa từng công đoạn rồi mở lại
 - **Xong khi:** tắt app giữa mỗi công đoạn rồi mở lại, việc tiếp tục mà không làm lại phần đã xong.
 
-### 0.3 Hạn mức và chi phí `[x]`
+### 0.3 Hạn mức và chi phí `[~]`
 - [x] Tổng lượt / token / thời gian theo dự án; ước tính một video từ các dự án đã bàn giao
 - [x] Hết hạn mức là "Chờ hạn mức", không phải lỗi; tự làm tiếp khi đặt lại; "Tiếp tục ngay"
+- [x] Token theo công đoạn và theo model (`usage.json` `byStage` / `byModel`), hiện ở dòng dùng của dự án
+- [x] Tiết kiệm token: subagent `vidcc-reviewer` xem ảnh thay agent chính (model trong Cài đặt, mặc định Sonnet);
+      `ingest.py` (kiểm tra đầu vào, `work/script.txt`, `cues` / `find` thay đọc cả SRT); nén ngữ cảnh khi xong
+      công đoạn (chế độ Tự động kết thúc lượt sau analyze, review_assets, plan)
+- [x] Tin báo bàn giao của bot kèm chi phí: token, $ quy đổi, % hạn mức 5 giờ và tuần video đã tốn
+- [ ] Đo lại trên một video 45 phút thật: token mỗi công đoạn trước / sau
 - **Xong khi:** người dùng biết trước một video tốn khoảng bao nhiêu lượt.
 
 ### 0.4 Hoàn thiện đóng gói `[x]`

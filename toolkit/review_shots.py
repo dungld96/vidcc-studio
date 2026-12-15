@@ -3,7 +3,7 @@
 
   python review_shots.py <project> sheets [--only unreviewed|flagged|all] [--from SEC] [--to SEC]
   python review_shots.py <project> flag <ref> ... --issue mismatch|period|duplicate|quality|other --note "..."
-  python review_shots.py <project> ok <ref> ... | --rest
+  python review_shots.py <project> ok <ref> ... | --rest [--from SEC] [--to SEC]
   python review_shots.py <project> candidates <ref> [--key KEY] [--any]
   python review_shots.py <project> swap <ref> <asset id | cN> [--label "..." | --no-label]
   python review_shots.py <project> status
@@ -15,7 +15,8 @@ sheets   work/review/shots_NN.jpg, 16 shots each: the picture (images as they ar
 <ref>    #12 / 12 (number on the latest sheets), t0012345 (shot id) or s123.4 (a time in seconds).
 flag     the picture does not fit: mismatch (another subject than the narration), period (modern
          photo, wrong era or place), duplicate (same picture too close or too often), quality, other.
-ok       the shots you looked at and accept; --rest = every shot not flagged or reviewed yet.
+ok       the shots you looked at and accept; --rest = every shot not flagged or reviewed yet (with --from/--to only
+         the shots in that time range, as `sheets` shows them: the part whose sheets you read).
 candidates  work/review/cand_<shot>.jpg: approved pictures for that shot (its keyword's keys, the
          chapter's defaults), least used first, numbered c0, c1…
 swap     put another asset in the shot (holds the plan lock; locked shots are refused). The shot is
@@ -239,7 +240,9 @@ def cmd_mark(p, a, flagged: bool):
     hold_lock(p, "qa", wait=10)
     plan, _assets, qa = load(p)
     if not flagged and a.rest:
-        shots = [s for s in visual(plan) if not s.get("locked") and not verdict(qa, s)]
+        lo = a.start if a.start is not None else float("-inf")
+        hi = a.end if a.end is not None else float("inf")
+        shots = [s for s in visual(plan) if not s.get("locked") and not verdict(qa, s) and s["e"] > lo and s["s"] < hi]
     else:
         shots = resolve(p, plan, a.refs)
     now, n = time.time(), 0
@@ -411,6 +414,8 @@ def main():
     o = sub.add_parser("ok")
     o.add_argument("refs", nargs="*")
     o.add_argument("--rest", action="store_true")
+    o.add_argument("--from", dest="start", type=float)
+    o.add_argument("--to", dest="end", type=float)
     c = sub.add_parser("candidates")
     c.add_argument("ref")
     c.add_argument("--key")

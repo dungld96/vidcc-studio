@@ -434,7 +434,22 @@ export interface UsageTotals {
   limitWaits: number            // times it had to wait for the plan's usage limit
   limitWaitMs: number
   updatedAt: number
+  /** Where the tokens went: each turn's tokens shared out by the stage running at each model call
+   * (`other` = no stage running). Absent in projects from before 1.5. */
+  byStage?: Partial<Record<StageName | 'other', UsageShare>>
+  /** Per model: the main agent's and its subagents' (vidcc-reviewer) shares. */
+  byModel?: Record<string, UsageShare>
+  /** Times the context was compacted (by the app at a stage boundary, or by Claude Code itself). */
+  compactions?: number
+  /** Share of each plan window (five_hour, seven_day…) used while this project's agent ran: the rises of the
+   * window's utilization between two rate_limit_events (0.35 = 35%; over 1 when it spanned several windows).
+   * Account-wide figures: other use of the account at the same time counts too. */
+  limitUse?: Record<string, number>
+  /** The last utilization seen per window, to measure the next rise from. */
+  limitSeen?: Record<string, { u: number; resetsAt?: number }>
 }
+
+export interface UsageShare { tokens: number; costUsd: number; calls: number }
 
 /** A usage window of the Claude plan, as the latest rate_limit_event reported it (account-wide). */
 export interface PlanWindow { type: string; utilization: number; resetsAt?: number; status?: string }
@@ -494,6 +509,9 @@ export interface Settings {
   projectsRoot: string
   model: string
   effort: '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  /** The vidcc-reviewer subagent's model (it looks at contact sheets, shot sheets, sharpening results):
+   * an alias (sonnet, haiku, opus…), a full id, or 'inherit' (the main agent's). */
+  reviewModel: string
   permissionMode: 'acceptEdits' | 'auto'
   googleClientId: string
   googleClientSecret: string

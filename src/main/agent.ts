@@ -3,19 +3,20 @@
 // messages written to stdin, every event parsed into the activity feed.
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentStatus, FeedEvent, LimitWait, ProjectMeta } from '@shared/types'
 import { push } from './bus'
 import { commandLine, descendants, killPids, spawnTree } from './proctree'
-import { channelPlaybookFile, gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, toolEnv, toolkitDir, toolkitReady } from './env'
+import { channelPlaybookFile, gitBashProblem, playbookFile, posix, quoteArg, resolveExe, skillsDir, subagentsDir, toolEnv, toolkitDir, toolkitReady } from './env'
 import { getSettings } from './settings'
 import { agentSettingsFile } from './guard'
 import { projectDir, readJson, readMeta, settleStages, writeJson } from './projects'
 import { pidAlive } from './locks'
-import { addLimitWait, addTurn, diffUse, noteLimits, resetTime, sumModels, type RateInfo, type TurnUse } from './usage'
+import { addCompaction, addLimitUse, addLimitWait, addTurn, currentStage, diffUse, emptySplit, noteLimits, perModel, resetTime, stagesDone, sumModels, type RateInfo, type TurnSplit, type TurnUse } from './usage'
 
-const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite']
+// Agent (Task in older Claude Code): the vidcc-reviewer subagent looks at pictures outside the main context
+const ALLOWED_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite', 'Agent', 'Task']
 
 interface Session {
   proc: ChildProcess | null
@@ -39,6 +40,14 @@ interface Session {
   limitHit: RateInfo | null
   /** Claude Code's usage figures are per process: the totals at the last result, to take each turn's share. */
   cum: TurnUse
+  /** This turn's model calls (message id → stage, weight, model), to share its usage out by stage. */
+  calls: Map<string, { stage: string; w: number; model: string }>
+  /** The main conversation's context at its latest model call (input + cache tokens). */
+  ctx: number
+  /** A /compact the app sent is running: its result is not a turn of the agent's. */
+  compacting: boolean
+  /** Stages done when the context was last compacted (or the process started). */
+  compactedDone: number
 }
 
 interface Pending { text: string; app: boolean; retried: boolean }
@@ -118,6 +127,19 @@ function installSkills(dir: string): void {
   cpSync(skillsDir(), dest, { recursive: true, force: true })
 }
 
+/** Install the production agent's subagents into <project>/.claude/agents, with the reviewer's model from
+ * Settings (refreshed on every start, like the skills). The channel assistant gets none. */
+function installSubagents(dir: string): void {
+  if (!existsSync(subagentsDir()) || readMeta(dir)?.kind === 'channel-assistant') return
+  const dest = join(dir, '.claude', 'agents')
+  mkdirSync(dest, { recursive: true })
+  const model = (getSettings().reviewModel || 'sonnet').replace(/[^\w.\-\[\]]/g, '') || 'sonnet'
+  for (const f of readdirSync(subagentsDir()).filter((f) => f.endsWith('.md'))) {
+    const text = readFileSync(join(subagentsDir(), f), 'utf-8').replace('{{REVIEW_MODEL}}', model)
+    writeFileSync(join(dest, f), text, 'utf-8')
+  }
+}
+
 function ensureProcess(id: string): Session {
   let s = sessions.get(id)
   if (s?.proc) return s
@@ -126,12 +148,14 @@ function ensureProcess(id: string): Session {
   if (!s) {
     s = {
       proc: null, status: 'stopped', buf: '', sessionId: saved.sessionId || randomUUID(), stderr: '', supportsPromptsNone: true,
-      unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false, limitHit: null, cum: sumModels({})
+      unconfirmed: [], closing: false, resumeLost: false, inTurn: false, quitting: false, limitHit: null, cum: sumModels({}),
+      calls: new Map(), ctx: 0, compacting: false, compactedDone: 0
     }
     sessions.set(id, s)
   }
   const resume = !!saved.started
   try { installSkills(dir) } catch (e) { record(id, { type: 'system', text: `Không chép được skills: ${(e as Error).message}` }) }
+  try { installSubagents(dir) } catch (e) { record(id, { type: 'system', text: `Không chép được subagent: ${(e as Error).message}` }) }
   const { cmd, shell } = resolveClaude()
   const args = buildArgs(id, s, resume)
   setStatus(id, s, 'starting')
@@ -141,6 +165,10 @@ function ensureProcess(id: string): Session {
   s.proc = proc
   s.inTurn = false
   s.cum = sumModels({})
+  s.calls.clear()
+  s.ctx = 0
+  s.compacting = false
+  s.compactedDone = stagesDone(dir)
   saveRun(id, s)
   s.buf = ''
   s.stderr = ''
@@ -621,6 +649,53 @@ export function kickoffPrompt(id: string): string {
   ].join('\n')
 }
 
+// ------------------------------------------------------------------ usage by stage, compaction
+/** One model call as it streams (an assistant event; a call with several blocks repeats its id):
+ * counted for the stage running when it started. A subagent's calls come as one task_notification. */
+function noteCall(id: string, s: Session, m: Record<string, any>): void {
+  const u = m.message?.usage
+  const mid = m.message?.id
+  if (!u || !mid) return
+  const ctx = (Number(u.input_tokens) || 0) + (Number(u.cache_read_input_tokens) || 0) + (Number(u.cache_creation_input_tokens) || 0)
+  const prev = s.calls.get(mid)
+  s.calls.set(mid, { stage: prev?.stage ?? currentStage(projectDir(id)), w: ctx + (Number(u.output_tokens) || 0), model: String(m.message?.model ?? '') })
+  if (!m.parent_tool_use_id) s.ctx = ctx
+}
+
+function takeSplit(s: Session): TurnSplit {
+  const split = emptySplit()
+  for (const c of s.calls.values()) {
+    const x = (split.stages[c.stage] ??= { w: 0, calls: 0 })
+    x.w += c.w
+    x.calls += 1
+    if (c.model) split.calls[c.model] = (split.calls[c.model] ?? 0) + 1
+  }
+  s.calls.clear()
+  return split
+}
+
+/** Below this the context is cheap to carry on; above it every later model call re-reads it. */
+const COMPACT_MIN_TOKENS = 60_000
+const COMPACT_PROMPT = '/compact Keep: the brief and every instruction and decision of the human, the channel\'s rules that ' +
+  'matter for the stages still to do, the decisions you made and why, open problems, and exactly what comes next. ' +
+  'Drop tool outputs, file contents and images: the project files hold them, read them again when needed.'
+
+/** A turn ended after a stage was finished and the context has grown: compact it before anything else
+ * (the files are the source of truth, the next stages need little of what the last ones read). */
+function maybeCompact(id: string, s: Session): boolean {
+  const dir = projectDir(id)
+  if (readMeta(dir)?.kind === 'channel-assistant' || !s.proc || s.closing || s.quitting) return false
+  const done = stagesDone(dir)
+  if (done <= s.compactedDone || s.ctx < COMPACT_MIN_TOKENS) return false
+  s.compactedDone = done
+  s.compacting = true
+  record(id, { type: 'app', text: `Một công đoạn vừa xong: nén ngữ cảnh của agent (${Math.round(s.ctx / 1000)}k token) để các lượt sau rẻ hơn.` })
+  s.unconfirmed.push({ text: COMPACT_PROMPT, app: true, retried: false })
+  saveRun(id, s)
+  write(s, { type: 'user', message: { role: 'user', content: COMPACT_PROMPT }, parent_tool_use_id: null, session_id: s.sessionId })
+  return true
+}
+
 // ------------------------------------------------------------------ stream parsing
 function short(v: unknown, n = 160): string {
   const s = typeof v === 'string' ? v : JSON.stringify(v)
@@ -634,6 +709,7 @@ function describeTool(name: string, input: Record<string, unknown>): string {
     case 'Glob': case 'Grep': return String(input.pattern || '')
     case 'WebFetch': return String(input.url || '')
     case 'WebSearch': return String(input.query || '')
+    case 'Agent': case 'Task': return `${String(input.subagent_type || 'subagent')}: ${String(input.description || '')}\n${short(input.prompt, 400)}`
     case 'TodoWrite': {
       const todos = (input.todos as { content: string; status: string }[]) || []
       return todos.map((t) => `${t.status === 'completed' ? '✓' : t.status === 'in_progress' ? '▶' : '·'} ${t.content}`).join('\n')
@@ -676,7 +752,17 @@ function handleLine(id: string, s: Session, line: string) {
         } else {
           record(id, { type: 'system', text: `API thử lại lần ${m.attempt}/${m.max_retries} (${m.error})` })
         }
-      } else if (m.subtype === 'permission_denied' || m.subtype === 'compact_boundary') {
+      } else if (m.subtype === 'compact_boundary') {
+        const meta = m.compact_metadata ?? {}
+        const pre = Number(meta.pre_tokens) || 0
+        try { addCompaction(projectDir(id)) } catch { /* project folder gone */ }
+        record(id, { type: 'system', text: `Đã nén ngữ cảnh của agent${pre ? ` (${Math.round(pre / 1000)}k token trước khi nén)` : ''}${meta.trigger === 'auto' ? ' — Claude Code tự nén' : ''}.` })
+      } else if (m.subtype === 'task_notification' && m.usage) {
+        // a subagent finished (its own model calls do not stream here): its tokens count for the stage running now
+        const tokens = Number(m.usage.total_tokens) || 0
+        if (tokens) s.calls.set(`task:${m.task_id}`, { stage: currentStage(projectDir(id)), w: tokens, model: '' })
+        record(id, { type: 'system', text: `Subagent xong (${m.status ?? ''}): ${Math.round(tokens / 1000)}k token, ${Number(m.usage.tool_uses) || 0} lệnh, ${Math.round((Number(m.usage.duration_ms) || 0) / 1000)} s.` })
+      } else if (m.subtype === 'permission_denied') {
         record(id, { type: 'system', text: `${m.subtype}: ${short(m, 300)}` })
       }
       break
@@ -684,12 +770,14 @@ function handleLine(id: string, s: Session, line: string) {
       const info = m.rate_limit_info as RateInfo | undefined
       if (info) {
         noteLimits(info)
+        try { addLimitUse(projectDir(id), info) } catch { /* project folder gone */ }
         if (info.status === 'rejected') s.limitHit = info
       }
       break
     }
     case 'assistant': {
       if (s.status === 'limited' && !waits.has(id)) setStatus(id, s, 'working') // a 429 retry went through
+      noteCall(id, s, m)
       if (m.parent_tool_use_id) break // subagent internals: keep the feed readable
       for (const b of m.message?.content ?? []) {
         if (b.type === 'text' && b.text?.trim()) record(id, { type: 'assistant', text: b.text })
@@ -714,15 +802,29 @@ function handleLine(id: string, s: Session, line: string) {
         s.resumeLost = true // handled when the process closes: a new session takes the waiting messages
         break
       }
+      const humanWaiting = s.unconfirmed.some((x) => !x.app) // sent during the turn (read by it, or its own turn next)
       s.unconfirmed = [] // the turn ended: everything queued before it was read
       s.inTurn = false
       // usage (0.3): Claude Code reports totals per process; model_usage_since_last_result is this turn's share
       const totals = m.modelUsage ? sumModels(m.modelUsage) : null
       const turn = m.model_usage_since_last_result ? sumModels(m.model_usage_since_last_result) : totals ? diffUse(totals, s.cum) : sumModels({})
       if (totals) s.cum = totals
-      try { addTurn(projectDir(id), Number(m.num_turns) || 0, Number(m.duration_ms) || 0, turn) } catch { /* project folder gone */ }
+      const models = m.model_usage_since_last_result ? perModel(m.model_usage_since_last_result) : {}
+      try { addTurn(projectDir(id), Number(m.num_turns) || 0, Number(m.duration_ms) || 0, turn, models, takeSplit(s)) } catch { /* project folder gone */ }
       const text = String(m.result ?? '')
-      if (s.limitHit || m.api_error_status === 429 || (LIMIT_TEXT.test(text) && (m.is_error || text.length < 200))) {
+      const limited = !!s.limitHit || m.api_error_status === 429 || (LIMIT_TEXT.test(text) && (m.is_error || text.length < 200))
+      if (s.compacting) {
+        // the app's /compact, not a turn of the agent's: the turn before it ends now
+        s.compacting = false
+        if (!limited) {
+          saveRun(id, s)
+          if (m.is_error) record(id, { type: 'system', text: `Không nén được ngữ cảnh: ${short(text, 300)}` })
+          setStatus(id, s, 'idle')
+          if (!humanWaiting) turnEnded(id)
+          break
+        }
+      }
+      if (limited) {
         onLimit(id, s, text)
         s.limitHit = null
         saveRun(id, s)
@@ -735,6 +837,7 @@ function handleLine(id: string, s: Session, line: string) {
         type: 'result', isError: !!m.is_error,
         text: (m.is_error ? `Lượt kết thúc với lỗi: ${m.subtype ?? ''} ${short(m.result ?? '', 400)}` : 'Agent đã xong lượt này') + dur + cost
       })
+      if (!m.is_error && !humanWaiting && maybeCompact(id, s)) break // turnEnded once it is done
       setStatus(id, s, m.is_error ? 'error' : 'idle')
       turnEnded(id)
       break

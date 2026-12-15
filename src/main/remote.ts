@@ -21,7 +21,7 @@ import { runningJobs } from './jobs'
 import { channelIdOfDir, listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
 import * as queue from './queue'
 import { getSettings } from './settings'
-import { getLimits, videoMinutes } from './usage'
+import { getLimits, readUsage, totalTokens, videoMinutes } from './usage'
 import { checkForUpdate, onUpdateReady, updateReady, updateState } from './updater'
 
 const WIZARD_MS = 10 * 60_000                       // a "moi" left alone this long is dropped; old buttons expire too
@@ -244,10 +244,12 @@ function stageLine(p: ProjectSummary): string {
   return `Công đoạn: ${auto.STAGE_VI[now] ?? now}${pr != null ? ` (${Math.round(pr * 100)}%)` : ''} · ${done}/${STAGES.length} xong`
 }
 
+const WINDOW_VI: Record<string, string> = { five_hour: 'Hạn mức 5 giờ', seven_day: 'Hạn mức tuần', seven_day_opus: 'Hạn mức tuần (Opus)', seven_day_sonnet: 'Hạn mức tuần (Sonnet)' }
+
 function limitsLines(): string[] {
   const l = getLimits()
   if (!l?.windows.length) return []
-  const name: Record<string, string> = { five_hour: 'Hạn mức 5 giờ', seven_day: 'Hạn mức tuần', seven_day_opus: 'Hạn mức tuần (Opus)', seven_day_sonnet: 'Hạn mức tuần (Sonnet)' }
+  const name = WINDOW_VI
   return l.windows.map((w) => `${name[w.type] ?? w.type}: ${Math.round(w.utilization * 100)}%${w.resetsAt ? ` (đặt lại ${hhmm(w.resetsAt)})` : ''}`)
 }
 
@@ -511,6 +513,27 @@ function runStarted(id: string, blocked?: string): void {
   notifyAll(`▶️ Bắt đầu chạy tự động: “${nameOf(id)}”${m?.channel ? ` (kênh ${m.channel.name})` : ''}.`)
 }
 
+/** "2,35 triệu" / "840k" tokens. */
+const tokensVi = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(2).replace('.', ',')} triệu` : `${Math.round(n / 1000)}k`
+
+/** What the video cost: the project's tokens, their API price, and how much of the plan's 5-hour and weekly
+ * windows went by while its agent ran (account-wide: other use of the account at the time counts too). */
+function costLines(id: string): string[] {
+  const u = readUsage(projectDir(id))
+  if (!u?.turns) return []
+  const lines = [`💰 Chi phí: ${tokensVi(totalTokens(u))} token · ~$${u.costUsd.toFixed(2)} nếu tính theo giá API (gói Pro/Max không tính tiền theo token)`]
+  const now = new Map((getLimits()?.windows ?? []).map((w) => [w.type, w.utilization]))
+  const types = ['five_hour', 'seven_day', ...Object.keys(u.limitUse ?? {}).filter((t) => t !== 'five_hour' && t !== 'seven_day')]
+  const parts = types.flatMap((t) => {
+    const used = u.limitUse?.[t]
+    const cur = now.get(t)
+    if (used == null && cur == null) return []
+    return [`${WINDOW_VI[t] ?? t}: ${used != null ? `video này tốn ~${Math.round(used * 100)}%` : 'chưa đo được'}${cur != null ? ` (hiện đã dùng ${Math.round(cur * 100)}%)` : ''}`]
+  })
+  if (parts.length) lines.push(parts.join(' · '))
+  return lines
+}
+
 function runEnded(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?: string): void {
   const m = metaOf(id)
   const took = m?.autoRun?.endedAt && m.autoRun.startedAt ? span(m.autoRun.endedAt - m.autoRun.startedAt) : null
@@ -523,6 +546,7 @@ function runEnded(id: string, outcome: NonNullable<AutoRun['outcome']>, reason?:
     const drive = driveReady(id)
     return notifyAll(`✅ Đã bàn giao “${name}”${min ? `: video ${Math.round(min)} phút` : ''}${took ? `, làm trong ${took}` : ''}.` +
       `${title ? `\nTiêu đề YouTube: ${title}` : ''}` +
+      costLines(id).map((l) => `\n${l}`).join('') +
       (drive ? `\nBấm nút để tải lên Drive (${drive}), hoặc mở app trên máy tính để xem.` : '\nMở app trên máy tính để xem và tải lên Drive.'),
       drive ? [[{ text: '☁️ Tải lên Google Drive', data: `d:${id}` }]] : undefined)
   }
