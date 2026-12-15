@@ -4,7 +4,8 @@
 
 A Windows desktop app for producing long documentary-style YouTube videos with AI.
 The user supplies a script, narration audio and subtitles, plus a short brief. An
-autonomous agent (the user's own Claude Code, Pro/Max login) researches archival
+autonomous agent (the user's own Claude Code, Pro/Max login; or, experimental, Codex on their ChatGPT login,
+chosen per project) researches archival
 material, builds the video and delivers it. The human steers, approves and
 fine-tunes; the agent does the work.
 
@@ -87,6 +88,9 @@ controllable, recoverable after any failure.
 
 ## Gotchas
 
+- A project's agent is fixed once it starts (`project.json` `agentKind`); everything CLI-specific lives in a driver
+  (`claude.ts`, `codex.ts`), never in `agent.ts`. Codex stays behind Settings' `codexEnabled` until the A/B test
+  (`docs/AB-TEST.md`) passes; it runs `codex app-server` with the app's own CODEX_HOME (`docs/CODEX.md`).
 - Agent process: `claude -p --input-format stream-json --output-format stream-json --verbose`, one per project, cwd =
   project folder, `--permission-prompts none`; details in `docs/ARCHITECTURE.md` → Agent.
 - Usage: add only each `result`'s `model_usage_since_last_result`; `modelUsage` and `total_cost_usd` are per-process totals.

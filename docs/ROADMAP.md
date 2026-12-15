@@ -239,7 +239,10 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
   - [x] `scripts/ab/pair.mjs` (một dự án → bản Claude Code + bản Codex cùng đầu vào), `scripts/ab/report.py` (số liệu
         theo bảng nghiệm thu, gói chấm mù X/Y)
   - [ ] Video 1 · [ ] Video 2 · [ ] Video 3 · [ ] Dự án Claude cũ sau nâng cấp
-- [ ] Giai đoạn 5: phát hành, cập nhật README / ARCHITECTURE / CLAUDE.md
+- [~] Giai đoạn 5: phát hành
+  - [x] Bản 1.5.0: Codex có trong app sau công tắc **Codex (thử nghiệm)** (mặc định tắt: ai không bật thì app chạy như
+        1.4.3); README, ARCHITECTURE, CLAUDE.md cập nhật; review toàn bộ thay đổi và sửa các lỗi tìm được
+  - [ ] Bỏ chữ "thử nghiệm" khi A/B (giai đoạn 4) đạt cả ba video
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
   dự án Claude cũ chạy tiếp không đổi.
 
