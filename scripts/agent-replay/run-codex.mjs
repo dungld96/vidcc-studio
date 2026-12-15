@@ -33,14 +33,15 @@ const RL = (pct, reached = null) => ({ method: 'account/rateLimits/updated', par
 //     becomes the next turn, an interrupt, a stop        c2 the plan refuses the turn (limit wait), "Tiếp tục ngay"
 //  c3 the thread to resume is gone: a fresh session      c4 a stage done with a large context: the app compacts
 //  c5 the app was closed mid-turn: the thread resumes    c6 started before but no thread id: a fresh session
+//  c7 Codex refuses to start a turn: it ends as a failed turn (the app does not wait for it)
 const scripts = {
   c1: [
     [TS, TU(1200, 200, 40), MSG('Bắt đầu'), { $sleep: 300 }, ...CMD('cmd-1', 'ls work', '@@vidcc {"p":1}\nplan.json'),
       n('hook/completed', { run: { eventName: 'preToolUse', status: 'blocked', entries: [{ kind: 'feedback', text: 'Blocked by VidCC Studio: ~/.codex' }] } }),
       ...CMD('cmd-2', 'python x.py', 'Traceback', 1),
-      n('item/started', { item: { type: 'collabAgentToolCall', id: 'sa-1', tool: 'spawnAgent', prompt: 'review the assets sheets', receiverThreadIds: ['sub-1'] } }),
+      n('item/started', { item: { type: 'collabAgentToolCall', id: 'sa-1', tool: 'spawnAgent', prompt: 'review the assets sheets', receiverThreadIds: ['sub-1'], startedAtMs: 1000 } }),
       TU(3000, 0, 300, 'sub-1'), { method: 'item/completed', params: { threadId: 'sub-1', item: { type: 'agentMessage', id: 'x', text: 'inside the subagent' } } },
-      n('item/completed', { item: { type: 'collabAgentToolCall', id: 'sa-1', tool: 'wait', status: 'completed', receiverThreadIds: ['sub-1'] } }),
+      n('item/completed', { item: { type: 'collabAgentToolCall', id: 'sa-1', tool: 'wait', status: 'completed', receiverThreadIds: ['sub-1'], completedAtMs: 46000 } }),
       n('error', { error: { message: 'Rate limited, retrying', codexErrorInfo: 'rateLimitExceeded' }, willRetry: true }),
       RL(20), n('item/started', { item: { type: 'imageView', id: 'img', path: 'work/sheet_01.jpg' } }), n('item/completed', { item: { type: 'imageView', id: 'img', path: 'work/sheet_01.jpg' } }),
       TU(1500, 1200, 60), MSG('Xong lượt một.'), { $sleep: 80 }, TC()],
@@ -57,7 +58,8 @@ const scripts = {
     [TS, TU(500, 0, 100), n('item/completed', { item: { type: 'contextCompaction', id: 'cc' } }), TC()]
   ],
   c5: [[TS, MSG('Làm tiếp sau khi app đóng.'), TU(300, 0, 10), TC()]],
-  c6: [[TS, MSG('Phiên mới (không có thread).'), TU(300, 0, 10), TC()]]
+  c6: [[TS, MSG('Phiên mới (không có thread).'), TU(300, 0, 10), TC()]],
+  c7: [[TS, MSG('Sau lần bị từ chối.'), TU(300, 0, 10), TC()]]
 }
 for (const [id, s] of Object.entries(scripts)) {
   const dir = join(ROOT, id)
@@ -125,6 +127,14 @@ await agent.stop('c5', 500)
 use$('c6')
 agent.sendMessage('c6', 'Làm đi')
 await waitFor(() => endsOf('c6') === 1, 'c6 fresh session')
+await agent.stop('c6', 500)
+
+use$('c7')
+agent.sendMessage('c7', 'REFUSE this one')
+await waitFor(() => endsOf('c7') === 1, 'c7 refused turn ends')
+const c7status = agent.agentStatus('c7')
+agent.sendMessage('c7', 'Thử lại')
+await waitFor(() => endsOf('c7') === 2, 'c7 next turn')
 await agent.stopAll()
 
 // ------------------------------------------------------------------ what it left behind, normalised
@@ -138,7 +148,7 @@ const norm = (v) => {
   return JSON.parse(s, (k, x) => (['t', 'at', 'pid', 'updatedAt', 'since', 'limitWaitMs'].includes(k) ? undefined : x))
 }
 const read = (f) => { try { return f.endsWith('.jsonl') ? readFileSync(f, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : JSON.parse(readFileSync(f, 'utf-8')) } catch { return null } }
-const out = { ends, limits, c2wait, resumed, stopped: [...stopped], pushes: globalThis.__pushes, projects: {} }
+const out = { ends, limits, c2wait, c7status, resumed, stopped: [...stopped], pushes: globalThis.__pushes, projects: {} }
 for (const id of Object.keys(scripts)) {
   const v = join(ROOT, id, '.vidcc')
   out.projects[id] = Object.fromEntries(['events.jsonl', 'usage.json', 'agent_run.json', 'session.json'].map((f) => [f, read(join(v, f))]))

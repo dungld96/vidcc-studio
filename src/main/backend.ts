@@ -20,7 +20,7 @@ export type AgentEvent =
   | { kind: 'retry'; limited: boolean; text: string }
   | { kind: 'compacted'; preTokens: number; auto: boolean }
   /** a subagent finished; its own model calls do not stream */
-  | { kind: 'subagentDone'; key: string; tokens: number; toolUses: number; durationMs: number; status: string }
+  | { kind: 'subagentDone'; key: string; tokens: number; toolUses?: number; durationMs: number; status: string }
   | { kind: 'notice'; text: string }
   | { kind: 'rateLimit'; info: RateInfo }
   /** the model said something; `sub`: inside a subagent (counted, not shown) */
@@ -30,9 +30,9 @@ export type AgentEvent =
   | { kind: 'toolResult'; toolId: string; isError: boolean; text: string }
   /** the session to resume does not exist any more (the process exits next) */
   | { kind: 'resumeLost' }
-  /** `use`: this turn alone; `limited`: the CLI's own sign that the plan refused the turn */
+  /** `use`: this turn alone; `limited`: the CLI's own sign that the plan refused the turn; `interrupted`: stopped on request */
   | { kind: 'turnEnded'; isError: boolean; subtype: string; text: string; numTurns: number; durationMs: number;
-      use: TurnUse; models: Record<string, TurnUse>; limited: boolean }
+      use: TurnUse; models: Record<string, TurnUse>; limited: boolean; interrupted?: boolean }
 
 /** Why the process exited, when the app can do something about it. */
 export type ExitReason = { kind: 'resumeLost' } | { kind: 'retry'; note: string } | null
@@ -74,6 +74,9 @@ export function agentProblem(kind: AgentKind): string | null {
     case 'codex': return codexProblem()
   }
 }
+
+/** The plan an agent runs on, as the human reads it. */
+export const planOf = (kind: AgentKind): string => (kind === 'codex' ? 'gói ChatGPT' : 'gói Claude')
 
 /** The agent a new project gets: Settings' choice, Codex only while its experimental switch is on (3.8). */
 export function newProjectAgent(): AgentKind {

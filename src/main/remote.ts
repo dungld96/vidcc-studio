@@ -11,12 +11,12 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { autoRunning, STAGES } from '@shared/types'
-import type { AutoRun, ChannelSummary, NewProjectInput, ProjectState, ProjectSummary } from '@shared/types'
+import type { AgentKind, AutoRun, ChannelSummary, NewProjectInput, ProjectState, ProjectSummary } from '@shared/types'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as channels from './channels'
 import { toolkitReady } from './env'
-import { agentProblem, newProjectAgent } from './backend'
+import { agentKindOf, agentProblem, newProjectAgent, planOf } from './backend'
 import * as google from './google'
 import { runningJobs } from './jobs'
 import { channelIdOfDir, listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
@@ -73,7 +73,7 @@ export function help(ch: Bot): string {
   return [
     'Các lệnh:',
     `${ch.p}moi: tạo một dự án Tự động hoàn toàn từ link Google Drive và chạy ngay`,
-    `${ch.p}trangthai: dự án đang chạy, công đoạn, hạn mức gói Claude`,
+    `${ch.p}trangthai: dự án đang chạy, công đoạn, hạn mức của gói`,
     `${ch.p}dung: dừng dự án đang chạy tự động (chuyển sang thủ công)`,
     `${ch.p}tieptuc: chạy tự động lại một dự án đã dừng (sau ${ch.p}dung, thất bại hoặc không tiến triển)`,
     `${ch.p}huy: huỷ ${ch.p}moi đang làm dở`,
@@ -194,7 +194,7 @@ function reportRestart(): void {
 
 // ------------------------------------------------------------------ what is running
 const AGENT_VI: Record<string, string> = {
-  stopped: 'đã tắt', starting: 'đang khởi động', working: 'đang làm việc', idle: 'chờ lượt tiếp', error: 'gặp lỗi', limited: 'chờ hạn mức gói Claude'
+  stopped: 'đã tắt', starting: 'đang khởi động', working: 'đang làm việc', idle: 'chờ lượt tiếp', error: 'gặp lỗi', limited: 'chờ hạn mức'
 }
 
 /** Why a new project cannot start now, or null. Anything working counts, on any channel: the plan's limits
@@ -204,7 +204,7 @@ export function busyReason(projects: ProjectSummary[] = listProjects({ assistant
     const name = p.kind === 'channel-assistant' ? 'trợ lý kênh' : `“${p.name}”`
     if (autoRunning(p)) return `Dự án ${name} đang chạy tự động.`
     if (p.agent === 'working' || p.agent === 'starting') return `Agent của ${name} đang làm việc.`
-    if (p.agent === 'limited') return `Agent của ${name} đang chờ hạn mức gói Claude để làm tiếp.`
+    if (p.agent === 'limited') return `Agent của ${name} đang chờ hạn mức ${planOf(agentKindOf(p))} để làm tiếp.`
   }
   const q = queue.getQueue()
   if (q.running || q.items.some((i) => i.status === 'running')) return 'Hàng đợi sản xuất đang chạy.'
@@ -248,10 +248,14 @@ function stageLine(p: ProjectSummary): string {
 const WINDOW_VI: Record<string, string> = { five_hour: 'Hạn mức 5 giờ', seven_day: 'Hạn mức tuần', seven_day_opus: 'Hạn mức tuần (Opus)', seven_day_sonnet: 'Hạn mức tuần (Sonnet)' }
 
 function limitsLines(): string[] {
-  const l = getLimits()
-  if (!l?.windows.length) return []
-  const name = WINDOW_VI
-  return l.windows.map((w) => `${name[w.type] ?? w.type}: ${Math.round(w.utilization * 100)}%${w.resetsAt ? ` (đặt lại ${hhmm(w.resetsAt)})` : ''}`)
+  // the Claude plan's windows, and the ChatGPT plan's once Codex can be chosen (3.8)
+  const kinds: AgentKind[] = getSettings().codexEnabled ? ['claude', 'codex'] : ['claude']
+  return kinds.flatMap((k) => {
+    const l = getLimits(k)
+    if (!l?.windows.length) return []
+    const plan = kinds.length > 1 ? ` (${planOf(k)})` : ''
+    return l.windows.map((w) => `${WINDOW_VI[w.type] ?? w.type}${plan}: ${Math.round(w.utilization * 100)}%${w.resetsAt ? ` (đặt lại ${hhmm(w.resetsAt)})` : ''}`)
+  })
 }
 
 export function statusText(ch: Bot): string {
@@ -522,8 +526,11 @@ const tokensVi = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(2).replace('.', 
 function costLines(id: string): string[] {
   const u = readUsage(projectDir(id))
   if (!u?.turns) return []
-  const lines = [`💰 Chi phí: ${tokensVi(totalTokens(u))} token · ~$${u.costUsd.toFixed(2)} nếu tính theo giá API (gói Pro/Max không tính tiền theo token)`]
-  const now = new Map((getLimits()?.windows ?? []).map((w) => [w.type, w.utilization]))
+  const kind = agentKindOf(metaOf(id))
+  const lines = [kind === 'codex'
+    ? `💰 Chi phí: ${tokensVi(totalTokens(u))} token (Codex; gói ChatGPT không tính tiền theo token)`
+    : `💰 Chi phí: ${tokensVi(totalTokens(u))} token · ~$${u.costUsd.toFixed(2)} nếu tính theo giá API (gói Pro/Max không tính tiền theo token)`]
+  const now = new Map((getLimits(kind)?.windows ?? []).map((w) => [w.type, w.utilization]))
   const types = ['five_hour', 'seven_day', ...Object.keys(u.limitUse ?? {}).filter((t) => t !== 'five_hour' && t !== 'seven_day')]
   const parts = types.flatMap((t) => {
     const used = u.limitUse?.[t]
@@ -598,7 +605,7 @@ async function driveButton(ch: Bot, id: string): Promise<void> {
 
 function limitHit(id: string, until: number): void {
   if (!auto.isAutoRunning(id)) return
-  notifyAll(`⏳ Hết hạn mức gói Claude. “${nameOf(id)}” tự chạy tiếp lúc ${hhmm(until)}.`)
+  notifyAll(`⏳ Hết hạn mức ${planOf(agentKindOf(metaOf(id)))}. “${nameOf(id)}” tự chạy tiếp lúc ${hhmm(until)}.`)
 }
 
 /** An autonomous project's inputs could not be imported (index.ts): it never started, so say why. */

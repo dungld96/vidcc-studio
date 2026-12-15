@@ -104,9 +104,13 @@ function saveSession(dir: string, s: Session, started: boolean): void {
   writeJson(join(dir, '.vidcc', 'session.json'), { ...s.sessionData, sessionId: s.sessionId, started, backend: s.driver.kind })
 }
 
-/** The running process as the driver sees it. */
+/** The running process as the driver sees it. `kill` ends it with everything it started: `codex` is often an npm
+ * shim (codex.cmd on Windows) whose real process would outlive the shim and keep its pipes, so 'close' never came. */
 function ioOf(s: Session): DriverIO {
-  return { write: (obj) => write(s, obj), kill: () => { s.proc?.kill() } }
+  return {
+    write: (obj) => write(s, obj),
+    kill: () => { const p = s.proc; if (p?.pid) void killPids([p.pid, ...descendants(p.pid)], p.pid) }
+  }
 }
 
 function ensureProcess(id: string): Session {
@@ -690,7 +694,7 @@ function handleEvent(id: string, s: Session, ev: AgentEvent) {
     case 'subagentDone':
       // its tokens count for the stage running now
       if (ev.tokens) s.calls.set(ev.key, { stage: currentStage(projectDir(id)), w: ev.tokens, model: '' })
-      record(id, { type: 'system', text: `Subagent xong (${ev.status}): ${Math.round(ev.tokens / 1000)}k token, ${ev.toolUses} lệnh, ${Math.round(ev.durationMs / 1000)} s.` })
+      record(id, { type: 'system', text: `Subagent xong (${ev.status}): ${Math.round(ev.tokens / 1000)}k token${ev.toolUses != null ? `, ${ev.toolUses} lệnh` : ''}, ${Math.round(ev.durationMs / 1000)} s.` })
       break
     case 'notice':
       record(id, { type: 'system', text: ev.text })
@@ -744,7 +748,7 @@ function handleEvent(id: string, s: Session, ev: AgentEvent) {
       const dur = ev.durationMs ? ` · ${Math.round(ev.durationMs / 1000)} s` : ''
       record(id, {
         type: 'result', isError: ev.isError,
-        text: (ev.isError ? `Lượt kết thúc với lỗi: ${ev.subtype} ${short(ev.text, 400)}` : 'Agent đã xong lượt này') + dur + cost
+        text: (ev.isError ? `Lượt kết thúc với lỗi: ${ev.subtype} ${short(ev.text, 400)}` : ev.interrupted ? 'Đã dừng lượt theo yêu cầu' : 'Agent đã xong lượt này') + dur + cost
       })
       if (!ev.isError && !humanWaiting && maybeCompact(id, s)) break // turnEnded once it is done
       setStatus(id, s, ev.isError ? 'error' : 'idle')

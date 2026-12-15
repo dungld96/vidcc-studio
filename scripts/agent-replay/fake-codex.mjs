@@ -3,7 +3,7 @@
 // answers initialize / thread/start / thread/resume / turn/interrupt, and answers each turn/start and
 // thread/compact/start with the next scripted turn of $FAKE_SCRIPT: a list of notifications ({method, params};
 // "$THREAD" and "$TURN" are replaced), or {"$exit": code} / {"$sleep": ms} / {"$write": path, "json": …} (a file in
-// cwd). A thread id "gone" cannot be resumed.
+// cwd). A thread id "gone" cannot be resumed; a turn/start whose input says REFUSE is refused.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -53,7 +53,11 @@ process.stdin.on('data', (d) => {
         if (p.threadId === 'gone') out({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } })
         else { thread = p.threadId; out({ id: m.id, result: { thread: { id: thread }, model: 'gpt-fake', instructionSources: [] } }) }
         break
-      case 'turn/start': { const id = runTurn(); out({ id: m.id, result: { turn: { id, status: 'inProgress' } } }); break }
+      case 'turn/start':
+        // a message that says REFUSE is refused, as Codex does when it cannot start a turn (signed out, …)
+        if (JSON.stringify(p.input ?? '').includes('REFUSE')) { out({ id: m.id, error: { code: -32603, message: 'not signed in' } }); break }
+        { const id = runTurn(); out({ id: m.id, result: { turn: { id, status: 'inProgress' } } }) }
+        break
       case 'thread/compact/start': runTurn(); out({ id: m.id, result: {} }); break
       case 'turn/interrupt': out({ id: m.id, result: {} }); break
       default: out({ id: m.id, error: { code: -32601, message: 'unknown' } })

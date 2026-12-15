@@ -247,7 +247,7 @@ export function onTurnEnd(id: string): void {
   if (run.nudges >= MAX_NUDGES) return finish(id, 'stalled', `đã nhắc agent ${run.nudges} lần mà vẫn chưa bàn giao xong`)
   patchMeta(id, { autoRun: { ...run, nudges: run.nudges + 1, idle, sig } })
   const why = missing.length ? 'Công đoạn bàn giao đã đánh dấu xong nhưng còn thiếu file.'
-    : st === 'error' || st === 'stopped' ? 'Lượt trước kết thúc với lỗi hoặc Claude Code đã dừng.'
+    : st === 'error' || st === 'stopped' ? 'Lượt trước kết thúc với lỗi hoặc agent đã dừng.'
     : 'Lượt trước đã kết thúc nhưng video chưa bàn giao xong.'
   setTimeout(() => {
     if (!isAutoRunning(id)) return

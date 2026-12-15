@@ -3,7 +3,6 @@
 // The playbook goes in as the thread's developer instructions, VidCC's hooks (guard.py, notes.py) through the
 // thread's config. Messages that arrive during a turn wait for it to end and start the next one, as with Claude
 // Code. What the protocol looks like and why: docs/CODEX.md.
-import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -11,6 +10,7 @@ import type { AgentDriver, AgentEvent, DriverIO, SpawnSpec } from './backend'
 import { installSkills } from './claude'
 import { channelPlaybookFile, codexPlaybookFile, playbookFile, quoteArg, resolveExe, skillsDir, subagentsDir } from './env'
 import { codexHooks } from './guard'
+import { descendants, killPids, spawnTree } from './proctree'
 import { readJson, readMeta } from './projects'
 import { getSettings } from './settings'
 import { sumModels, type RateInfo, type TurnUse } from './usage'
@@ -128,6 +128,8 @@ export function codexDriver(): AgentDriver {
   /** the context when the turn started: what a compaction in it reduced */
   let turnCtx = 0
   const subTokens = new Map<string, number>()
+  /** when each subagent thread was started, for how long it ran */
+  const spawnedAt = new Map<string, number>()
 
   const request = (io: DriverIO, method: string, params: unknown, then: (m: Record<string, any>) => AgentEvent[] = () => []) => {
     const id = nextId++
@@ -139,8 +141,14 @@ export function codexDriver(): AgentDriver {
     busy = true
     request(io, 'turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }] }, (m) => {
       if (!m.error) return []
-      busy = false // never started: the message is lost, say so
-      return [{ kind: 'notice', text: `Codex không nhận tin nhắn: ${short(m.error.message ?? m.error, 300)}` }]
+      // never started: end it as a failed turn, so the app does not wait for it (and autonomous mode moves on)
+      busy = false
+      const ev: AgentEvent = {
+        kind: 'turnEnded', isError: true, subtype: 'failed', text: `Codex không nhận tin nhắn: ${short(m.error.message ?? m.error, 300)}`,
+        numTurns: 0, durationMs: 0, use: sumModels({}), models: {}, limited: /usage limit|rate limit/i.test(String(m.error.message ?? ''))
+      }
+      next(io)
+      return [ev]
     })
   }
 
@@ -229,7 +237,9 @@ export function codexDriver(): AgentDriver {
           case 'imageView': return [{ kind: 'toolUse', tool: 'Read', toolId: it.id, text: String(it.path ?? '') }]
           case 'webSearch': return [{ kind: 'toolUse', tool: 'WebSearch', toolId: it.id, text: String(it.query ?? '') }]
           case 'mcpToolCall': return [{ kind: 'toolUse', tool: `${it.server}.${it.tool}`, toolId: it.id, text: short(it.arguments ?? '', 300) }]
-          case 'collabAgentToolCall': return [{ kind: 'toolUse', tool: 'Agent', toolId: it.id, text: `${String(it.tool ?? 'subagent')}: ${short(it.prompt ?? '', 400)}` }]
+          case 'collabAgentToolCall':
+            for (const t of (it.receiverThreadIds ?? []) as string[]) if (!spawnedAt.has(t) && it.startedAtMs) spawnedAt.set(t, Number(it.startedAtMs))
+            return [{ kind: 'toolUse', tool: 'Agent', toolId: it.id, text: `${String(it.tool ?? 'subagent')}: ${short(it.prompt ?? '', 400)}` }]
           default: return []
         }
       }
@@ -247,8 +257,10 @@ export function codexDriver(): AgentDriver {
             const out: AgentEvent[] = [{ kind: 'toolResult', toolId: it.id, isError: it.status === 'failed', text: String(it.status ?? '') }]
             const ids = (it.receiverThreadIds ?? []) as string[]
             const tokens = ids.reduce((a, t) => a + (subTokens.get(t) ?? 0), 0)
-            if (it.tool === 'wait' || tokens) out.push({ kind: 'subagentDone', key: `task:${it.id}`, tokens, toolUses: 0, durationMs: 0, status: String(it.status ?? '') })
-            for (const t of ids) subTokens.delete(t)
+            const from = spawnedAt.get(ids[0] ?? '') ?? Number(it.startedAtMs ?? 0)
+            const durationMs = from && it.completedAtMs ? Math.max(0, Number(it.completedAtMs) - from) : 0
+            if (it.tool === 'wait' || tokens) out.push({ kind: 'subagentDone', key: `task:${it.id}`, tokens, durationMs, status: String(it.status ?? '') })
+            for (const t of ids) { subTokens.delete(t); spawnedAt.delete(t) }
             return out
           }
           case 'contextCompaction': {
@@ -273,7 +285,8 @@ export function codexDriver(): AgentDriver {
         turnId = ''
         const info = String(t.error?.codexErrorInfo ?? '')
         const ev: AgentEvent = {
-          kind: 'turnEnded', isError: t.status === 'failed', subtype: String(t.status ?? ''), text: String(t.error?.message ?? ''),
+          kind: 'turnEnded', isError: t.status === 'failed', interrupted: t.status === 'interrupted', subtype: String(t.status ?? ''),
+          text: String(t.error?.message ?? ''),
           numTurns: calls, durationMs: Number(t.durationMs) || 0, use, models: model ? { [model]: use } : {},
           limited: /usageLimitExceeded|rateLimitExceeded/.test(info)
         }
@@ -365,11 +378,16 @@ export function codexDriver(): AgentDriver {
 /** Sign Codex in for the app with the user's ChatGPT account: a short-lived app-server on the app's CODEX_HOME asks
  * for a login, `open` shows its page in the browser, and the answer comes when the user has finished there (at most
  * 10 minutes). The credentials stay in the Codex home (userData, out of the agent's reach). */
-let loginProc: ReturnType<typeof spawn> | null = null
+let loginProc: ReturnType<typeof spawnTree> | null = null
+
+/** End a login process with what it started (behind a codex.cmd shim the real one is a child). */
+function endLogin(p: ReturnType<typeof spawnTree>): void {
+  if (p.pid) void killPids([p.pid, ...descendants(p.pid)], p.pid)
+}
 
 /** Quitting: a login still waiting for the browser ends with the app. */
 export function stopCodexLogin(): void {
-  try { loginProc?.kill() } catch { /* gone */ }
+  if (loginProc) endLogin(loginProc)
   loginProc = null
 }
 
@@ -377,9 +395,9 @@ export function loginCodex(open: (url: string) => void): Promise<{ ok: boolean; 
   stopCodexLogin()   // one at a time
   return new Promise((resolve) => {
     const { cmd, shell } = resolveExe(getSettings().codexPath || 'codex')
-    let proc: ReturnType<typeof spawn>
+    let proc: ReturnType<typeof spawnTree>
     try {
-      proc = spawn(cmd, shell ? ['app-server'].map(quoteArg) : ['app-server'], { env: { ...process.env, CODEX_HOME: ensureCodexHome() }, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+      proc = spawnTree(cmd, shell ? ['app-server'].map(quoteArg) : ['app-server'], { env: { ...process.env, CODEX_HOME: ensureCodexHome() }, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
     } catch (e) {
       resolve({ ok: false, message: `Không chạy được Codex: ${(e as Error).message}` })
       return
@@ -391,7 +409,7 @@ export function loginCodex(open: (url: string) => void): Promise<{ ok: boolean; 
       done = true
       if (loginProc === proc) loginProc = null
       clearTimeout(timer)
-      try { proc.kill() } catch { /* gone */ }
+      endLogin(proc)
       resolve({ ok, message })
     }
     const timer = setTimeout(() => finish(false, 'Hết 10 phút chờ đăng nhập. Bấm “Đăng nhập Codex” để thử lại.'), 10 * 60_000)
