@@ -220,7 +220,9 @@ Adapt it to the brief; skip, reorder or repeat steps when that serves the result
    - **Description**: `output/description.txt` in the narration's language, as the channel's style guide says:
      chapters from `output/chapters.txt`; always the sources/credits of the material used, sound effects included
      (`sfx.py . credits` prints the lines). **No title line**: the human pastes it into YouTube's description box
-     as it is, and the title has its own box.
+     as it is, and the title has its own box. **At most 5000 characters** (YouTube refuses more; aim under ~4500)
+     and no `<` or `>`: when it runs long, cut the summary and extras first, merge the credit lines by source
+     (one line per archive/collection with its licence), never drop a credit that a licence requires.
    - **Title** with **`title.py`**, written together with the thumbnail headline. `title.py . rules` prints the
      channel's rules (`channel/title.json`: its guide, the length in characters, how many candidates). Write that
      many candidates to a JSON file (`[{"text": "...", "why": "one line: why it works"}]`), each following the

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ProjectSnapshot } from '@shared/types'
-import { autoRunning } from '@shared/types'
+import { autoRunning, DESCRIPTION_MAX, descriptionLength, descriptionProblems } from '@shared/types'
 import { agentRendering, api, errMsg, fileUrl, fmtBytes, segmentSummary } from '../lib'
 import ClipPicker from './ClipPicker'
 import ThumbPanel from './ThumbPanel'
@@ -95,7 +95,10 @@ export default function Delivery({ snap }: { snap: ProjectSnapshot }) {
       <TitleCard snap={snap} />
       {desc && (
         <div className="card">
-          <div className="row"><strong className="grow">Mô tả YouTube</strong><button className="ghost small" onClick={() => navigator.clipboard.writeText(desc)}>Copy</button></div>
+          <div className="row"><strong className="grow">Mô tả YouTube</strong>
+            <span className={`small ${descriptionProblems(desc).length ? 'bad' : 'muted'}`}>{descriptionLength(desc.trim())}/{DESCRIPTION_MAX} ký tự</span>
+            <button className="ghost small" onClick={() => navigator.clipboard.writeText(desc)}>Copy</button></div>
+          {descriptionProblems(desc).length > 0 && <div className="banner warn small">Mô tả {descriptionProblems(desc).join('; ')}: sửa trước khi dán vào YouTube.</div>}
           <pre className="desc">{desc}</pre>
         </div>
       )}
