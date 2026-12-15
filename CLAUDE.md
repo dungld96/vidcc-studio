@@ -17,7 +17,7 @@ controllable, recoverable after any failure.
 - `docs/ARCHITECTURE.md`: how it is built: module map, folders on disk, each subsystem's mechanics, toolkit commands,
   testing. Read the section of the area you change; keep it current when the mechanics change.
 - `docs/ROADMAP.md`: planned work. `docs/UPDATES.md`: update server and releases. `docs/CODEX.md`: what running Codex
-  as the agent needs (3.8).
+  as the agent needs (3.8); `docs/AB-TEST.md`: how Codex is compared with Claude Code before release.
 - `playbook/AGENT.md` / `playbook/CHANNEL.md`: the production agent's / channel assistant's instructions (product
   behaviour, not developer docs); `playbook/agents/vidcc-reviewer.md`: the subagent that looks at pictures for it.
   `skills/yt-thumbnail/SKILL.md`: the thumbnail skill.
