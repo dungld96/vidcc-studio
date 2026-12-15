@@ -215,7 +215,7 @@ tài khoản Google) → **dự án** (đầu vào, brief riêng). Dự án ché
 - [x] Cấu hình kênh "Tiêu đề video" (hướng dẫn, độ dài, số phương án), trợ lý kênh điền được
 - [x] `toolkit/title.py`: kiểm tra độ dài, ký tự, trùng chữ thumbnail; chế độ tự động chỉ bàn giao khi đạt
 - [x] Tab Bàn giao: thẻ "Tiêu đề YouTube" (Copy, Chọn, Sửa); lựa chọn của người được giữ
-- [x] `description.txt` tối đa 5000 ký tự, không `<` `>` (giới hạn của YouTube): playbook, chế độ tự động chỉ bàn giao khi đạt, tab Bàn giao đếm ký tự
+- [x] Bản 1.5.6: `description.txt` tối đa 5000 ký tự, không `<` `>` (giới hạn của YouTube): playbook, chế độ tự động chỉ bàn giao khi đạt, tab Bàn giao đếm ký tự
 - **Xong khi:** một video bàn giao có `title.txt` đạt kiểm tra theo cấu hình của kênh, chọn lại / sửa được ở tab Bàn giao.
 
 ### 3.8 Chọn agent: Claude Code hoặc Codex `[~]`
