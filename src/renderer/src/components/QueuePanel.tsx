@@ -82,7 +82,7 @@ export default function QueuePanel(props: {
       </div>
       <p className="small muted">
         Các video chạy <b>tự động</b> lần lượt từng cái, tới khi bàn giao. Video nào thất bại hoặc không chạy được thì được ghi lý do và bỏ qua, hàng đợi chạy tiếp video kế.
-        Hết hạn mức gói Claude thì cả hàng chờ rồi tự làm tiếp. App phải để mở (máy không được ngủ); tắt app thì lần mở sau hàng đợi chạy tiếp.
+        Hết hạn mức gói của agent (Claude hoặc ChatGPT) thì cả hàng chờ rồi tự làm tiếp. App phải để mở (máy không được ngủ); tắt app thì lần mở sau hàng đợi chạy tiếp.
         {!q.running && runningItem && ' Hàng đợi đang tạm dừng: video đang chạy vẫn làm tới khi xong.'}
       </p>
       {props.channels.length > 1 && (

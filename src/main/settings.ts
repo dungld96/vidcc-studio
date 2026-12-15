@@ -72,8 +72,7 @@ export function getSettings(): Settings {
         if (typeof raw[enc] === 'string') encs[k] = raw[enc] as string
         delete raw[enc]
       }
-      // 1.5.x kept Codex behind an experimental switch: a choice of Codex made while it was off never applied
-      if (raw.codexEnabled === false && raw.agentKind === 'codex') raw.agentKind = 'claude'
+      // up to 1.5.3 Codex sat behind an experimental switch; the agent chosen is what counts now
       if ('codexEnabled' in raw) { delete raw.codexEnabled; migrate = true }
       s = { ...s, ...(raw as Partial<Settings>) }
       for (const k of Object.keys(SECRETS) as SecretKey[]) {

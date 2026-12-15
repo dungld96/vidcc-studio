@@ -186,11 +186,14 @@ export function pinnedVersions(): Record<string, string> {
 export async function runChecks(): Promise<CheckResult[]> {
   const s = getSettings()
   const out: CheckResult[] = []
+  // Claude Code and Git Bash (which only Claude Code needs) are required when it is the chosen agent; with Codex they are
+  // shown when present (projects started with Claude Code keep it) and never block autonomous mode or the setup banner.
+  const claude = s.agentKind !== 'codex'
   try {
     const { stdout } = await run(s.claudePath, ['--version'])
     out.push({ name: 'Claude Code', ok: true, detail: stdout.trim() })
   } catch (e) {
-    out.push({
+    if (claude) out.push({
       name: 'Claude Code', ok: false, detail: String((e as Error).message).slice(0, 200),
       fix: 'Cài Claude Code (npm i -g @anthropic-ai/claude-code hoặc bộ cài chính thức), chạy `claude` một lần để đăng nhập bằng tài khoản Pro/Max, rồi bấm Kiểm tra lại.'
     })
@@ -213,14 +216,14 @@ export async function runChecks(): Promise<CheckResult[]> {
     const gb = gitBashPath(true)
     const set = s.gitBashPath.trim()
     if (!gb) {
-      out.push({ name: 'Git Bash', ok: false, detail: set ? `Không có file "${set}"` : 'Không tìm thấy bash.exe', fix: GIT_BASH_FIX })
+      if (claude) out.push({ name: 'Git Bash', ok: false, detail: set ? `Không có file "${set}"` : 'Không tìm thấy bash.exe', fix: GIT_BASH_FIX })
     } else {
       try {
         const { stdout } = await pexec(gb, ['--version'], { timeout: 15000, windowsHide: true })
         const note = set && gb !== set ? ' (tự tìm)' : ''
         out.push({ name: 'Git Bash', ok: true, detail: `${gb}${note} · ${stdout.split(/\r?\n/)[0].trim()}` })
       } catch (e) {
-        out.push({ name: 'Git Bash', ok: false, detail: `${gb}: không chạy được (${String((e as Error).message).slice(0, 150)})`, fix: GIT_BASH_FIX })
+        if (claude) out.push({ name: 'Git Bash', ok: false, detail: `${gb}: không chạy được (${String((e as Error).message).slice(0, 150)})`, fix: GIT_BASH_FIX })
       }
     }
   }
