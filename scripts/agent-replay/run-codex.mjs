@@ -9,7 +9,8 @@ const SRC = process.env.VIDCC_SRC
 const DATA = process.env.VIDCC_HARNESS_DATA
 rmSync(DATA, { recursive: true, force: true })
 const UD = join(DATA, 'userData'), ROOT = join(DATA, 'projects')
-mkdirSync(join(UD, 'pyenv', 'bin'), { recursive: true }); writeFileSync(join(UD, 'pyenv', 'bin', 'python'), '')
+// the venv's python runs the real one: the driver runs guard.py --selftest before each session (codexGuardProblem)
+mkdirSync(join(UD, 'pyenv', 'bin'), { recursive: true }); writeFileSync(join(UD, 'pyenv', 'bin', 'python'), `#!/bin/sh\nexec ${process.env.PYTHON ?? 'python3'} "$@"\n`, { mode: 0o755 })
 mkdirSync(join(UD, 'codex'), { recursive: true }); writeFileSync(join(UD, 'codex', 'auth.json'), '{}')   // signed in
 mkdirSync(ROOT, { recursive: true })
 writeFileSync(join(UD, 'settings.json'), JSON.stringify({ codexPath: join(HERE, 'fake-codex.mjs'), projectsRoot: ROOT, codexEnabled: true, agentKind: 'codex', codexModel: 'gpt-fake' }))

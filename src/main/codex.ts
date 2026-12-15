@@ -9,7 +9,7 @@ import { app } from 'electron'
 import type { AgentDriver, AgentEvent, DriverIO, SpawnSpec } from './backend'
 import { installSkills } from './claude'
 import { channelPlaybookFile, codexPlaybookFile, playbookFile, quoteArg, resolveExe, skillsDir, subagentsDir } from './env'
-import { codexHooks } from './guard'
+import { codexGuardProblem, codexHooks } from './guard'
 import { descendants, killPids, spawnTree } from './proctree'
 import { readJson, readMeta } from './projects'
 import { getSettings } from './settings'
@@ -309,6 +309,7 @@ export function codexDriver(): AgentDriver {
     prepare(dir, report) {
       try { ensureCodexHome(); installSubagents() } catch (e) { report(`Không chuẩn bị được Codex: ${(e as Error).message}`) }
       try { installCodexSkills(dir) } catch (e) { report(`Không chép được skills: ${(e as Error).message}`) }
+      try { const p = codexGuardProblem(); if (p) report(p) } catch (e) { report(`Không kiểm tra được hook guard.py: ${(e as Error).message}`) }
     },
     spawn(_dir, sessionId): SpawnSpec {
       nextId = 1; pending.clear(); ready = false; busy = false; turnId = ''; threadId = ''; queue.length = 0; lost = false

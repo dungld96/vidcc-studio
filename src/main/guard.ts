@@ -8,6 +8,7 @@
 // with the channel's files passed as --readonly, and its sandbox limits where commands write.
 // Neither is a sandbox; the README says so. The agent never needs any of these files.
 import { app } from 'electron'
+import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -40,20 +41,35 @@ function hookPython(): [string, string[]] {
   return toolkitReady() ? [toolkitPython(), []] : pythonCommand(getSettings().pythonPath)
 }
 
+const hookQuote = (a: string) => (process.platform === 'win32' ? `"${a}"` : `'${a.replace(/'/g, `'\\''`)}'`)
+const hookCmd = (...args: string[]) => { const [py, pre] = hookPython(); return [py, ...pre, ...args].map(hookQuote).join(' ') }
+const codexGuardArgs = () => [...guardArgs(), ...readonlyGlobs(getSettings().projectsRoot.replace(/\\/g, '/')).flatMap((g) => ['--readonly', g])]
+
 /** Codex's hooks (3.8), for the thread's config: command strings (cmd.exe /C on Windows, $SHELL -lc elsewhere), every
  * part quoted. guard.py blocks: a failure to run it blocks too (Codex's default is to go on). */
 export function codexHooks(): Record<string, unknown> {
-  const q = (a: string) => (process.platform === 'win32' ? `"${a}"` : `'${a.replace(/'/g, `'\\''`)}'`)
-  const [py, pre] = hookPython()
-  const cmd = (...args: string[]) => [py, ...pre, ...args].map(q).join(' ')
-  const root = getSettings().projectsRoot.replace(/\\/g, '/')
-  const guard = cmd(...guardArgs(), ...readonlyGlobs(root).flatMap((g) => ['--readonly', g]))
-  const notes = { type: 'command', command: cmd(join(toolkitDir(), 'notes.py')), timeout: 10 }
+  const guard = hookCmd(...codexGuardArgs())
+  const notes = { type: 'command', command: hookCmd(join(toolkitDir(), 'notes.py')), timeout: 10 }
   return {
     PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: guard, timeout: 10, onFailure: 'block' }] }],
     UserPromptSubmit: [{ hooks: [notes] }],
     PostToolUse: [{ matcher: '*', hooks: [notes] }]
   }
+}
+
+/** Run Codex's guard hook the way Codex does (`cmd.exe /C "…"` on Windows, `$SHELL -lc` elsewhere) with --selftest,
+ * before a session: when it cannot run, Codex blocks every tool call with only "hook exited with code 1" (it drops
+ * the hook's output), so the human gets the real error here. Null when the hook runs. */
+export function codexGuardProblem(): string | null {
+  const command = hookCmd(...codexGuardArgs(), '--selftest')
+  const win = process.platform === 'win32'
+  const r = win
+    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/C', `"${command}"`], { windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf-8', timeout: 20000, input: '' })
+    : spawnSync(process.env.SHELL || '/bin/sh', ['-lc', command], { encoding: 'utf-8', timeout: 20000, input: '' })
+  if (r.status === 0 && r.stdout.includes('guard.py ok')) return null
+  const out = `${r.error?.message ?? ''} ${r.stderr ?? ''} ${r.stdout ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 400)
+  return `Hook bảo vệ (guard.py) của Codex không chạy được trên máy này (mã thoát ${r.status ?? 'không có'}${out ? `: ${out}` : ''}), ` +
+    'nên Codex sẽ chặn mọi lệnh của agent. Kiểm tra bộ công cụ Python trong Cài đặt (“Cài bộ công cụ”), rồi khởi động lại agent.'
 }
 
 export function agentSettingsFile(): string {
