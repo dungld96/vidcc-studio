@@ -936,7 +936,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"SID1\""
+      "vidcc_session=SID1"
      ],
      "codexHome": "<set>"
     },
@@ -1158,7 +1158,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"SID2\""
+      "vidcc_session=SID2"
      ],
      "codexHome": "<set>"
     },
@@ -1322,7 +1322,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"old\""
+      "vidcc_session=old"
      ],
      "codexHome": "<set>"
     },
@@ -1387,7 +1387,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"SID3\""
+      "vidcc_session=SID3"
      ],
      "codexHome": "<set>"
     },
@@ -1547,7 +1547,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"SID4\""
+      "vidcc_session=SID4"
      ],
      "codexHome": "<set>"
     },
@@ -1700,7 +1700,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"c5sess\""
+      "vidcc_session=c5sess"
      ],
      "codexHome": "<set>"
     },
@@ -1850,7 +1850,7 @@
      "argv": [
       "app-server",
       "-c",
-      "vidcc_session=\"SID5\""
+      "vidcc_session=SID5"
      ],
      "codexHome": "<set>"
     },

@@ -3,12 +3,13 @@
 // The playbook goes in as the thread's developer instructions, VidCC's hooks (guard.py, notes.py) through the
 // thread's config. Messages that arrive during a turn wait for it to end and start the next one, as with Claude
 // Code. What the protocol looks like and why: docs/CODEX.md.
+import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentDriver, AgentEvent, DriverIO, SpawnSpec } from './backend'
 import { installSkills } from './claude'
-import { channelPlaybookFile, codexPlaybookFile, playbookFile, resolveExe, skillsDir, subagentsDir } from './env'
+import { channelPlaybookFile, codexPlaybookFile, playbookFile, quoteArg, resolveExe, skillsDir, subagentsDir } from './env'
 import { codexHooks } from './guard'
 import { readJson, readMeta } from './projects'
 import { getSettings } from './settings'
@@ -300,7 +301,8 @@ export function codexDriver(): AgentDriver {
       nextId = 1; pending.clear(); ready = false; busy = false; turnId = ''; threadId = ''; queue.length = 0; lost = false
       const { cmd, shell } = resolveExe(getSettings().codexPath || 'codex')
       // the session id on the command line: how a restart finds a Codex that outlived a crash (stopOrphan)
-      return { cmd, shell, args: ['app-server', '-c', `vidcc_session="${sessionId}"`], env: { CODEX_HOME: ensureCodexHome() } }
+      // (no quotes around it: Codex reads a value that is not TOML as a plain string, and a .cmd shim keeps it whole)
+      return { cmd, shell, args: ['app-server', '-c', `vidcc_session=${sessionId}`], env: { CODEX_HOME: ensureCodexHome() } }
     },
     start(io, dir, _sessionId, resume) {
       request(io, 'initialize', { clientInfo: { name: 'vidcc-studio', title: 'VidCC Studio', version: app.getVersion() }, capabilities: { experimentalApi: true, requestAttestation: false } })
@@ -357,4 +359,65 @@ export function codexDriver(): AgentDriver {
       return { kind: 'resumeLost' }
     }
   }
+}
+
+// ------------------------------------------------------------------ signing in (Settings → Agent)
+/** Sign Codex in for the app with the user's ChatGPT account: a short-lived app-server on the app's CODEX_HOME asks
+ * for a login, `open` shows its page in the browser, and the answer comes when the user has finished there (at most
+ * 10 minutes). The credentials stay in the Codex home (userData, out of the agent's reach). */
+let loginProc: ReturnType<typeof spawn> | null = null
+
+/** Quitting: a login still waiting for the browser ends with the app. */
+export function stopCodexLogin(): void {
+  try { loginProc?.kill() } catch { /* gone */ }
+  loginProc = null
+}
+
+export function loginCodex(open: (url: string) => void): Promise<{ ok: boolean; message: string }> {
+  stopCodexLogin()   // one at a time
+  return new Promise((resolve) => {
+    const { cmd, shell } = resolveExe(getSettings().codexPath || 'codex')
+    let proc: ReturnType<typeof spawn>
+    try {
+      proc = spawn(cmd, shell ? ['app-server'].map(quoteArg) : ['app-server'], { env: { ...process.env, CODEX_HOME: ensureCodexHome() }, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+    } catch (e) {
+      resolve({ ok: false, message: `Không chạy được Codex: ${(e as Error).message}` })
+      return
+    }
+    loginProc = proc
+    let done = false
+    const finish = (ok: boolean, message: string) => {
+      if (done) return
+      done = true
+      if (loginProc === proc) loginProc = null
+      clearTimeout(timer)
+      try { proc.kill() } catch { /* gone */ }
+      resolve({ ok, message })
+    }
+    const timer = setTimeout(() => finish(false, 'Hết 10 phút chờ đăng nhập. Bấm “Đăng nhập Codex” để thử lại.'), 10 * 60_000)
+    proc.on('error', (e) => finish(false, `Không chạy được Codex (${getSettings().codexPath || 'codex'}): ${e.message}. Cài Codex CLI hoặc chỉ đường dẫn trong Cài đặt.`))
+    proc.on('close', () => finish(codexSignedIn(), codexSignedIn() ? 'Đã đăng nhập Codex.' : 'Codex dừng trước khi đăng nhập xong.'))
+    const write = (o: unknown) => proc.stdin?.write(JSON.stringify(o) + '\n')
+    let buf = ''
+    proc.stdout?.setEncoding('utf-8')
+    proc.stdout?.on('data', (d: string) => {
+      buf += d
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) {
+        let m: Record<string, any>
+        try { m = JSON.parse(buf.slice(0, i)) } catch { m = {} }
+        buf = buf.slice(i + 1)
+        if (m.id === 1) {
+          write({ method: 'initialized', params: {} })
+          write({ id: 2, method: 'account/login/start', params: { type: 'chatgpt' } })
+        } else if (m.id === 2) {
+          if (m.error) finish(false, `Codex không bắt đầu đăng nhập được: ${short(m.error.message ?? m.error, 300)}`)
+          else if (m.result?.authUrl) open(m.result.authUrl)
+        } else if (m.method === 'account/login/completed') {
+          finish(!!m.params?.success && codexSignedIn(), m.params?.success ? 'Đã đăng nhập Codex.' : `Đăng nhập không thành công: ${m.params?.error ?? ''}`.trim())
+        }
+      }
+    })
+    write({ id: 1, method: 'initialize', params: { clientInfo: { name: 'vidcc-studio', title: 'VidCC Studio', version: app.getVersion() }, capabilities: { experimentalApi: true, requestAttestation: false } } })
+  })
 }

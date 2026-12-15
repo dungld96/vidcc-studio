@@ -41,7 +41,7 @@ export default function Activity(props: { id: string; feed: FeedEvent[]; status:
       <div className="toolbar">
         <span className={`dot agent-${props.status}`} />
         <span className="small">{props.status === 'limited'
-          ? (wait ? `Hết hạn mức gói Claude: agent tự làm tiếp lúc ${fmtWhen(wait.until)}` : 'Đang chờ hạn mức: Claude Code tự thử lại')
+          ? (wait ? `Hết hạn mức ${props.summary.agentKind === 'codex' ? 'gói ChatGPT' : 'gói Claude'}: agent tự làm tiếp lúc ${fmtWhen(wait.until)}` : 'Đang chờ hạn mức: Claude Code tự thử lại')
           : working ? 'Agent đang làm việc…' : props.status === 'idle' ? 'Agent đang chờ bạn' : props.status === 'error' ? 'Agent gặp lỗi' : 'Agent chưa chạy'}</span>
         <div className="grow" />
         <label className="check small"><input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> Hiện thao tác công cụ</label>

@@ -15,7 +15,7 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 | 3.1 Hàng đợi sản xuất | chạy thật qua đêm 3 video trên Windows |
 | 3.3 Thumbnail A/B và đa ngôn ngữ | bản ngôn ngữ khác giữ nguyên hình |
 | 3.6 Telegram / Slack bot | chạy thật trên Windows |
-| 3.8 Chọn agent (Claude Code / Codex) | Cài đặt + đăng nhập Codex; chạy `scripts/codex-probe/probe.mjs` trên Windows; A/B chất lượng |
+| 3.8 Chọn agent (Claude Code / Codex) | chạy `scripts/codex-probe/probe.mjs` và một dự án Codex thật trên Windows; A/B chất lượng |
 | 1.1, 1.3, 1.4, 1.6, 2.x, 3.2, 3.4, Phase 4 | chưa bắt đầu |
 
 ## Phase 0: Chạy ổn trên Windows `[x]`
@@ -232,7 +232,9 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
   - [x] Driver Codex (`codex.ts`, `codex app-server`), playbook phụ `playbook/CODEX.md`, subagent và skill cho Codex
   - [x] `guard.py` cho Codex (`--readonly` cho file của kênh), `~/.codex` vào danh sách bảo vệ, `npm run test:guard`
   - [x] Hạn mức Codex ở `limits-codex.json`; bộ thử phát lại cho Codex; chạy thật với `codex app-server` + model giả
-  - [ ] Mục Agent trong Cài đặt (cờ Thử nghiệm), đăng nhập Codex, agent của dự án hiện trên giao diện
+  - [x] Mục Codex (thử nghiệm) trong Cài đặt, đăng nhập Codex từ app (`account/login/start`), kiểm tra máy, nhãn
+        Codex ở Dự án mới và đầu trang dự án
+  - [ ] Chạy thật trên Windows với tài khoản ChatGPT: đăng nhập, một dự án mẫu ra `final.mp4`
 - [ ] Giai đoạn 4: A/B chất lượng trên 3 video thật, Codex ẩn sau cờ Thử nghiệm
 - [ ] Giai đoạn 5: phát hành, cập nhật README / ARCHITECTURE / CLAUDE.md
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và

@@ -1,6 +1,6 @@
 # Codex as the project's agent (3.8)
 
-What the Codex driver needs to know, found in stage 2. Tested with **codex-cli 0.177.4**: its source (tag
+What the Codex driver (`src/main/codex.ts`, stage 3) is built on, found in stage 2. Tested with **codex-cli 0.177.4**: its source (tag
 `rust-v0.177.4`), the app-server protocol it generates (`codex app-server generate-ts`), and the real `codex
 app-server` run against a scripted stand-in for the model (`scripts/codex-probe/probe.mjs`). Items marked
 **Windows** are still to be confirmed on a Windows machine with the probe.

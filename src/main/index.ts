@@ -15,6 +15,7 @@ import * as sfxLib from './sfxlibrary'
 import * as musicLib from './musiclibrary'
 import * as agent from './agent'
 import { newProjectAgent } from './backend'
+import { codexSignedIn, loginCodex, stopCodexLogin } from './codex'
 import * as auto from './auto'
 import * as queue from './queue'
 import * as remote from './remote'
@@ -503,6 +504,13 @@ function registerIpc() {
     if (ok) musicLib.measureMissing()   // clips imported before the toolkit was there
     return { ok, log: log.slice(-40).join('\n') }
   })
+  // Codex (3.8): the app's own login, with the user's ChatGPT account
+  h('codex:status', () => ({ signedIn: codexSignedIn() }))
+  h('codex:login', async () => {
+    const r = await loginCodex((url) => { void shell.openExternal(url) })
+    if (r.ok) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
+    return r
+  })
   // the shared account (no channel id) or a channel's own (3.5)
   h('google:status', (cid?: string | null) => ({
     configured: !!getSettings().googleClientId, connected: google.isConnected(), own: cid ? google.isConnected(cid) : false
@@ -902,6 +910,7 @@ function requestQuit(win?: BrowserWindow, update = false): void {
   shutdown.started = true
   telegram.stop()
   slack.stop()
+  stopCodexLogin()
   Promise.all([agent.stopAll(), cancelAllJobs()]).catch(() => undefined).finally(() => {
     unwatchAll()
     shutdown.done = true

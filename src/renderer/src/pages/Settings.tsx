@@ -24,10 +24,12 @@ export default function SettingsPage() {
   const [g, setG] = useState({ configured: false, connected: false })
   const [msg, setMsg] = useState('')
   const [bots, setBots] = useState<Partial<Record<BotVia, BotStatus>>>({})
+  const [codex, setCodex] = useState<{ signedIn: boolean; busy?: boolean; message?: string }>({ signedIn: false })
 
   const recheck = () => { setChecks(null); api.checks().then(setChecks); api.google.status().then(setG) }
   useEffect(() => {
     api.settings.get().then((v) => { setS(v); setCustomModel(!isAlias(v.model)) })
+    api.codex.status().then((c) => setCodex(c)).catch(() => {})
     recheck()
     for (const via of ['telegram', 'slack'] as const) api.bots.status(via).then((b) => setBots((x) => ({ ...x, [via]: b }))).catch(() => {})
     return api.onPush((ev) => {
@@ -39,6 +41,13 @@ export default function SettingsPage() {
   if (!s) return null
   const set = (p: Partial<Settings>) => setS({ ...s, ...p })
   const save = async () => { await api.settings.save(withoutDefaults(s)); setMsg('Đã lưu'); recheck(); setTimeout(() => setMsg(''), 2000) }
+  const loginCodex = async () => {
+    setCodex((c) => ({ ...c, busy: true, message: 'Đang mở trình duyệt: đăng nhập tài khoản ChatGPT rồi quay lại đây.' }))
+    await api.settings.save(withoutDefaults(s))   // the codex path just typed
+    const r = await api.codex.login().catch((e) => ({ ok: false, message: errMsg(e) }))
+    setCodex({ signedIn: r.ok, message: r.message })
+    recheck()
+  }
   const install = async () => {
     setInstalling(true)
     setSetupLog('')
@@ -111,6 +120,45 @@ export default function SettingsPage() {
           </select>
         </label>
         <p className="small muted">Agent được phép: đọc/ghi file, chạy lệnh (Bash), tìm kiếm và tải trang web. Không có thao tác nào chờ hỏi quyền; thao tác bị từ chối hiện trong nhật ký. Agent không bao giờ nhận mật khẩu hay token Google.</p>
+      </section>
+
+      <section className="card">
+        <div className="row">
+          <h2 className="grow">Codex (thử nghiệm)</h2>
+          <label className="switch" title="Cho phép chọn Codex làm agent cho dự án mới">
+            <input type="checkbox" checked={s.codexEnabled} onChange={(e) => set({ codexEnabled: e.target.checked })} />
+            <span className="slider" />
+          </label>
+        </div>
+        <p className="small muted">
+          Dùng Codex (OpenAI, tài khoản ChatGPT, không cần API key) làm agent thay Claude Code. Đang thử nghiệm: chất lượng video chưa được so đầy đủ với Claude Code.
+          Mỗi dự án giữ agent nó đã bắt đầu; đổi ở đây chỉ áp dụng cho dự án và trợ lý kênh tạo sau.
+        </p>
+        {s.codexEnabled && <>
+          <label className="field"><span>Agent cho dự án mới</span>
+            <select value={s.agentKind} onChange={(e) => set({ agentKind: e.target.value as Settings['agentKind'] })}>
+              <option value="claude">Claude Code (mặc định)</option><option value="codex">Codex (thử nghiệm)</option>
+            </select>
+          </label>
+          <label className="field"><span>Lệnh / đường dẫn codex</span><input value={s.codexPath} onChange={(e) => set({ codexPath: e.target.value })} /></label>
+          <div className="row">
+            <span className={codex.signedIn ? 'ok' : 'bad'}>{codex.signedIn ? '✓ Đã đăng nhập cho VidCC' : '✗ Chưa đăng nhập cho VidCC'}</span>
+            <span className="grow" />
+            <button disabled={codex.busy} onClick={loginCodex}>{codex.busy ? 'Đang chờ trình duyệt…' : codex.signedIn ? 'Đăng nhập lại' : 'Đăng nhập Codex'}</button>
+          </div>
+          {codex.message && <p className="small">{codex.message}</p>}
+          <p className="small muted">Đăng nhập lưu riêng cho VidCC (không dùng và không đổi ~/.codex của bạn); agent không đọc được.</p>
+          <div className="grid2">
+            <label className="field"><span>Model</span><input value={s.codexModel} onChange={(e) => set({ codexModel: e.target.value.trim() })} placeholder="Mặc định của Codex" /></label>
+            <label className="field"><span>Effort</span>
+              <select value={s.codexEffort} onChange={(e) => set({ codexEffort: e.target.value as Settings['codexEffort'] })}>
+                <option value="">Mặc định</option><option value="minimal">minimal</option><option value="low">low</option>
+                <option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option>
+              </select>
+            </label>
+          </div>
+          <label className="field"><span>Model duyệt ảnh (subagent)</span><input value={s.codexReviewModel} onChange={(e) => set({ codexReviewModel: e.target.value.trim() })} placeholder="Giống model chính" /></label>
+        </>}
       </section>
 
       <section className="card">

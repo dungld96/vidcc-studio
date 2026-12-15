@@ -124,6 +124,16 @@ Bot tự báo khi app tải xong một bản mới (kèm nút khởi động l�
 
 Trang **Dự án** hiện phần trăm hạn mức 5 giờ và hạn mức tuần của gói Claude đã dùng, và (sau khi bàn giao video đầu tiên) một video thường tốn bao nhiêu lượt agent, token và thời gian. Tab **Hoạt động** hiện con số của từng dự án và dự kiến cho cả video. Khi hết hạn mức, agent không báo lỗi mà chuyển sang **Chờ hạn mức** và tự làm tiếp khi hạn mức được đặt lại (kể cả khi bạn thoát app rồi mở lại); bấm **Tiếp tục ngay** nếu muốn làm tiếp sớm hơn. Chi phí "nếu tính theo giá API" chỉ để so sánh: gói Pro/Max không tính tiền theo token.
 
+### Codex thay Claude Code (thử nghiệm)
+
+Có thể cho dự án mới dùng **Codex** (OpenAI) làm agent, chạy bằng tài khoản ChatGPT của bạn, không cần API key. Đang thử nghiệm: chất lượng video chưa được so đầy đủ với Claude Code.
+
+1. Cài Codex CLI (`npm i -g @openai/codex` hoặc bộ cài chính thức).
+2. **Cài đặt → Codex (thử nghiệm)**: bật công tắc, chọn **Agent cho dự án mới: Codex**, bấm **Đăng nhập Codex** và đăng nhập ChatGPT trên trình duyệt. Đăng nhập lưu riêng cho VidCC, không đụng tới `~/.codex` của bạn.
+3. Tạo dự án như bình thường; trang **Dự án mới** và đầu trang dự án có nhãn **Codex**.
+
+Mỗi dự án giữ agent nó đã bắt đầu: dự án cũ vẫn chạy Claude Code, đổi Cài đặt chỉ áp dụng cho dự án tạo sau. Hạn mức của gói ChatGPT được theo dõi riêng; hết hạn mức thì dự án Codex cũng **Chờ hạn mức** và tự làm tiếp. Codex trên Windows không cần Git Bash.
+
 ### Khi app bị tắt giữa chừng
 
 Thoát app, app gặp sự cố hay máy tắt đột ngột khi agent đang làm: mở lại app là agent tự làm tiếp lượt đang dở, công đoạn bị ngắt hiện **Bị ngắt** cho tới khi agent chạy lại nó. Phần đã xong được giữ: render tiếp từ đoạn chưa xong, tải tư liệu tiếp từ truy vấn chưa xong (ảnh tải dở hoặc hỏng được tải lại), file dở dang tự được dọn. Nếu bạn đã bấm **Tắt agent** trước khi thoát thì agent không tự chạy lại.
@@ -157,7 +167,7 @@ Muốn dùng skill với Claude Code bình thường: chép `skills/yt-thumbnail
 
 - Agent làm việc trong thư mục dự án; được chạy lệnh (Bash), đọc/ghi file, tìm kiếm và tải trang web. Công cụ sửa file chỉ ghi được trong thư mục dự án; lệnh Bash thì chạy với quyền của tài khoản Windows của bạn.
 - Agent **không** giữ thông tin đăng nhập; tải lên Drive do app làm và chỉ khi bạn bấm.
-- Thông tin đăng nhập được che chắn hai lớp: luật chặn của Claude Code (không đọc/sửa thư mục dữ liệu của app, `~/.claude`, `~/.ssh`, `~/.aws`…) và hook `toolkit/guard.py` chặn lệnh Bash nhắc tới các chỗ đó. Token Google và Client secret được mã hoá. Đây là lớp bảo vệ **tốt nhất có thể, không phải sandbox**: nó chặn các lần thử thông thường và nội dung web độc hại kiểu chỉ dẫn chèn vào trang, nhưng một lệnh cố tình che giấu đường dẫn vẫn có thể lọt. Đừng dùng app trên máy có dữ liệu bạn không muốn bất kỳ chương trình nào đọc được.
+- Thông tin đăng nhập được che chắn hai lớp: luật chặn của Claude Code (không đọc/sửa thư mục dữ liệu của app, `~/.claude`, `~/.codex`, `~/.ssh`, `~/.aws`…) và hook `toolkit/guard.py` chặn lệnh Bash nhắc tới các chỗ đó. Với Codex (thử nghiệm): cùng hook đó, thêm sandbox của Codex (chỉ ghi được trong thư mục dự án và thư mục tạm) và chặn sửa file của kênh. Token Google và Client secret được mã hoá. Đây là lớp bảo vệ **tốt nhất có thể, không phải sandbox**: nó chặn các lần thử thông thường và nội dung web độc hại kiểu chỉ dẫn chèn vào trang, nhưng một lệnh cố tình che giấu đường dẫn vẫn có thể lọt. Đừng dùng app trên máy có dữ liệu bạn không muốn bất kỳ chương trình nào đọc được.
 - Playbook yêu cầu agent hỏi bạn trước khi dùng tư liệu có giấy phép không rõ, phát sinh chi phí, hoặc ghi đè sản phẩm đã duyệt.
 - Tư liệu ưu tiên phạm vi công cộng; trang nguồn và giấy phép được lưu cho từng ảnh/clip và ghi vào mô tả.
 

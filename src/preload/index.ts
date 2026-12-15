@@ -11,6 +11,11 @@ const api = {
     save: (p: Partial<Settings>) => inv<Settings>('settings:save', p)
   },
   checks: () => inv<CheckResult[]>('checks:run'),
+  /** Codex as the agent (3.8, experimental): the app's own login */
+  codex: {
+    status: () => inv<{ signedIn: boolean }>('codex:status'),
+    login: () => inv<{ ok: boolean; message: string }>('codex:login')
+  },
   setupToolkit: () => inv<{ ok: boolean; log: string }>('toolkit:setup'),
   /** the shared Google account, or with a channel id that channel's own (`own`) */
   google: {
