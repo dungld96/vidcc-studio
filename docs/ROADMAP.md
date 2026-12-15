@@ -249,6 +249,8 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
   - [x] Bản 1.5.1: sửa lỗi hook guard.py của Codex chặn mọi lệnh ("PreToolUse hook exited with code 1")
   - [x] Bản 1.5.2: sửa gốc lỗi "exit 1": Codex mới chạy hook bằng PowerShell, lệnh bắt đầu bằng đường dẫn trong ngoặc kép là lỗi
         cú pháp; nay gọi Python bằng tên trần, thư mục của nó đứng đầu PATH; tự kiểm tra qua PowerShell và cmd.exe
+  - [x] Lỗi "blocked by policy" trên Windows: không có sandbox Windows thì Codex từ chối mọi lệnh khi không được hỏi
+        người dùng; nay bật sandbox không cần quyền admin (`windows.sandbox = unelevated`), báo trên bảng tin nếu còn
   - [ ] Bỏ chữ "thử nghiệm" khi A/B (giai đoạn 4) đạt cả ba video
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
   dự án Claude cũ chạy tiếp không đổi.

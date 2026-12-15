@@ -130,6 +130,7 @@ export function codexDriver(): AgentDriver {
   const subTokens = new Map<string, number>()
   /** when each subagent thread was started, for how long it ran */
   const spawnedAt = new Map<string, number>()
+  let policyNoted = false
 
   const request = (io: DriverIO, method: string, params: unknown, then: (m: Record<string, any>) => AgentEvent[] = () => []) => {
     const id = nextId++
@@ -170,6 +171,9 @@ export function codexDriver(): AgentDriver {
       developerInstructions: `${read(playbook)}\n\n${read(codexPlaybookFile())}`.trim(),
       config: {
         sandbox_workspace_write: { network_access: true },   // the toolkit downloads archive material
+        // Windows: with no Windows sandbox, Codex refuses every command under workspace-write + approvalPolicy never
+        // ("rejected: blocked by policy"). The unelevated one (restricted token) needs no admin and no setup step.
+        ...(process.platform === 'win32' ? { windows: { sandbox: 'unelevated' } } : {}),
         project_doc_max_bytes: 0,                            // no AGENTS.md from the project folder: the playbook only
         bypass_hook_trust: true,                             // the hooks are the app's own (guard.py, notes.py)
         hooks: codexHooks(),
@@ -248,8 +252,16 @@ export function codexDriver(): AgentDriver {
         const it = p.item ?? {}
         switch (it.type) {
           case 'agentMessage': return it.text?.trim() ? [{ kind: 'text', text: it.text }] : []
-          case 'commandExecution':
-            return [{ kind: 'toolResult', toolId: it.id, isError: it.status !== 'completed' || (it.exitCode ?? 0) !== 0, text: clip(String(it.aggregatedOutput ?? '')) }]
+          case 'commandExecution': {
+            const text = String(it.aggregatedOutput ?? '')
+            const out: AgentEvent[] = [{ kind: 'toolResult', toolId: it.id, isError: it.status !== 'completed' || (it.exitCode ?? 0) !== 0, text: clip(text) }]
+            // Codex's own refusal, not guard.py's: on Windows, its sandbox did not start (said once per process)
+            if (!policyNoted && /rejected: blocked by policy/.test(text)) {
+              policyNoted = true
+              out.push({ kind: 'notice', text: 'Codex tự từ chối lệnh của agent ("blocked by policy"): trên Windows, điều này nghĩa là sandbox của Codex không chạy. Gửi Gói lỗi cho nhà phát triển.' })
+            }
+            return out
+          }
           case 'fileChange': return [{ kind: 'toolResult', toolId: it.id, isError: it.status !== 'completed', text: String(it.status ?? '') }]
           case 'imageView': return [{ kind: 'toolResult', toolId: it.id, isError: false, text: '[ảnh]' }]
           case 'webSearch': case 'mcpToolCall': return [{ kind: 'toolResult', toolId: it.id, isError: it.status === 'failed', text: clip(short(it.result ?? it.error ?? '', 1500)) }]
@@ -312,7 +324,7 @@ export function codexDriver(): AgentDriver {
       try { const p = codexGuardProblem(); if (p) report(p) } catch (e) { report(`Không kiểm tra được hook guard.py: ${(e as Error).message}`) }
     },
     spawn(_dir, sessionId): SpawnSpec {
-      nextId = 1; pending.clear(); ready = false; busy = false; turnId = ''; threadId = ''; queue.length = 0; lost = false
+      nextId = 1; pending.clear(); policyNoted = false; ready = false; busy = false; turnId = ''; threadId = ''; queue.length = 0; lost = false
       const { cmd, shell } = resolveExe(getSettings().codexPath || 'codex')
       // the session id on the command line: how a restart finds a Codex that outlived a crash (stopOrphan)
       // (no quotes around it: Codex reads a value that is not TOML as a plain string, and a .cmd shim keeps it whole)
