@@ -123,23 +123,17 @@ export default function SettingsPage() {
       </section>
 
       <section className="card">
-        <div className="row">
-          <h2 className="grow">Codex (thử nghiệm)</h2>
-          <label className="switch" title="Cho phép chọn Codex làm agent cho dự án mới">
-            <input type="checkbox" checked={s.codexEnabled} onChange={(e) => set({ codexEnabled: e.target.checked })} />
-            <span className="slider" />
-          </label>
-        </div>
+        <h2>Agent</h2>
+        <label className="field"><span>Agent làm video</span>
+          <select value={s.agentKind} onChange={(e) => set({ agentKind: e.target.value as Settings['agentKind'] })}>
+            <option value="claude">Claude Code (tài khoản Pro/Max)</option><option value="codex">Codex (OpenAI, tài khoản ChatGPT)</option>
+          </select>
+        </label>
         <p className="small muted">
-          Dùng Codex (OpenAI, tài khoản ChatGPT, không cần API key) làm agent thay Claude Code. Đang thử nghiệm: chất lượng video chưa được so đầy đủ với Claude Code.
-          Mỗi dự án giữ agent nó đã bắt đầu; đổi ở đây chỉ áp dụng cho dự án và trợ lý kênh tạo sau.
+          Codex chạy bằng tài khoản ChatGPT của bạn, không cần API key. Áp dụng cho mọi dự án và trợ lý kênh mà agent chưa
+          bắt đầu làm (kể cả dự án đang chờ trong hàng đợi tự động); dự án agent đã bắt đầu giữ agent của nó.
         </p>
-        {s.codexEnabled && <>
-          <label className="field"><span>Agent cho dự án mới</span>
-            <select value={s.agentKind} onChange={(e) => set({ agentKind: e.target.value as Settings['agentKind'] })}>
-              <option value="claude">Claude Code (mặc định)</option><option value="codex">Codex (thử nghiệm)</option>
-            </select>
-          </label>
+        {s.agentKind === 'codex' && <>
           <label className="field"><span>Lệnh / đường dẫn codex</span><input value={s.codexPath} onChange={(e) => set({ codexPath: e.target.value })} /></label>
           <div className="row">
             <span className={codex.signedIn ? 'ok' : 'bad'}>{codex.signedIn ? '✓ Đã đăng nhập cho VidCC' : '✗ Chưa đăng nhập cho VidCC'}</span>

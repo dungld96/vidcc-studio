@@ -11,7 +11,7 @@ const api = {
     save: (p: Partial<Settings>) => inv<Settings>('settings:save', p)
   },
   checks: () => inv<CheckResult[]>('checks:run'),
-  /** Codex as the agent (3.8, experimental): the app's own login */
+  /** Codex as the agent (3.8): the app's own login */
   codex: {
     status: () => inv<{ signedIn: boolean }>('codex:status'),
     login: () => inv<{ ok: boolean; message: string }>('codex:login')

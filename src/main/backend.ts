@@ -78,10 +78,9 @@ export function agentProblem(kind: AgentKind): string | null {
 /** The plan an agent runs on, as the human reads it. */
 export const planOf = (kind: AgentKind): string => (kind === 'codex' ? 'gói ChatGPT' : 'gói Claude')
 
-/** The agent a new project gets: Settings' choice, Codex only while its experimental switch is on (3.8). */
+/** The agent a project gets (3.8): Settings' choice, until its agent first starts (`agentFor` in agent.ts). */
 export function newProjectAgent(): AgentKind {
-  const st = getSettings()
-  return st.codexEnabled ? st.agentKind : 'claude'
+  return getSettings().agentKind === 'codex' ? 'codex' : 'claude'
 }
 
 /** The agent a project uses: chosen at creation, Claude Code for projects made before there was a choice. */

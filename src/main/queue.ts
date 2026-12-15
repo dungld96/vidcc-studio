@@ -14,7 +14,7 @@ import * as agent from './agent'
 import * as auto from './auto'
 import { push } from './bus'
 import { toolkitReady } from './env'
-import { agentKindOf, agentProblem } from './backend'
+import { agentProblem } from './backend'
 import { isDelivered, listProjects, projectDir, readJson, readMeta, writeJson } from './projects'
 
 const file = () => join(app.getPath('userData'), 'queue.json')
@@ -144,7 +144,7 @@ export function start(): void {
   // what every video needs: without it each one would be skipped in turn, the whole queue for nothing
   if (!toolkitReady()) throw new Error('Chưa cài bộ công cụ Python (Cài đặt → Cài bộ công cụ).')
   const kinds = new Set(s.items.filter((i) => i.status === 'waiting' || i.status === 'running').map((i) => {
-    try { return agentKindOf(readMeta(projectDir(i.projectId))) } catch { return null }
+    try { const d = projectDir(i.projectId); return agent.agentFor(d, readMeta(d)) } catch { return null }
   }))
   for (const k of kinds) { const p = k && agentProblem(k); if (p) throw new Error(p) }
   s.running = true

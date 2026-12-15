@@ -252,7 +252,9 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
         cú pháp; nay gọi Python bằng tên trần, thư mục của nó đứng đầu PATH; tự kiểm tra qua PowerShell và cmd.exe
   - [x] Bản 1.5.3: lỗi "blocked by policy" trên Windows: không có sandbox Windows thì Codex từ chối mọi lệnh khi không được hỏi
         người dùng; nay bật sandbox không cần quyền admin (`windows.sandbox = unelevated`), báo trên bảng tin nếu còn
-  - [ ] Bỏ chữ "thử nghiệm" khi A/B (giai đoạn 4) đạt cả ba video
+  - [x] Bỏ chữ "thử nghiệm" và công tắc Codex (người dùng đã thử thực tế): chọn agent thẳng trong Cài đặt → Agent
+  - [x] Sửa: dự án chạy tự động / trong hàng đợi vẫn ra Claude Code dù đã chọn Codex: agent được chốt khi agent bắt đầu
+        làm (theo Cài đặt lúc đó), không phải lúc tạo dự án
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
   dự án Claude cũ chạy tiếp không đổi.
 

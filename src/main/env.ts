@@ -195,17 +195,17 @@ export async function runChecks(): Promise<CheckResult[]> {
       fix: 'Cài Claude Code (npm i -g @anthropic-ai/claude-code hoặc bộ cài chính thức), chạy `claude` một lần để đăng nhập bằng tài khoản Pro/Max, rồi bấm Kiểm tra lại.'
     })
   }
-  if (s.codexEnabled) {   // 3.8, experimental: only when Codex can be chosen
+  if (s.agentKind === 'codex') {   // 3.8: only when Codex is the chosen agent
     try {
       const { stdout } = await run(s.codexPath || 'codex', ['--version'])
       const signedIn = existsSync(join(app.getPath('userData'), 'codex', 'auth.json'))
       out.push(signedIn
         ? { name: 'Codex', ok: true, detail: `${stdout.trim()} · đã đăng nhập cho VidCC` }
-        : { name: 'Codex', ok: false, detail: `${stdout.trim()} · chưa đăng nhập cho VidCC`, fix: 'Bấm “Đăng nhập Codex” ở mục Codex bên dưới (tài khoản ChatGPT), rồi bấm Kiểm tra lại.' })
+        : { name: 'Codex', ok: false, detail: `${stdout.trim()} · chưa đăng nhập cho VidCC`, fix: 'Bấm “Đăng nhập Codex” ở mục Agent bên dưới (tài khoản ChatGPT), rồi bấm Kiểm tra lại.' })
     } catch (e) {
       out.push({
         name: 'Codex', ok: false, detail: String((e as Error).message).slice(0, 200),
-        fix: 'Cài Codex CLI (npm i -g @openai/codex hoặc bộ cài chính thức), rồi bấm Kiểm tra lại. Không cần đăng nhập trong terminal: đăng nhập ở mục Codex bên dưới.'
+        fix: 'Cài Codex CLI (npm i -g @openai/codex hoặc bộ cài chính thức), rồi bấm Kiểm tra lại. Không cần đăng nhập trong terminal: đăng nhập ở mục Agent bên dưới.'
       })
     }
   }

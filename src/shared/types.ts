@@ -511,8 +511,6 @@ export interface JobInfo {
 export interface Settings {
   /** The agent new projects get (ProjectMeta.agentKind); a project keeps the one it started with. */
   agentKind: AgentKind
-  /** 3.8, experimental: Codex can be chosen at all (the Agent section of Settings shows it) */
-  codexEnabled: boolean
   /** the Codex CLI (`codex`, or a path to codex.exe / codex.cmd) */
   codexPath: string
   /** Codex's model and reasoning effort for new turns ('' = Codex's default) */

@@ -13,7 +13,7 @@ const UD = join(DATA, 'userData'), ROOT = join(DATA, 'projects')
 mkdirSync(join(UD, 'pyenv', 'bin'), { recursive: true }); writeFileSync(join(UD, 'pyenv', 'bin', 'python'), `#!/bin/sh\nexec ${process.env.PYTHON ?? 'python3'} "$@"\n`, { mode: 0o755 })
 mkdirSync(join(UD, 'codex'), { recursive: true }); writeFileSync(join(UD, 'codex', 'auth.json'), '{}')   // signed in
 mkdirSync(ROOT, { recursive: true })
-writeFileSync(join(UD, 'settings.json'), JSON.stringify({ codexPath: join(HERE, 'fake-codex.mjs'), projectsRoot: ROOT, codexEnabled: true, agentKind: 'codex', codexModel: 'gpt-fake' }))
+writeFileSync(join(UD, 'settings.json'), JSON.stringify({ codexPath: join(HERE, 'fake-codex.mjs'), projectsRoot: ROOT, agentKind: 'codex', codexModel: 'gpt-fake' }))
 
 const RESET = 4102444800
 const n = (method, params) => ({ method, params: { threadId: '$THREAD', turnId: '$TURN', ...params } })
