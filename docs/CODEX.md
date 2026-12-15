@@ -72,6 +72,14 @@ A compaction started with `thread/compact/start` ends with its own `turn/complet
 
 ## Sandbox, environment, shell
 
+- **Windows needs Codex's Windows sandbox on.** With it off (`windows.sandbox` unset, the default), Codex treats
+  workspace-write as a policy it cannot enforce and, with `approvalPolicy: 'never'`, refuses every command:
+  `` `<command>` rejected: blocked by policy `` (`exec_policy.rs`, seen on Windows after 1.5.2). The thread's config
+  sets `windows.sandbox = 'unelevated'` (restricted token: no admin, no `windowsSandbox/setupStart`, readiness
+  `ready`); `elevated` needs a one-time admin setup. The driver says once in the feed when a command comes back
+  "blocked by policy". **Windows**: confirm the unelevated sandbox writes the project, reads the venv and ffmpeg,
+  and reaches the network.
+
 - `sandbox: 'workspace-write'` + `config.sandbox_workspace_write.network_access = true` (the toolkit downloads).
   The thread reports `workspaceWrite` with the project as its root and the temp folder writable. **Windows**:
   whether writes outside the project are refused (the test container has no sandbox), and which
