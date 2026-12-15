@@ -252,7 +252,9 @@ crossfaded, a non-looping clip followed by a bed, chapters crossfaded, stings at
 **Sound effects** (`toolkit/sfx.py`, `work/sfx.json`): procedural sounds; automatic accents computed from the plan
 (muted ones listed); the human's cues (`by: human` / `locked`) never changed by the agent; `mix.py` builds the tracks
 and keeps its old key when there are none. Also the channel's library (`<channel>/sfx/`, `sfxlibrary.ts`, copied to
-`channel/sfx/`: `lib:<id>`) and sounds fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from
+`channel/sfx/`: `lib:<id>`; the human adds one named file, or many files / whole folders at once with
+`addChannelSfxPaths`: name from the file name, `what` = their description or name + folder, same content (sha1)
+skipped, at most 300 per import) and sounds fetched per project (`toolkit/sfxlib.py`, `work/sfx/`: `dl:<id>`) from
 Wikimedia Commons and Freesound, only licences the channel accepts (never NC/unclear), credits via `sfx.py credits`.
 Freesound goes through the app's 127.0.0.1 proxy (`freesound.ts`, `VIDCC_FREESOUND_PROXY`) that adds
 `freesoundApiKey` (encrypted, blanked in the bundle).

@@ -612,6 +612,12 @@ function registerIpc() {
     sfxLib.addChannelSfx(cid, r.filePaths[0], o)
     return true
   })
+  h('sfxlib:addMany', async (cid: string, how: 'files' | 'folder', o: { what: string; bed: boolean }) => {
+    const r = await dialog.showOpenDialog(how === 'folder' ? { properties: ['openDirectory', 'multiSelections'] }
+      : { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Âm thanh', extensions: sfxLib.AUDIO.map((e) => e.slice(1)) }] })
+    if (!r.filePaths.length) return null
+    return sfxLib.addChannelSfxPaths(cid, r.filePaths, o)
+  })
   h('sfxlib:remove', (cid: string, id: string) => sfxLib.removeChannelSfx(cid, id))
   // the app's music library (musiclibrary.ts): the "Thư viện nhạc" screen; a channel picks its sets
   h('music:library', () => musicLib.getLibrary())

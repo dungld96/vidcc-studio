@@ -123,6 +123,9 @@ const api = {
   sfxLib: {
     list: (cid: string) => inv<SfxLibEntry[]>('sfxlib:list', cid),
     add: (cid: string, o: { name: string; what: string; bed: boolean }) => inv<boolean>('sfxlib:add', cid, o),
+    /** many files or whole folders (null: the dialog was cancelled) */
+    addMany: (cid: string, how: 'files' | 'folder', o: { what: string; bed: boolean }) =>
+      inv<{ added: number; known: number } | null>('sfxlib:addMany', cid, how, o),
     remove: (cid: string, id: string) => inv<void>('sfxlib:remove', cid, id),
     /** a sound fetched for a project (dl:<id>) into its channel's library */
     promote: (projectId: string, dlId: string) => inv<SfxLibEntry>('sfxlib:promote', projectId, dlId)
