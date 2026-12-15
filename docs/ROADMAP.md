@@ -255,7 +255,7 @@ Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent b�
   - [x] Bản 1.5.4: bỏ chữ "thử nghiệm" và công tắc Codex (người dùng đã thử thực tế): chọn agent thẳng trong Cài đặt → Agent
   - [x] Sửa: dự án chạy tự động / trong hàng đợi vẫn ra Claude Code dù đã chọn Codex: agent được chốt khi agent bắt đầu
         làm (theo Cài đặt lúc đó), không phải lúc tạo dự án
-  - [x] Chế độ tự động với Codex không còn đòi Claude Code / Git Bash (kiểm tra máy theo agent đang chọn); cài đặt cũ
+  - [x] Bản 1.5.5: chế độ tự động với Codex không còn đòi Claude Code / Git Bash (kiểm tra máy theo agent đang chọn); cài đặt cũ
         giữ lựa chọn Codex; Codex không nhận tên model của Claude; nhãn hạn mức không còn ghi cứng "gói Claude"
 - **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
   dự án Claude cũ chạy tiếp không đổi.
