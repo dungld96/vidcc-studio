@@ -151,7 +151,8 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
   intro/outro files, Git Bash) then the kickoff; failing it leaves the run `blocked` (retry or guided).
 - Every turn end (`agent.onTurnEnd` → `auto.onTurnEnd`): a `failed` stage ends the run as failed; `deliver` done +
   complete `output/` (`missingOutputs`: incl. report.md's `## Quyết định tự đưa ra` and a title passing the hard
-  checks) ends it as delivered; otherwise a "continue" nudge (3 in a row with nothing changed on disk, or 40 in all:
+  checks, a `description.txt` YouTube accepts: `descriptionProblems` in `shared/types.ts`, ≤ 5000 characters, no
+  `<` `>`) ends it as delivered; otherwise a "continue" nudge (3 in a row with nothing changed on disk, or 40 in all:
   stalled). The run does not end while a planned picture is unsharpened (`unsharpened`). A `failed` research /
   review_assets / plan stage is sent back twice (`materialRetries`, `materialPrompt`: other sources, then generated
   visuals, playbook "Not enough material") before it ends the run.
@@ -217,7 +218,7 @@ min/max characters, candidates; unset → `titleRulesOf(language)`) → `channel
 `output/title.txt` + `output/titles.json` (`TitleFile`, `title` lock) and checks it: no word on both the title and the
 delivered thumbnail but the topic (`shared_words` / `thumb_words` in the skill's `thumbprofile.py`, also used by
 `check.py`; hard for the agent's title). The human's pick or typed title (`pickTitle` in `index.ts` →
-`title.py pick --by human`) is `by: "human"` and never replaced. `description.txt` carries no title line.
+`title.py pick --by human`) is `by: "human"` and never replaced. `description.txt` carries no title line and stays within YouTube's 5000 characters (the Delivery tab counts them).
 
 **Production style** (1.9, `style.ts`, `toolkit/styles/<template>/`): `<channel>/style/` = `style.json`
 (`ChannelStyle`: `look` for render.py, `music.palette`/`moods` for music.py, `sfx` for sfx.py) + `guide.md` (the

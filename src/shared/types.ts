@@ -124,6 +124,18 @@ export function titleRulesProblem(r: TitleRules): string | null {
   return null
 }
 
+/** YouTube's limit on a video description (characters); `<` and `>` are refused too. */
+export const DESCRIPTION_MAX = 5000
+export const descriptionLength = (text: string): number => [...text.normalize('NFC')].length
+/** What keeps output/description.txt from being pasted into YouTube as it is ([] = fine). */
+export function descriptionProblems(text: string): string[] {
+  const out: string[] = []
+  const n = descriptionLength(text.trim())
+  if (n > DESCRIPTION_MAX) out.push(`dài ${n} ký tự, YouTube cho tối đa ${DESCRIPTION_MAX}`)
+  if (/[<>]/.test(text)) out.push('có ký tự < hoặc >, YouTube không nhận')
+  return out
+}
+
 /** output/titles.json (toolkit/title.py): the title candidates, the one picked and how it checks. */
 export interface TitleFile {
   candidates: { text: string; why?: string }[]

@@ -4,7 +4,7 @@
 // project back to guided mode. project.json "mode" / "autoRun" are the source of truth.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { autoRunning, STAGES } from '@shared/types'
+import { autoRunning, descriptionProblems, STAGES } from '@shared/types'
 import type { Asset, AutoRun, Plan, ProjectMeta, ProjectState, TitleFile } from '@shared/types'
 import * as agent from './agent'
 import { push } from './bus'
@@ -137,6 +137,12 @@ export function missingOutputs(dir: string): string[] {
   if (!has('final.mp4')) miss.push('output/final.mp4')
   if (!has('thumbnail.jpg')) miss.push('output/thumbnail.jpg (skill yt-thumbnail, đạt check.py)')
   if (!has('description.txt')) miss.push('output/description.txt')
+  else {
+    let desc = ''
+    try { desc = readFileSync(join(out, 'description.txt'), 'utf-8') } catch { /* unreadable */ }
+    const bad = descriptionProblems(desc)
+    if (bad.length) miss.push(`output/description.txt ${bad.join('; ')}: rút gọn / sửa lại (giữ phần nguồn/ghi công)`)
+  }
   // the YouTube title (3.7): written with title.py and passing its hard checks (a title the human chose stands as it is)
   const title = readJson<TitleFile | null>(join(out, 'titles.json'), null)
   if (!has('title.txt') || !title?.title) miss.push('output/title.txt (title.py . set --file <candidates> --pick <n>)')
