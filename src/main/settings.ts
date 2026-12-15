@@ -13,6 +13,7 @@ export function defaultSettings(): Settings {
     projectsRoot: join(app.getPath('documents'), 'VidCC Projects'),
     model: '',
     effort: '',
+    reviewModel: 'sonnet',
     permissionMode: 'acceptEdits',
     googleClientId: '',
     googleClientSecret: '',

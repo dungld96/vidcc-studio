@@ -97,6 +97,13 @@ export default function SettingsPage() {
             </select>
           </label>
         </div>
+        <label className="field"><span>Model duyệt ảnh (subagent)</span>
+          <select value={s.reviewModel || 'sonnet'} onChange={(e) => set({ reviewModel: e.target.value })}>
+            <option value="sonnet">Sonnet (khuyên dùng)</option><option value="haiku">Haiku (rẻ nhất, dễ bỏ sót hơn)</option>
+            <option value="inherit">Giống model chính</option><option value="opus">Opus</option>
+          </select>
+        </label>
+        <p className="small muted">Agent giao việc xem contact sheet, trang duyệt shot và ảnh làm nét cho một subagent riêng: ảnh không nằm lại trong ngữ cảnh của agent chính, nên mỗi lượt sau rẻ hơn. Áp dụng từ lần agent khởi động sau.</p>
         <label className="field"><span>Quyền của agent</span>
           <select value={s.permissionMode} onChange={(e) => set({ permissionMode: e.target.value as Settings['permissionMode'] })}>
             <option value="acceptEdits">Tự động trong thư mục dự án (khuyên dùng)</option>

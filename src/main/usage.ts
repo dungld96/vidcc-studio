@@ -4,7 +4,7 @@
 import { app } from 'electron'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { PlanLimits, PlanWindow, ProjectState, UsageEstimate, UsageTotals } from '@shared/types'
+import { STAGES, type PlanLimits, type PlanWindow, type ProjectState, type StageName, type UsageEstimate, type UsageShare, type UsageTotals } from '@shared/types'
 import { push } from './bus'
 import { readJson, writeJson } from './projects'
 
@@ -33,6 +33,11 @@ function update(dir: string, f: (u: UsageTotals) => void): void {
 interface ModelUse { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number; costUSD?: number }
 export interface TurnUse { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd: number }
 
+/** Each model's use, in our own shape. */
+export function perModel(m: Record<string, ModelUse> | undefined): Record<string, TurnUse> {
+  return Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, sumModels({ [k]: v })]))
+}
+
 export function sumModels(m: Record<string, ModelUse> | undefined): TurnUse {
   const t: TurnUse = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 }
   for (const x of Object.values(m ?? {})) {
@@ -53,9 +58,37 @@ export function diffUse(now: TurnUse, before: TurnUse): TurnUse {
   }
 }
 
-/** One finished turn. `use` is that turn alone (Claude Code's own figures are per process). */
-export function addTurn(dir: string, apiCalls: number, durationMs: number, use: TurnUse): void {
+const useTokens = (t: TurnUse) => t.input + t.output + t.cacheRead + t.cacheWrite
+
+/** How one turn's model calls were spread: per stage, a weight (the tokens each call reported as it
+ * streamed) and the number of calls; per model, the number of calls. The turn's real totals (its
+ * result) are shared out by these weights, so the parts always add up to the turn. */
+export interface TurnSplit { stages: Record<string, { w: number; calls: number }>; calls: Record<string, number> }
+
+export function emptySplit(): TurnSplit { return { stages: {}, calls: {} } }
+
+function addShare(map: Record<string, UsageShare>, key: string, tokens: number, costUsd: number, calls: number): void {
+  const x = (map[key] ??= { tokens: 0, costUsd: 0, calls: 0 })
+  x.tokens += tokens
+  x.costUsd += costUsd
+  x.calls += calls
+}
+
+/** One finished turn. `use` is that turn alone (Claude Code's own figures are per process);
+ * `models` its use per model (model_usage_since_last_result), `split` where its calls went. */
+export function addTurn(dir: string, apiCalls: number, durationMs: number, use: TurnUse, models: Record<string, TurnUse> = {}, split: TurnSplit = emptySplit()): void {
   update(dir, (u) => {
+    const total = useTokens(use)
+    const stages = Object.entries(split.stages)
+    const weight = stages.reduce((a, [, x]) => a + x.w, 0)
+    const byStage = (u.byStage ??= {}) as Record<string, UsageShare>
+    if (weight > 0) {
+      for (const [k, x] of stages) addShare(byStage, k, total * x.w / weight, use.costUsd * x.w / weight, x.calls)
+    } else if (total > 0) {
+      addShare(byStage, currentStage(dir), total, use.costUsd, apiCalls)
+    }
+    const byModel = (u.byModel ??= {})
+    for (const [m, t] of Object.entries(models)) addShare(byModel, m, useTokens(t), t.costUsd, split.calls[m] ?? 0)
     u.turns += 1
     u.apiCalls += apiCalls
     u.durationMs += durationMs
@@ -65,6 +98,32 @@ export function addTurn(dir: string, apiCalls: number, durationMs: number, use: 
     u.tokens.cacheWrite += use.cacheWrite
     u.costUsd += use.costUsd
   })
+}
+
+export function addCompaction(dir: string): void {
+  update(dir, (u) => { u.compactions = (u.compactions ?? 0) + 1 })
+}
+
+/** The stage a model call belongs to: the one running (the latest in the board's order when several
+ * are), else 'other'. .vidcc/state.json is re-read only when it changed. */
+const stageCache = new Map<string, { mtime: number; stage: StageName | 'other' }>()
+export function currentStage(dir: string): StageName | 'other' {
+  const f = join(dir, '.vidcc', 'state.json')
+  let mtime = 0
+  try { mtime = statSync(f).mtimeMs } catch { return 'other' }
+  const c = stageCache.get(f)
+  if (c && c.mtime === mtime) return c.stage
+  const st = readJson<{ stages?: Record<string, { status?: string }> } | null>(f, null)?.stages ?? {}
+  const running = STAGES.filter((k) => st[k]?.status === 'running')
+  const stage = running.length ? running[running.length - 1] : 'other'
+  stageCache.set(f, { mtime, stage })
+  return stage
+}
+
+/** How many stages are done (the app compacts the agent's context when this grows). */
+export function stagesDone(dir: string): number {
+  const st = readJson<{ stages?: Record<string, { status?: string }> } | null>(join(dir, '.vidcc', 'state.json'), null)?.stages ?? {}
+  return STAGES.filter((k) => st[k]?.status === 'done').length
 }
 
 export function addLimitWait(dir: string, ms: number): void {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { PlanLimits, UsageEstimate, UsageTotals } from '@shared/types'
-import { ago, api, fmtDuration, fmtTokens, fmtWhen, WINDOW_LABEL } from '../lib'
+import { STAGES, type PlanLimits, type UsageEstimate, type UsageShare, type UsageTotals } from '@shared/types'
+import { ago, api, fmtDuration, fmtTokens, fmtWhen, STAGE_LABEL, WINDOW_LABEL } from '../lib'
 
 /** The Claude plan's usage windows and the per-video estimate, kept current from pushes. */
 export function useUsageOverview() {
@@ -70,7 +70,35 @@ export function ProjectUsage({ usage, videoMinutes, estimate, delivered }: { usa
           {usage.limitWaits ? ` · chờ hạn mức ${usage.limitWaits} lần (${fmtDuration(usage.limitWaitMs)})` : ''}
         </span>
       ) : null}
+      {usage?.turns ? <UsageBreakdown usage={usage} /> : null}
       {project ? <span><strong>Dự kiến cả video (~{Math.round(videoMinutes)} phút):</strong> {per(estimate!, videoMinutes!)}</span> : null}
     </div>
+  )
+}
+
+/** "claude-sonnet-5-5" → "Sonnet 5.5" (anything else as it is). */
+function modelName(id: string): string {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(id)
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] && m[3].length < 3 ? `.${m[3]}` : ''}` : id
+}
+
+/** Where the tokens went: by stage (board order) and by model; shown once the project has the figures. */
+function UsageBreakdown({ usage }: { usage: UsageTotals }) {
+  const st = usage.byStage ?? {}
+  const total = Object.values(st).reduce((a, x) => a + (x?.tokens ?? 0), 0)
+  if (!total) return null
+  const pct = (x: UsageShare) => Math.round((x.tokens / total) * 100)
+  const stages = ([...STAGES, 'other'] as const).flatMap((k) => {
+    const x = st[k]
+    return x && x.tokens ? [{ k, x }] : []
+  })
+  const models = Object.entries(usage.byModel ?? {}).filter(([, x]) => x.tokens).sort((a, b) => b[1].tokens - a[1].tokens)
+  return (
+    <span title="Token của mỗi lượt chia theo công đoạn đang chạy ở từng lần gọi model (kể cả subagent duyệt ảnh)">
+      <strong>Theo công đoạn:</strong>{' '}
+      {stages.map(({ k, x }) => `${k === 'other' ? 'Ngoài công đoạn' : STAGE_LABEL[k]} ${fmtTokens(x.tokens)} (${pct(x)}%)`).join(' · ')}
+      {models.length > 1 ? ` — theo model: ${models.map(([m, x]) => `${modelName(m)} ${fmtTokens(x.tokens)}`).join(' · ')}` : ''}
+      {usage.compactions ? ` — đã nén ngữ cảnh ${usage.compactions} lần` : ''}
+    </span>
   )
 }

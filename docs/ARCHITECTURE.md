@@ -29,7 +29,8 @@ toolkit/             Python scripts the agent and the app both run (standalone, 
 toolkit/vidcc/common.py  shared helpers: locks, fonts, channel style, audio duration, partial files
 toolkit/styles/      production-style templates per genre (history-doc, war, mystery, biography, nature, science, sleep, business, myth, lively)
 skills/yt-thumbnail/ the thumbnail skill (make.py, check.py, prompt.py, profiles/, tests/golden.py)
-playbook/            AGENT.md (production agent), CHANNEL.md (channel assistant)
+playbook/            AGENT.md (production agent), CHANNEL.md (channel assistant),
+                     agents/vidcc-reviewer.md (the production agent's picture-review subagent)
 ```
 
 ## On disk
@@ -67,7 +68,26 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
 - A human message no turn picked up is re-sent once if Claude Code dies first.
 - What the human does in the app reaches the agent as notes, never as a chat message: `notifyAgent` →
   `.vidcc/app_notes.jsonl` → the `toolkit/notes.py` hook adds them as `additionalContext` on the next prompt / tool
-  result. No extra turn, no interruption, nothing lost while the agent is stopped.
+  result. No extra turn, no interruption, nothing lost while the agent is stopped. A subagent's tool calls
+  (`agent_id` in the hook input) get none: the notes wait for the main agent.
+
+### Keeping the context small
+
+- **Picture review subagent.** `playbook/agents/*.md` are copied into `<project>/.claude/agents/` at every start
+  (`installSubagents`; `{{REVIEW_MODEL}}` ← Settings `reviewModel`, default `sonnet`; not for the channel assistant).
+  `vidcc-reviewer` (Bash, Read, Glob, Grep) takes one job (`assets`, `shots` with a time range, `enhance`), reads the
+  sheets, records verdicts with the toolkit and returns a short report, so pictures never enter the main context.
+  Claude Code (2.1.347 tested) waits for it in `-p` mode and reports it as `task_started` / `task_notification`.
+  `Agent`/`Task` are in `ALLOWED_TOOLS`; the deny rules and `guard.py` apply to subagents too. The feed shows the
+  Agent call and its report, not the subagent's own steps.
+- **Compaction at stage boundaries** (`maybeCompact`). When a turn ends (no error, no limit, no human message
+  waiting) with more stages `done` than at the last compaction and the main context ≥ 60k tokens (input + cache of
+  its latest model call), the app sends `/compact <what to keep>` before `turnEnded`; that result is not an agent
+  turn (`compacting`): the turn before it ends then, so the autonomous nudge follows the compaction. In
+  autonomous mode the playbook ends a turn after `analyze`, `review_assets` and `plan`, so these points exist.
+  `compact_boundary` (ours or Claude Code's own) counts in `usage.json` `compactions`.
+- **Compact inputs.** `ingest.py` checks the inputs and writes `work/script.txt` / `work/ingest.json`; `cues` and
+  `find` replace reading the `.srt`.
 
 ## After a quit or crash (0.2)
 
@@ -86,6 +106,11 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
 
 - Each `result` adds that turn's share to `.vidcc/usage.json` (`model_usage_since_last_result`). `modelUsage` and
   `total_cost_usd` are per-process totals: never add those.
+- Where it went: every main-agent `assistant` event is one model call (deduplicated by message id), and each
+  subagent run one `task_notification` (its `usage.total_tokens`; a subagent's own calls do not stream), counted for
+  the stage running then (`currentStage`: the latest running stage, else `other`) with its own token
+  figures as a weight. At the result the turn's real totals are shared out by these weights into `byStage`, and
+  each model's figures go to `byModel` (calls counted per model). The project's usage line shows both.
 - `rate_limit_event` → `<userData>/limits.json` (the plan's windows, account-wide).
 - A refused turn (`rate_limit_event` status `rejected`, `api_error_status` 429, or Claude Code's limit text) is not an
   error: agent status `limited`, a wait until the reset (+1 min; 15 min when unknown) kept in `agent_run.json` `limit`,
@@ -252,6 +277,7 @@ time overrides the feed. Server setup and releasing: `docs/UPDATES.md`.
 Commands (each standalone, run with the venv's Python):
 
 ```bash
+python toolkit/ingest.py <project> [cues|find "…"]  # check inputs, work/script.txt; compact cues; cue of a phrase
 python toolkit/fetch_assets.py <project>            # fetch by work/research/queries.json (LoC, Commons, Openverse)
 python toolkit/contact_sheet.py <project>           # numbered sheets to vet assets
 python toolkit/assets.py <project> reject '#12' --reason "modern photo"
@@ -259,7 +285,7 @@ python toolkit/clips.py <project> contact <film_id> # preview a film; cut: clips
 python toolkit/maps.py <project>                    # maps from work/gen/maps.json
 python toolkit/enhance.py <project> scan|run|status # find soft pictures, fetch originals / AI-sharpen
 python toolkit/plan.py <project>                    # shot list
-python toolkit/review_shots.py <project> sheets|flag|ok|candidates|swap|status
+python toolkit/review_shots.py <project> sheets|flag|ok|candidates|swap|status   # sheets / ok --rest: --from --to
 python toolkit/render.py <project> [--still 12.5]   # render changed segments / one frame; --check: stale segments
 python toolkit/music.py <project> [--mood somber]   # generated score; --status / --if-stale
 python toolkit/sfx.py <project> sounds|add|check|search|get|credits   # --sample <name> <out.wav>: one sound alone

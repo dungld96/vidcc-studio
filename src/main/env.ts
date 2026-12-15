@@ -21,6 +21,8 @@ export const playbookFile = () => join(resourcesDir(), 'playbook', 'AGENT.md')
 export const channelPlaybookFile = () => join(resourcesDir(), 'playbook', 'CHANNEL.md')
 /** Claude Code skills shipped with the app (copied into each project's .claude/skills). */
 export const skillsDir = () => join(resourcesDir(), 'skills')
+/** The production agent's subagents (copied into each project's .claude/agents). */
+export const subagentsDir = () => join(resourcesDir(), 'playbook', 'agents')
 export const venvDir = () => join(app.getPath('userData'), 'pyenv')
 
 export function venvPython(): string {
