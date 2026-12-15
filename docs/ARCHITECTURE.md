@@ -67,7 +67,8 @@ Files are the source of truth: the UI reads them (`projects.ts` watches), never 
 - The project's agent is `project.json` `agentKind` (missing = `claude`), set at creation (`newProjectAgent`: Settings
   `agentKind`) and taken again from Settings when the agent first starts (`agentFor` / `fixAgent` in `agent.ts`, also
   the pre-flight of autonomous runs and the queue); never changed once `.vidcc/session.json` exists. An A/B copy
-  (`ab`) keeps its own;
+  (`ab`) keeps its own. The machine checks (`runChecks` in `env.ts`) require Claude Code and Git Bash only while Claude
+  Code is the chosen agent, Codex (installed, signed in) only while Codex is;
   `session.json` also names it (`backend`) and keeps what the driver needs to find the session (Codex's `threadId`).
 - Codex (`codex.ts`, details and why in `docs/CODEX.md`): one `codex app-server` per project, `CODEX_HOME` =
   `<userData>/codex` (credentials in a file there, the user's ~/.codex untouched), `-c vidcc_session="<id>"` on the

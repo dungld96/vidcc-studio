@@ -35,7 +35,7 @@ export default function Home(props: {
     <div className="page">
       {props.needsSetup && (
         <div className="banner warn">
-          Máy chưa đủ công cụ để chạy (Claude Code, Python, Git Bash…). <button onClick={props.onSetup}>Mở Cài đặt</button>
+          Máy chưa đủ công cụ để chạy (agent, Python, bộ công cụ…). <button onClick={props.onSetup}>Mở Cài đặt</button>
         </div>
       )}
       {!ch && (

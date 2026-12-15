@@ -162,7 +162,8 @@ export function codexDriver(): AgentDriver {
     const meta = readMeta(dir)
     const playbook = meta?.kind === 'channel-assistant' ? channelPlaybookFile() : playbookFile()
     const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf-8') : '')
-    const m = meta?.model || st.codexModel
+    const own = meta?.model && !/^(fable|opus|sonnet|haiku|claude)/i.test(meta.model) ? meta.model : ''   // Claude's aliases are not Codex's
+    const m = own || st.codexModel
     return {
       cwd: dir,
       ...(m ? { model: m } : {}),

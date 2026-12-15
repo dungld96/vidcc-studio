@@ -152,7 +152,7 @@ export default function QueueAdd(props: { channel: ChannelSummary; onDone: (refu
       </div>
 
       <label className="field">
-        <span>Mô tả yêu cầu (như khi bạn giao việc cho Claude), dùng chung cho các video này</span>
+        <span>Mô tả yêu cầu (như khi bạn giao việc cho agent), dùng chung cho các video này</span>
         <textarea rows={6} value={brief} onChange={(e) => setBrief(e.target.value)} />
       </label>
 
