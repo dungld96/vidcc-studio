@@ -31,7 +31,7 @@ export function agentSettingsFile(): string {
   }
   // 3.5: the agent works inside its project; the channel's own files (one level up) are the human's
   const root = rulePath(getSettings().projectsRoot)
-  deny.push(`Edit(${root}/*/channel.json)`, `Edit(${root}/*/clips/**)`, `Edit(${root}/*/thumbnail/**)`, `Edit(${root}/*/style/**)`, `Edit(${root}/*/sfx/**)`,
+  deny.push(`Edit(${root}/*/channel.json)`, `Edit(${root}/*/clips/**)`, `Edit(${root}/*/thumbnail/**)`, `Edit(${root}/*/style/**)`, `Edit(${root}/*/sfx/**)`, `Edit(${root}/*/music/**)`, `Edit(${root}/_music/**)`,
     `Edit(${root}/*/*/channel/**)`,   // and the project's copy of the channel's thumbnail profile
     // the channel assistant changes its draft only through channel.py (sources, the human's fields); human.json is the app's
     `Edit(${root}/*/assistant/draft/**)`, `Edit(${root}/*/assistant/human.json)`)

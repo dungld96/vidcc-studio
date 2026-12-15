@@ -47,7 +47,16 @@
    "tense",
    "hopeful",
    "calm"
-  ]
+  ],
+  "library": {
+   "_comment": "musiclib.py, when the channel has its own clips (<channel>/music/) and work/audio.json says source \"library\": a sting at each chapter change and its level (dB against the clips, all levelled alike), the crossfade (s) when a clip loops, between two chapters, and the fades at the start and end",
+   "stings": true,
+   "sting_db": 0,
+   "crossfade": 3,
+   "chapter_crossfade": 2.5,
+   "fade_in": 2,
+   "fade_out": 6
+  }
  },
  "sfx": {
   "_comment": "sfx.py: sound effects. accents = what plays on each kind of moment (null = nothing); max_per_minute counts accents; ambience = beds under scenes, picked by the agent from the allowed sounds",

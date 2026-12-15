@@ -4,7 +4,7 @@ import { basename, extname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isSafeToOpen } from '@shared/types'
 import { snapshotOf } from '@shared/types'
-import type { AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
+import type { AudioConfig, ChannelConfig, ChannelEdits, ChannelStyle, SfxEdit, ChannelDefaults, DraftField, ThumbStyle, MusicStatus, MusicClipEdit, NewProjectInput, ProjectMeta, QueueBatchInput, Settings, BotVia, TitleFile, ShotEdit, StockKind, ThumbImport, ThumbText } from '@shared/types'
 import * as channels from './channels'
 import * as assistant from './assistant'
 import { copyProfileToProject } from './thumbprofile'
@@ -12,6 +12,7 @@ import { copyStyleToProject } from './style'
 import * as sfx from './sfx'
 import { startFreesoundProxy } from './freesound'
 import * as sfxLib from './sfxlibrary'
+import * as musicLib from './musiclibrary'
 import * as agent from './agent'
 import * as auto from './auto'
 import * as queue from './queue'
@@ -68,6 +69,12 @@ function handleProtocol(req: Request): Response {
   if (u.hostname === 's') {   // a made sound's sample (channel page): vidcc://s/<name>.wav
     try {
       const f = safeJoin(sfx.sampleDir(), [projectId, ...rest].join('/'))
+      return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
+    } catch { return new Response('forbidden', { status: 403 }) }
+  }
+  if (u.hostname === 'm') {   // a clip of the music library: vidcc://m/<uid>.<ext>
+    try {
+      const f = safeJoin(join(musicLib.libraryDir(), 'files'), [projectId, ...rest].join('/'))
       return existsSync(f) ? serveFile(f, req) : new Response('not found', { status: 404 })
     } catch { return new Response('forbidden', { status: 403 }) }
   }
@@ -137,6 +144,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
   const { id, dir } = createProjectDir(input.name, channels.channelDir(input.channelId))
   copyProfileToProject(channels.channelDir(input.channelId), dir)   // the project's own copy of the thumbnail profile
   copyStyleToProject(channels.channelDir(input.channelId), dir)     // ... and of the production style (1.9)
+  musicLib.syncProjectMusic(dir)                                     // ... and the clips of the channel's music sets
   channels.applyDefaultsToProject(dir, input.channelId)              // render/audio settings, the agent notes
   // delivered to the input's Drive folder, else (if asked) to the channel's
   const deliverTo: ProjectMeta['deliverTo'] = source.kind === 'drive' && input.deliverToSourceFolder ? { kind: 'drive', folderId: source.folderId }
@@ -490,6 +498,7 @@ function registerIpc() {
     const ok = await setupToolkit((l) => { log.push(l); push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: 'running', message: l, startedAt: Date.now() } }) })
     push({ kind: 'job', projectId: '_setup', job: { id: 'setup', kind: 'setup', label: 'Cài bộ công cụ', status: ok ? 'done' : 'failed', message: log.slice(-3).join('\n'), startedAt: Date.now() } })
     if (ok) agent.releaseWaiting(listProjects({ assistants: true }).map((m) => m.id))
+    if (ok) musicLib.measureMissing()   // clips imported before the toolkit was there
     return { ok, log: log.slice(-40).join('\n') }
   })
   // the shared account (no channel id) or a channel's own (3.5)
@@ -594,6 +603,29 @@ function registerIpc() {
     return true
   })
   h('sfxlib:remove', (cid: string, id: string) => sfxLib.removeChannelSfx(cid, id))
+  // the app's music library (musiclibrary.ts): the "Thư viện nhạc" screen; a channel picks its sets
+  h('music:library', () => musicLib.getLibrary())
+  h('music:import', async (paths: string[] | null, how: 'files' | 'folder', sets?: string[]) => {
+    if (!paths) {
+      const r = await dialog.showOpenDialog(how === 'folder' ? { properties: ['openDirectory', 'multiSelections'] }
+        : { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Nhạc', extensions: musicLib.MUSIC_EXT }] })
+      if (!r.filePaths.length) return null
+      paths = r.filePaths
+    }
+    return musicLib.importPaths(paths, { sets })
+  })
+  h('music:update', (uids: string[], e: MusicClipEdit) => musicLib.updateClips(uids, e))
+  h('music:remove', (uids: string[]) => musicLib.removeClips(uids))
+  h('music:createSet', (name: string) => musicLib.createSet(name))
+  h('music:renameSet', (id: string, name: string) => musicLib.renameSet(id, name))
+  h('music:deleteSet', (id: string) => musicLib.deleteSet(id))
+  h('music:channelSets', (cid: string, sets: string[]) => musicLib.setChannelSets(cid, sets))
+  h('music:openDir', async () => {
+    const d = musicLib.libraryDir()
+    mkdirSync(d, { recursive: true })
+    const err = await shell.openPath(d)
+    if (err) throw new Error(err)
+  })
   hp('sfxlib:promote', (id: string, dlId: string) => {
     const cid = listProjects().find((x) => x.id === id)?.channelId
     if (!cid) throw new Error('Dự án không thuộc kênh nào')
@@ -694,8 +726,8 @@ function registerIpc() {
     }
     if (what === 'preview') {
       const cfg = readAudioConfig(id)
-      if (cfg.music && cfg.source === 'generated') {
-        // the score is recomposed only when it no longer matches mood / variation / timing
+      if (cfg.music && (cfg.source === 'generated' || cfg.source === 'library')) {
+        // the score (or the library track) is rebuilt only when it no longer matches mood / variation / cues / timing
         const st = await musicStatus(id)
         if (st && !st.fresh) {
           if (renderLock) throw new Error('Nhạc nền cần soạn lại theo cài đặt mới, nhưng agent đang render / ghép video. Nghe thử lại khi agent xong.')
@@ -814,6 +846,9 @@ async function recoverAfterRestart(): Promise<void> {
   } catch (e) { console.error('channel migration failed', e) }
   try { channels.relinkClips() } catch (e) { console.error('relinking clips failed', e) }
   try { channels.ensureProjectProfiles() } catch (e) { console.error('thumbnail profiles failed', e) }
+  // the music library (one for the app): files copied into a channel's music/ by hand join it; projects get their
+  // channel's sets; what an earlier run left unmeasured is measured
+  try { musicLib.absorbChannelFolders(); musicLib.syncAllProjects(); musicLib.measureMissing() } catch (e) { console.error('music library', e) }
   try { ids = listProjects({ assistants: true }).map((p) => p.id) } catch { return }   // the channel assistants resume too
   let resumed: string[] = []
   try { resumed = await agent.resumeInterrupted(ids, stopped) } catch (e) { console.error('resume failed', e) }
