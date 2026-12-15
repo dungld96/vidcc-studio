@@ -262,6 +262,9 @@ export interface ProjectMeta {
    * run by the same agent machinery with playbook/CHANNEL.md; never listed among the projects */
   kind?: 'project' | 'channel-assistant'
   assistant?: { channelId: string; autoDecide: boolean; pickTemplate?: boolean }
+  /** The coding agent that works on the project: chosen when it is created (Settings `agentKind`), never changed
+   * once its agent has started (`.vidcc/session.json` `started`). Missing = 'claude' (projects made before the choice). */
+  agentKind?: AgentKind
   model?: string
   autoStart?: boolean   // "Tạo & bắt đầu": the agent starts once the inputs are in
   /** 'auto' (0.5): the agent works from the inputs to a finished delivery without asking anything and the
@@ -272,6 +275,9 @@ export interface ProjectMeta {
 }
 
 export type ProjectMode = 'guided' | 'auto'
+
+/** The coding-agent CLI that runs a project's agent (`src/main/backend.ts`). */
+export type AgentKind = 'claude'
 
 /** One fully autonomous run (project.json "autoRun", written by the app). No `outcome` = running. */
 export interface AutoRun {
@@ -503,6 +509,8 @@ export interface JobInfo {
 }
 
 export interface Settings {
+  /** The agent new projects get (ProjectMeta.agentKind); a project keeps the one it started with. */
+  agentKind: AgentKind
   claudePath: string
   pythonPath: string
   gitBashPath: string

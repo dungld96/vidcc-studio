@@ -154,6 +154,7 @@ async function createProject(input: NewProjectInput): Promise<string> {
     intro: channels.clipRef(input.intro), outro: channels.clipRef(input.outro), channel: snapshotOf(channel),
     // autonomous: the production queue starts it in its turn (one run at a time), switching it to mode "auto" then
     autoStart: input.mode === 'auto' ? false : input.autoStart, mode: 'guided',
+    agentKind: getSettings().agentKind,   // fixed for the project's life once its agent has started
     import: { status: 'running', at: Date.now() }
   }
   writeJson(join(dir, 'project.json'), meta)

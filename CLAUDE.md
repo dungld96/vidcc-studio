@@ -27,6 +27,7 @@ controllable, recoverable after any failure.
 **Working**
 - Branches are named for what they do: `feat/<feature>` or `fix/<bug>` (e.g. `feat/error-bundle`), never a generated name.
 - `npm run typecheck` must pass before committing. Tick the matching checklist item in `docs/ROADMAP.md` in the same change.
+- A change to `agent.ts`, `backend.ts`, `claude.ts` or `usage.ts` must pass `npm run test:agent` (the agent replay test).
 - Minimal dependencies, exact version pins. Python pins live in `scripts/pin_requirements.py` (regenerates
   `toolkit/requirements.txt` with hashes); changing one means re-testing the toolkit chain and bumping render.py's
   segment-hash `"v"`.

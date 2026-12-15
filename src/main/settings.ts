@@ -7,6 +7,7 @@ const file = () => join(app.getPath('userData'), 'settings.json')
 
 export function defaultSettings(): Settings {
   return {
+    agentKind: 'claude',
     claudePath: 'claude',
     pythonPath: process.platform === 'win32' ? 'py' : 'python3',
     gitBashPath: '',

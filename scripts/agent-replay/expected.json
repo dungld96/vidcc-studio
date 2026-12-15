@@ -1,0 +1,2004 @@
+{
+ "ends": [
+  "p1",
+  "p1",
+  "p2",
+  "p3",
+  "p4",
+  "p5",
+  "p6",
+  "p7"
+ ],
+ "limits": [
+  [
+   "p2",
+   4102444860000
+  ]
+ ],
+ "p2wait": {
+  "until": 4102444860000,
+  "type": "five_hour"
+ },
+ "resumed": [
+  "p7"
+ ],
+ "stopped": [],
+ "pushes": [
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "starting"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "user",
+    "text": "Dự án mới: \"Dự án p1\".\nThư mục dự án (cwd): <DATA>/projects/p1. Đầu vào đã nằm trong input/.\n\nYêu cầu của tôi:\nLàm video\n\nBàn giao: output/final.mp4 khớp audio, thumbnail, mô tả YouTube, báo cáo.\nLàm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "assistant",
+    "text": "Bắt đầu"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "tool_use",
+    "tool": "Bash",
+    "toolId": "t1",
+    "text": "List\n$ ls"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "tool_use",
+    "tool": "Agent",
+    "toolId": "t2",
+    "text": "vidcc-reviewer: xem\np"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "tool_use",
+    "tool": "TodoWrite",
+    "toolId": "t3",
+    "text": "✓ a\n▶ b"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "tool_result",
+    "toolId": "t1",
+    "isError": false,
+    "text": "file.txt"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "tool_result",
+    "toolId": "t3",
+    "isError": true,
+    "text": "x\n[ảnh]"
+   }
+  },
+  {
+   "kind": "limits",
+   "limits": {
+    "status": "allowed",
+    "windows": [
+     {
+      "type": "five_hour",
+      "utilization": 0.2,
+      "resetsAt": 4102444800000,
+      "status": "allowed"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "Đã nén ngữ cảnh của agent (80k token trước khi nén) — Claude Code tự nén."
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "Subagent xong (completed): 5k token, 3 lệnh, 4 s."
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "Đang chờ hạn mức (429): Claude Code tự thử lại sau 2 s (lần 1/5)."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "limited"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "assistant",
+    "text": "Xong"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "API thử lại lần 2/5 (overloaded)"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "permission_denied: {\"type\":\"system\",\"subtype\":\"permission_denied\",\"tool\":\"Read\"}"
+   }
+  },
+  {
+   "kind": "limits",
+   "limits": {
+    "status": "allowed",
+    "windows": [
+     {
+      "type": "five_hour",
+      "utilization": 0.25,
+      "resetsAt": 4102444800000,
+      "status": "allowed"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "idle"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "app",
+    "text": "Ghi cho agent: Người dùng khoá cảnh 12",
+    "data": {
+     "note": 0
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "user",
+    "text": "Tiếp đi"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "assistant",
+    "text": "Lần hai"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "result",
+    "isError": true,
+    "text": "Lượt kết thúc với lỗi: error_during_execution boom · 3 s · ~$0.40 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "error"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p1",
+   "event": {
+    "type": "app",
+    "text": "Đã yêu cầu agent dừng lượt hiện tại."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p1",
+   "status": "stopped"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "starting"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "user",
+    "text": "Làm đi"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "assistant",
+    "text": "x"
+   }
+  },
+  {
+   "kind": "limits",
+   "limits": {
+    "status": "rejected",
+    "type": "five_hour",
+    "resetsAt": 4102444800000,
+    "windows": [
+     {
+      "type": "five_hour",
+      "utilization": 1,
+      "resetsAt": 4102444800000,
+      "status": "rejected"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "system",
+    "text": "Đã hết hạn mức gói Claude (giới hạn 5 giờ). Đây không phải lỗi: agent tạm dừng và tự làm tiếp lúc 00:01 ngày 1/1/2100. Bạn vẫn có thể nhắn cho agent hoặc bấm “Tiếp tục ngay”."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "limited"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "limited"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "app",
+    "text": "Hạn mức gói Claude đã được đặt lại: agent làm tiếp."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p2",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "idle"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p2",
+   "status": "stopped"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "starting"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p3",
+   "event": {
+    "type": "user",
+    "text": "Làm tiếp"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p3",
+   "event": {
+    "type": "app",
+    "text": "Phiên Claude Code cũ không mở lại được (thư mục dự án đã được di chuyển, phiên quá cũ đã bị dọn, hoặc đang ở máy khác). Đã mở phiên mới: agent đọc lại trạng thái dự án và hội thoại gần đây để làm tiếp, không làm lại phần đã xong."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "starting"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "starting"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p3",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p3",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "idle"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p3",
+   "status": "stopped"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p4",
+   "status": "starting"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "user",
+    "text": "Làm đi"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p4",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p4",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "assistant",
+    "text": "lớn"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "app",
+    "text": "Một công đoạn vừa xong: nén ngữ cảnh của agent (70k token) để các lượt sau rẻ hơn."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p4",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p4",
+   "event": {
+    "type": "system",
+    "text": "Đã nén ngữ cảnh của agent (70k token trước khi nén)."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p4",
+   "status": "idle"
+  },
+  {
+   "kind": "project-changed",
+   "projectId": "p4",
+   "what": [
+    "state"
+   ]
+  },
+  {
+   "kind": "projects-changed"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p4",
+   "status": "stopped"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "starting"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p5",
+   "event": {
+    "type": "user",
+    "text": "Làm đi"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p5",
+   "event": {
+    "type": "system",
+    "text": "Claude Code dừng (mã 1) trước khi nhận 1 tin nhắn của bạn; đang khởi động lại và gửi lại…"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "starting"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "starting"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p5",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p5",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "idle"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p5",
+   "status": "stopped"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "starting"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p6",
+   "event": {
+    "type": "user",
+    "text": "Làm đi"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p6",
+   "event": {
+    "type": "system",
+    "text": "Claude Code bản cũ: chạy lại không có --permission-prompts."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "stopped"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "starting"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p6",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p6",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "idle"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p6",
+   "status": "stopped"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p7",
+   "event": {
+    "type": "app",
+    "text": "App đã đóng khi agent đang làm dở. Đang mở lại phiên để agent làm tiếp từ chỗ dừng."
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p7",
+   "status": "starting"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p7",
+   "status": "working"
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p7",
+   "status": "working"
+  },
+  {
+   "kind": "feed",
+   "projectId": "p7",
+   "event": {
+    "type": "system",
+    "text": "Phiên Claude Code sẵn sàng · claude-opus",
+    "data": {
+     "session": "S"
+    }
+   }
+  },
+  {
+   "kind": "feed",
+   "projectId": "p7",
+   "event": {
+    "type": "result",
+    "isError": false,
+    "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+   }
+  },
+  {
+   "kind": "agent-status",
+   "projectId": "p7",
+   "status": "idle"
+  }
+ ],
+ "projects": {
+  "p1": {
+   "events.jsonl": [
+    {
+     "type": "user",
+     "text": "Dự án mới: \"Dự án p1\".\nThư mục dự án (cwd): <DATA>/projects/p1. Đầu vào đã nằm trong input/.\n\nYêu cầu của tôi:\nLàm video\n\nBàn giao: output/final.mp4 khớp audio, thumbnail, mô tả YouTube, báo cáo.\nLàm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi."
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "assistant",
+     "text": "Bắt đầu"
+    },
+    {
+     "type": "tool_use",
+     "tool": "Bash",
+     "toolId": "t1",
+     "text": "List\n$ ls"
+    },
+    {
+     "type": "tool_use",
+     "tool": "Agent",
+     "toolId": "t2",
+     "text": "vidcc-reviewer: xem\np"
+    },
+    {
+     "type": "tool_use",
+     "tool": "TodoWrite",
+     "toolId": "t3",
+     "text": "✓ a\n▶ b"
+    },
+    {
+     "type": "tool_result",
+     "toolId": "t1",
+     "isError": false,
+     "text": "file.txt"
+    },
+    {
+     "type": "tool_result",
+     "toolId": "t3",
+     "isError": true,
+     "text": "x\n[ảnh]"
+    },
+    {
+     "type": "system",
+     "text": "Đã nén ngữ cảnh của agent (80k token trước khi nén) — Claude Code tự nén."
+    },
+    {
+     "type": "system",
+     "text": "Subagent xong (completed): 5k token, 3 lệnh, 4 s."
+    },
+    {
+     "type": "system",
+     "text": "Đang chờ hạn mức (429): Claude Code tự thử lại sau 2 s (lần 1/5)."
+    },
+    {
+     "type": "assistant",
+     "text": "Xong"
+    },
+    {
+     "type": "system",
+     "text": "API thử lại lần 2/5 (overloaded)"
+    },
+    {
+     "type": "system",
+     "text": "permission_denied: {\"type\":\"system\",\"subtype\":\"permission_denied\",\"tool\":\"Read\"}"
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    },
+    {
+     "type": "app",
+     "text": "Ghi cho agent: Người dùng khoá cảnh 12",
+     "data": {
+      "note": 0
+     }
+    },
+    {
+     "type": "user",
+     "text": "Tiếp đi"
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "assistant",
+     "text": "Lần hai"
+    },
+    {
+     "type": "result",
+     "isError": true,
+     "text": "Lượt kết thúc với lỗi: error_during_execution boom · 3 s · ~$0.40 nếu tính theo giá API"
+    },
+    {
+     "type": "app",
+     "text": "Đã yêu cầu agent dừng lượt hiện tại."
+    }
+   ],
+   "usage.json": {
+    "turns": 2,
+    "apiCalls": 4,
+    "durationMs": 15000,
+    "tokens": {
+     "input": 500,
+     "output": 90,
+     "cacheRead": 4000,
+     "cacheWrite": 200
+    },
+    "costUsd": 0.9,
+    "limitWaits": 0,
+    "limitSeen": {
+     "five_hour": {
+      "u": 0.25,
+      "resetsAt": 4102444800
+     }
+    },
+    "limitUse": {
+     "five_hour": 0.05
+    },
+    "compactions": 1,
+    "byStage": {
+     "other": {
+      "tokens": 4790,
+      "costUsd": 0.9,
+      "calls": 5
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 3
+     }
+    }
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "SID1",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "SID1",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": [
+    {
+     "text": "Người dùng khoá cảnh 12"
+    }
+   ],
+   "state.json": null,
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID1"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Dự án mới: \"Dự án p1\".\nThư mục dự án (cwd): <DATA>/projects/p1. Đầu vào đã nằm trong input/.\n\nYêu cầu của tôi:\nLàm video\n\nBàn giao: output/final.mp4 khớp audio, thumbnail, mô tả YouTube, báo cáo.\nLàm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi."
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID1"
+     }
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Tiếp đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID1"
+     }
+    },
+    {
+     "stdin": {
+      "type": "control_request",
+      "request_id": "int_N",
+      "request": {
+       "subtype": "interrupt"
+      }
+     }
+    }
+   ],
+   "project": {
+    "id": "p1",
+    "name": "Dự án p1",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  },
+  "p2": {
+   "events.jsonl": [
+    {
+     "type": "user",
+     "text": "Làm đi"
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "assistant",
+     "text": "x"
+    },
+    {
+     "type": "system",
+     "text": "Đã hết hạn mức gói Claude (giới hạn 5 giờ). Đây không phải lỗi: agent tạm dừng và tự làm tiếp lúc 00:01 ngày 1/1/2100. Bạn vẫn có thể nhắn cho agent hoặc bấm “Tiếp tục ngay”."
+    },
+    {
+     "type": "app",
+     "text": "Hạn mức gói Claude đã được đặt lại: agent làm tiếp."
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    }
+   ],
+   "usage.json": {
+    "turns": 2,
+    "apiCalls": 2,
+    "durationMs": 13000,
+    "tokens": {
+     "input": 210,
+     "output": 41,
+     "cacheRead": 2000,
+     "cacheWrite": 100
+    },
+    "costUsd": 0.51,
+    "limitWaits": 1,
+    "limitSeen": {
+     "five_hour": {
+      "u": 1,
+      "resetsAt": 4102444800
+     }
+    },
+    "limitUse": {},
+    "byStage": {
+     "other": {
+      "tokens": 2351,
+      "costUsd": 0.51,
+      "calls": 2
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 2351,
+      "costUsd": 0.51,
+      "calls": 1
+     }
+    }
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "SID2",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "SID2",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": null,
+   "state.json": null,
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID2"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID2"
+     }
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Hạn mức sử dụng gói Claude đã được đặt lại. Lượt trước của bạn dừng giữa chừng vì hết hạn mức.\nLàm tiếp từ chỗ dừng: đọc lại .vidcc/state.json và các file trong work/, output/ để biết đã xong tới đâu, rồi chạy lại bước đang dở. Không làm lại phần đã xong."
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID2"
+     }
+    }
+   ],
+   "project": {
+    "id": "p2",
+    "name": "Dự án p2",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  },
+  "p3": {
+   "events.jsonl": [
+    {
+     "type": "user",
+     "text": "Làm tiếp"
+    },
+    {
+     "type": "app",
+     "text": "Phiên Claude Code cũ không mở lại được (thư mục dự án đã được di chuyển, phiên quá cũ đã bị dọn, hoặc đang ở máy khác). Đã mở phiên mới: agent đọc lại trạng thái dự án và hội thoại gần đây để làm tiếp, không làm lại phần đã xong."
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    }
+   ],
+   "usage.json": {
+    "turns": 1,
+    "apiCalls": 1,
+    "durationMs": 12000,
+    "tokens": {
+     "input": 200,
+     "output": 40,
+     "cacheRead": 2000,
+     "cacheWrite": 100
+    },
+    "costUsd": 0.5,
+    "limitWaits": 0,
+    "byStage": {
+     "other": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 1
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 0
+     }
+    }
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "SID3",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "SID3",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": null,
+   "state.json": null,
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--resume",
+      "old"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm tiếp"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "old"
+     }
+    },
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID3"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Phiên làm việc trước của dự án \"Dự án p3\" không mở lại được, nên đây là một phiên mới. Dự án vẫn còn nguyên trên đĩa.\nThư mục dự án (cwd): <DATA>/projects/p3.\nTrước khi làm gì: đọc .vidcc/state.json, .vidcc/approvals.json và các file trong work/ để biết đã làm tới đâu. Không làm lại những gì đã xong; giữ nguyên các lựa chọn của người dùng (cảnh đã khoá, tư liệu đã duyệt/loại, work/audio.json, intro/outro).\n\nYêu cầu ban đầu:\nLàm video\n\nTin nhắn mới nhất của tôi:\nLàm tiếp\n\nLàm theo playbook VidCC."
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID3"
+     }
+    }
+   ],
+   "project": {
+    "id": "p3",
+    "name": "Dự án p3",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  },
+  "p4": {
+   "events.jsonl": [
+    {
+     "type": "user",
+     "text": "Làm đi"
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "assistant",
+     "text": "lớn"
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    },
+    {
+     "type": "app",
+     "text": "Một công đoạn vừa xong: nén ngữ cảnh của agent (70k token) để các lượt sau rẻ hơn."
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "system",
+     "text": "Đã nén ngữ cảnh của agent (70k token trước khi nén)."
+    }
+   ],
+   "usage.json": {
+    "turns": 2,
+    "apiCalls": 2,
+    "durationMs": 24000,
+    "tokens": {
+     "input": 400,
+     "output": 80,
+     "cacheRead": 4000,
+     "cacheWrite": 200
+    },
+    "costUsd": 1,
+    "limitWaits": 0,
+    "byStage": {
+     "analyze": {
+      "tokens": 4680,
+      "costUsd": 1,
+      "calls": 2
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 4680,
+      "costUsd": 1,
+      "calls": 1
+     }
+    },
+    "compactions": 1
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "SID4",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "SID4",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": null,
+   "state.json": {
+    "stages": {
+     "ingest": {
+      "status": "done"
+     },
+     "analyze": {
+      "status": "interrupted"
+     }
+    }
+   },
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID4"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID4"
+     }
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "/compact Keep: the brief and every instruction and decision of the human, the channel's rules that matter for the stages still to do, the decisions you made and why, open problems, and exactly what comes next. Drop tool outputs, file contents and images: the project files hold them, read them again when needed."
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID4"
+     }
+    }
+   ],
+   "project": {
+    "id": "p4",
+    "name": "Dự án p4",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  },
+  "p5": {
+   "events.jsonl": [
+    {
+     "type": "user",
+     "text": "Làm đi"
+    },
+    {
+     "type": "system",
+     "text": "Claude Code dừng (mã 1) trước khi nhận 1 tin nhắn của bạn; đang khởi động lại và gửi lại…"
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    }
+   ],
+   "usage.json": {
+    "turns": 1,
+    "apiCalls": 1,
+    "durationMs": 12000,
+    "tokens": {
+     "input": 200,
+     "output": 40,
+     "cacheRead": 2000,
+     "cacheWrite": 100
+    },
+    "costUsd": 0.5,
+    "limitWaits": 0,
+    "byStage": {
+     "other": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 1
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 0
+     }
+    }
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "SID5",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "SID5",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": null,
+   "state.json": null,
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID5"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID5"
+     }
+    },
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID5"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID5"
+     }
+    }
+   ],
+   "project": {
+    "id": "p5",
+    "name": "Dự án p5",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  },
+  "p6": {
+   "events.jsonl": [
+    {
+     "type": "user",
+     "text": "Làm đi"
+    },
+    {
+     "type": "system",
+     "text": "Claude Code bản cũ: chạy lại không có --permission-prompts."
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    }
+   ],
+   "usage.json": {
+    "turns": 1,
+    "apiCalls": 1,
+    "durationMs": 12000,
+    "tokens": {
+     "input": 200,
+     "output": 40,
+     "cacheRead": 2000,
+     "cacheWrite": 100
+    },
+    "costUsd": 0.5,
+    "limitWaits": 0,
+    "byStage": {
+     "other": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 1
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 0
+     }
+    }
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "SID6",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "SID6",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": null,
+   "state.json": null,
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--session-id",
+      "SID6"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID6"
+     }
+    },
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--session-id",
+      "SID6"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Làm đi"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "SID6"
+     }
+    }
+   ],
+   "project": {
+    "id": "p6",
+    "name": "Dự án p6",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  },
+  "p7": {
+   "events.jsonl": [
+    {
+     "type": "app",
+     "text": "App đã đóng khi agent đang làm dở. Đang mở lại phiên để agent làm tiếp từ chỗ dừng."
+    },
+    {
+     "type": "system",
+     "text": "Phiên Claude Code sẵn sàng · claude-opus",
+     "data": {
+      "session": "S"
+     }
+    },
+    {
+     "type": "result",
+     "isError": false,
+     "text": "Agent đã xong lượt này · 12 s · ~$0.50 nếu tính theo giá API"
+    }
+   ],
+   "usage.json": {
+    "turns": 1,
+    "apiCalls": 1,
+    "durationMs": 12000,
+    "tokens": {
+     "input": 200,
+     "output": 40,
+     "cacheRead": 2000,
+     "cacheWrite": 100
+    },
+    "costUsd": 0.5,
+    "limitWaits": 0,
+    "byStage": {
+     "other": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 1
+     }
+    },
+    "byModel": {
+     "claude-opus": {
+      "tokens": 2340,
+      "costUsd": 0.5,
+      "calls": 0
+     }
+    }
+   },
+   "agent_run.json": {
+    "inTurn": false,
+    "queued": [],
+    "sessionId": "p7sess",
+    "limit": null
+   },
+   "session.json": {
+    "sessionId": "p7sess",
+    "started": true,
+    "backend": "claude"
+   },
+   "app_notes.jsonl": null,
+   "state.json": null,
+   "cli": [
+    {
+     "argv": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--append-system-prompt-file",
+      "<SRC>/playbook/AGENT.md",
+      "--add-dir",
+      "<SRC>/toolkit",
+      "--permission-mode",
+      "acceptEdits",
+      "--settings",
+      "<DATA>/userData/agent-settings.json",
+      "--allowedTools",
+      "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite,Agent,Task",
+      "--permission-prompts",
+      "none",
+      "--resume",
+      "p7sess"
+     ]
+    },
+    {
+     "stdin": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "App VidCC đã đóng (người dùng thoát app hoặc app gặp sự cố) khi bạn đang làm dở lượt trước, nên lượt đó bị ngắt giữa chừng.\nMọi lệnh đang chạy lúc đó, kể cả lệnh chạy nền, đã dừng.\nLàm tiếp từ chỗ dừng: đọc lại .vidcc/state.json (công đoạn \"interrupted\" là bị ngắt giữa chừng) và các file trong work/, output/ để biết đã xong tới đâu,\nrồi chạy lại bước đang dở. render.py, assemble.py và fetch_assets.py tự bỏ qua phần đã xong và tự dọn file dở dang. Không làm lại phần đã xong.\n\nTin nhắn người dùng gửi trước khi app đóng mà bạn chưa nhận được:\ntin chờ"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "p7sess"
+     }
+    }
+   ],
+   "project": {
+    "id": "p7",
+    "name": "Dự án p7",
+    "brief": "Làm video",
+    "createdAt": 1,
+    "mode": "guided"
+   },
+   "files": [
+    "agents",
+    "skills"
+   ]
+  }
+ },
+ "limitsFile": {
+  "status": "rejected",
+  "type": "five_hour",
+  "resetsAt": 4102444800000,
+  "windows": [
+   {
+    "type": "five_hour",
+    "utilization": 1,
+    "resetsAt": 4102444800000,
+    "status": "rejected"
+   }
+  ]
+ },
+ "agentSettings": {
+  "permissions": {
+   "deny": [
+    "Read(/<DATA>/userData)",
+    "Read(/<DATA>/userData/**)",
+    "Edit(/<DATA>/userData)",
+    "Edit(/<DATA>/userData/**)",
+    "Read(//root/.claude)",
+    "Read(//root/.claude/**)",
+    "Edit(//root/.claude)",
+    "Edit(//root/.claude/**)",
+    "Read(//root/.claude.json)",
+    "Read(//root/.claude.json/**)",
+    "Edit(//root/.claude.json)",
+    "Edit(//root/.claude.json/**)",
+    "Read(//root/.ssh)",
+    "Read(//root/.ssh/**)",
+    "Edit(//root/.ssh)",
+    "Edit(//root/.ssh/**)",
+    "Read(//root/.aws)",
+    "Read(//root/.aws/**)",
+    "Edit(//root/.aws)",
+    "Edit(//root/.aws/**)",
+    "Read(//root/.gnupg)",
+    "Read(//root/.gnupg/**)",
+    "Edit(//root/.gnupg)",
+    "Edit(//root/.gnupg/**)",
+    "Read(//root/.config/gcloud)",
+    "Read(//root/.config/gcloud/**)",
+    "Edit(//root/.config/gcloud)",
+    "Edit(//root/.config/gcloud/**)",
+    "Read(//root/.netrc)",
+    "Read(//root/.netrc/**)",
+    "Edit(//root/.netrc)",
+    "Edit(//root/.netrc/**)",
+    "Read(//root/.git-credentials)",
+    "Read(//root/.git-credentials/**)",
+    "Edit(//root/.git-credentials)",
+    "Edit(//root/.git-credentials/**)",
+    "Read(//root/.docker/config.json)",
+    "Read(//root/.docker/config.json/**)",
+    "Edit(//root/.docker/config.json)",
+    "Edit(//root/.docker/config.json/**)",
+    "Read(//root/.kube)",
+    "Read(//root/.kube/**)",
+    "Edit(//root/.kube)",
+    "Edit(//root/.kube/**)",
+    "Edit(/<DATA>/projects/*/channel.json)",
+    "Edit(/<DATA>/projects/*/clips/**)",
+    "Edit(/<DATA>/projects/*/thumbnail/**)",
+    "Edit(/<DATA>/projects/*/style/**)",
+    "Edit(/<DATA>/projects/*/sfx/**)",
+    "Edit(/<DATA>/projects/*/music/**)",
+    "Edit(/<DATA>/projects/_music/**)",
+    "Edit(/<DATA>/projects/*/*/channel/**)",
+    "Edit(/<DATA>/projects/*/assistant/draft/**)",
+    "Edit(/<DATA>/projects/*/assistant/human.json)"
+   ]
+  },
+  "hooks": {
+   "PreToolUse": [
+    {
+     "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
+     "hooks": [
+      {
+       "type": "command",
+       "command": "<DATA>/userData/pyenv/bin/python",
+       "args": [
+        "<SRC>/toolkit/guard.py",
+        "--home",
+        "/root",
+        "--appdata",
+        "<DATA>/appData",
+        "--protect",
+        "<DATA>/userData",
+        "--allow",
+        "<DATA>/userData/pyenv"
+       ],
+       "timeout": 10
+      }
+     ]
+    }
+   ],
+   "UserPromptSubmit": [
+    {
+     "hooks": [
+      {
+       "type": "command",
+       "command": "<DATA>/userData/pyenv/bin/python",
+       "args": [
+        "<SRC>/toolkit/notes.py"
+       ],
+       "timeout": 10
+      }
+     ]
+    }
+   ],
+   "PostToolUse": [
+    {
+     "matcher": "*",
+     "hooks": [
+      {
+       "type": "command",
+       "command": "<DATA>/userData/pyenv/bin/python",
+       "args": [
+        "<SRC>/toolkit/notes.py"
+       ],
+       "timeout": 10
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "prompts": {
+  "kickoff": "Dự án mới: \"Dự án p1\".\nThư mục dự án (cwd): <DATA>/projects/p1. Đầu vào đã nằm trong input/.\n\nYêu cầu của tôi:\nLàm video\n\nBàn giao: output/final.mp4 khớp audio, thumbnail, mô tả YouTube, báo cáo.\nLàm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi.",
+  "recovery": "Phiên làm việc trước của dự án \"Dự án p1\" không mở lại được, nên đây là một phiên mới. Dự án vẫn còn nguyên trên đĩa.\nThư mục dự án (cwd): <DATA>/projects/p1.\nTrước khi làm gì: đọc .vidcc/state.json, .vidcc/approvals.json và các file trong work/ để biết đã làm tới đâu. Không làm lại những gì đã xong; giữ nguyên các lựa chọn của người dùng (cảnh đã khoá, tư liệu đã duyệt/loại, work/audio.json, intro/outro).\n\nYêu cầu ban đầu:\nLàm video\n\nHội thoại gần đây (trích, cũ → mới):\n- Người dùng: Dự án mới: \"Dự án p1\". Thư mục dự án (cwd): <DATA>/projects/p1. Đầu vào đã nằm trong input/. Yêu cầu của tôi: Làm video Bàn giao: output/final.mp4 khớp audio, thumbnail, mô tả YouTube, báo cáo. Làm theo playbook VidCC. Báo cáo từng công đoạn bằng state.py. Bắt đầu đi.\n- Agent: Bắt đầu\n- Agent: Xong\n- Người dùng: Tiếp đi\n- Agent: Lần hai\n\nNhững việc người dùng làm trong app gần đây:\n- <TIME>: Người dùng khoá cảnh 12\n\nTin nhắn mới nhất của tôi:\nchờ\n\nLàm theo playbook VidCC.",
+  "resume": "App VidCC đã đóng (người dùng thoát app hoặc app gặp sự cố) khi bạn đang làm dở lượt trước, nên lượt đó bị ngắt giữa chừng.\nMọi lệnh đang chạy lúc đó, kể cả lệnh chạy nền, đã dừng.\nLàm tiếp từ chỗ dừng: đọc lại .vidcc/state.json (công đoạn \"interrupted\" là bị ngắt giữa chừng) và các file trong work/, output/ để biết đã xong tới đâu,\nrồi chạy lại bước đang dở. render.py, assemble.py và fetch_assets.py tự bỏ qua phần đã xong và tự dọn file dở dang. Không làm lại phần đã xong.\n\nTin nhắn người dùng gửi trước khi app đóng mà bạn chưa nhận được:\na",
+  "limit": "Hạn mức sử dụng gói Claude đã được đặt lại. Lượt trước của bạn dừng giữa chừng vì hết hạn mức.\nLàm tiếp từ chỗ dừng: đọc lại .vidcc/state.json và các file trong work/, output/ để biết đã xong tới đâu, rồi chạy lại bước đang dở. Không làm lại phần đã xong."
+ }
+}

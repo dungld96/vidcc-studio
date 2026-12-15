@@ -15,6 +15,7 @@ Khi làm một mục: đọc `CLAUDE.md`, tick checklist ở đây trong cùng t
 | 3.1 Hàng đợi sản xuất | chạy thật qua đêm 3 video trên Windows |
 | 3.3 Thumbnail A/B và đa ngôn ngữ | bản ngôn ngữ khác giữ nguyên hình |
 | 3.6 Telegram / Slack bot | chạy thật trên Windows |
+| 3.8 Chọn agent (Claude Code / Codex) | giai đoạn 2–5: thử Codex trên Windows, driver Codex, A/B chất lượng |
 | 1.1, 1.3, 1.4, 1.6, 2.x, 3.2, 3.4, Phase 4 | chưa bắt đầu |
 
 ## Phase 0: Chạy ổn trên Windows `[x]`
@@ -214,6 +215,19 @@ tài khoản Google) → **dự án** (đầu vào, brief riêng). Dự án ché
 - [x] `toolkit/title.py`: kiểm tra độ dài, ký tự, trùng chữ thumbnail; chế độ tự động chỉ bàn giao khi đạt
 - [x] Tab Bàn giao: thẻ "Tiêu đề YouTube" (Copy, Chọn, Sửa); lựa chọn của người được giữ
 - **Xong khi:** một video bàn giao có `title.txt` đạt kiểm tra theo cấu hình của kênh, chọn lại / sửa được ở tab Bàn giao.
+
+### 3.8 Chọn agent: Claude Code hoặc Codex `[~]`
+Mỗi dự án dùng một agent, chọn khi tạo và cố định khi agent bắt đầu làm; Claude Code vẫn là mặc định. Đề xuất đầy đủ
+(mục tiêu, bảo mật, tiêu chí chất lượng, các giai đoạn) nằm ngoài repo, trong tài liệu "Đề xuất: cho phép dùng Codex làm agent".
+- [x] Giai đoạn 1: tách `AgentBackend` (`backend.ts`), phần riêng của Claude Code vào `claude.ts`, không đổi hành vi;
+      `agentKind` trong Cài đặt và `project.json`, `backend` trong `session.json`; bộ thử phát lại `npm run test:agent`
+- [ ] Giai đoạn 2: thử Codex trên Windows (shell Git Bash, nạp playbook, hook, nén ngữ cảnh, skill, biến môi trường, sandbox)
+- [ ] Giai đoạn 3: driver Codex (`codex app-server`), `guard.py` cho Codex, `~/.codex` vào danh sách bảo vệ, hạn mức Codex
+      ở `limits-codex.json`, mục Agent trong Cài đặt, khoá agent theo dự án trên giao diện
+- [ ] Giai đoạn 4: A/B chất lượng trên 3 video thật, Codex ẩn sau cờ Thử nghiệm
+- [ ] Giai đoạn 5: phát hành, cập nhật README / ARCHITECTURE / CLAUDE.md
+- **Xong khi:** một video làm bằng Codex đạt mọi ngưỡng của bảng nghiệm thu so với Claude Code trên cùng đầu vào, và
+  dự án Claude cũ chạy tiếp không đổi.
 
 ## Phase 4: Thành sản phẩm (khi chia sẻ cho người khác)
 
