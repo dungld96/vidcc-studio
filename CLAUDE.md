@@ -22,12 +22,13 @@ controllable, recoverable after any failure.
 - `playbook/AGENT.md` / `playbook/CHANNEL.md`: the production agent's / channel assistant's instructions (product
   behaviour, not developer docs); `playbook/agents/vidcc-reviewer.md`: the subagent that looks at pictures for it.
   `skills/yt-thumbnail/SKILL.md`: the thumbnail skill.
-- Every `src/main/*.ts` starts with a comment saying what it does.
+- Most `src/main/*.ts` files start with a comment saying what they do (not `bus.ts`, `index.ts` or `settings.ts`).
 
 ## Rules
 
 **Working**
 - Branches are named for what they do: `feat/<feature>` or `fix/<bug>` (e.g. `feat/error-bundle`), never a generated name.
+  Exception: a cloud session works on the `claude/...` branch it was given.
 - `npm run typecheck` must pass before committing. Tick the matching checklist item in `docs/ROADMAP.md` in the same change.
 - A change to `agent.ts`, `backend.ts`, `claude.ts`, `codex.ts` or `usage.ts` must pass `npm run test:agent` (the agent
   replay test); a change to `guard.py` must pass `npm run test:guard`.
